@@ -19,6 +19,7 @@ import { fenceProblems } from "../lib/modObjects.mjs";
 import { exportI3dAtlas, atlasDdsFiles } from "../builder/atlas.mjs";
 import { sanitize as sanitizeProp } from "../builder/model.mjs";
 import { encodeDds } from "./dds.mjs";
+import { i3dToObj } from "./shapesObj.mjs";
 
 // An i3d says it is ISO-8859-1, so that is how its bytes are written.
 const latin1 = text => Uint8Array.from(text, c => c.charCodeAt(0) & 255);
@@ -118,5 +119,20 @@ export async function makeModPackage({name, author = "", description = "", posts
   }[why] || `The hens cannot walk inside “${insideInfo.name}”.`);
   if (!live.length) warnings.push("The mod holds no buildings or props yet.");
   if (who !== "hens") for (let i = 0; i < warnings.length; i++) warnings[i] = String(warnings[i]).replace(/\bhens\b/g, who);   // (the warnings are written about the hens)
-  return {files, warnings, middle: [round(cx), round(cz)], mod: modName(name)};
+  return {files, warnings, middle: [round(cx), round(cz)], mod: modName(name), model: modelOf(files, warnings)};
+}
+
+/**
+ * The mod's look as an .obj and .mtl, for the map app (it draws the mod and takes its footprint from it): the meshes of house.i3d, which are the buildings and the
+ * animal yard (the props are ReferenceNodes into their own i3d files and are not in it). null, with a warning, when it cannot be made.
+ */
+function modelOf(files, warnings) {
+  try {
+    const shapes = files.get("house.i3d.shapes");
+    const i3d = files.get("house.i3d");
+    return {obj: i3dToObj(typeof i3d === "string" ? i3d : new TextDecoder("latin1").decode(i3d), shapes).obj, mtl: "newmtl default\nKd 0.8 0.8 0.8\n"};
+  } catch (e) {
+    warnings.push(`The model for the map app could not be made: ${e && e.message || e}`);
+    return null;
+  }
 }

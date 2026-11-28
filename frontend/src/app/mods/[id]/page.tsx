@@ -244,7 +244,7 @@ export default function ModPage() {
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       // the zip is kept on the server too, for the map app; if that fails the download is still good, and it says so
       const warnings = [...(pkg.warnings as string[])];
-      try { await api.putModPackage(mod.id, mod.version, blob); }
+      try { await api.putModPackage(mod.id, mod.version, blob); if (pkg.model) await api.putModPackageModel(mod.id, mod.version, pkg.model); }
       catch (e) { warnings.push(t("The zip was not kept on the server (other programs can't fetch it): {why}", { why: (e as Error).message })); }
       setMade({ name: file, warnings });
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
