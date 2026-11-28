@@ -86,3 +86,62 @@ func (s *Server) modPackageFile(w http.ResponseWriter, r *http.Request, u store.
 	w.Header().Set("Content-Disposition", `inline; filename="`+modFileName(m.Name)+`.zip"`)
 	w.Write(pkg.Zip)
 }
+
+// putModPackageModel adds the 3D model of the whole mod (obj and mtl, made in the browser like the zip) to the package of that version. Together with the zip it is
+// what the map app reads, through /api/v1/buildings (a mod with a package is listed there as a building of kind "mod", see modAsBuilding).
+func (s *Server) putModPackageModel(w http.ResponseWriter, r *http.Request, u store.User) {
+	allowSlowUpload(w)
+	version, err := strconv.ParseInt(r.URL.Query().Get("version"), 10, 64)
+	if err != nil || version < 1 {
+		writeError(w, http.StatusBadRequest, "invalid_version", "Say which saved version of the mod the model is made from (?version=).")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxModelBytes)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large", "That's too much data.")
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid_model", "Send the files as a form: obj and mtl.")
+		}
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	var obj, mtl []byte
+	for name, dst := range map[string]*[]byte{"obj": &obj, "mtl": &mtl} {
+		f, _, err := r.FormFile(name)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_model", "The file "+name+" is missing.")
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(f, maxObjBytes+1))
+		f.Close()
+		if err != nil || len(data) == 0 || len(data) > maxObjBytes {
+			writeError(w, http.StatusBadRequest, "invalid_model", "The file "+name+" is empty or too big.")
+			return
+		}
+		*dst = data
+	}
+	switch err := s.st.PutModPackageModel(r.Context(), u.ID, r.PathValue("id"), version, obj, mtl); {
+	case errors.Is(err, store.ErrConflict):
+		writeError(w, http.StatusConflict, "version_conflict", "The mod was saved again since. The files of that save are on their way.")
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "That mod doesn't exist, isn't yours, or has no game mod yet.")
+	case err != nil:
+		internalError(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// modAsBuilding is a mod that has a package as the map app's list of buildings tells it: the same fields, kind "mod", Version the package's Rev (it goes up with every
+// new zip and model, which the mod's own version does not when something in it is edited), and no source id (the map app's sync would take it for one of its own).
+func modAsBuilding(m store.Mod, info store.ModPackageInfo) building {
+	base := "/api/v1/buildings/" + m.ID
+	b := building{ID: m.ID, Name: m.Name, Kind: "mod", Version: info.Rev, HasModel: info.HasModel, UpdatedAt: m.UpdatedAt, Folder: m.Folder,
+		I3d: base + "/model.i3d", Obj: base + "/model.obj", Mtl: base + "/model.mtl", Mod: base + "/mod.zip"}
+	if m.Thumbnail != "" {
+		b.Icon = base + "/icon"
+	}
+	return b
+}

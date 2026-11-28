@@ -144,6 +144,12 @@ func modFileName(name string) string {
 func (s *Server) modelFile(file string) func(http.ResponseWriter, *http.Request, store.User) {
 	return func(w http.ResponseWriter, r *http.Request, u store.User) {
 		p, err := s.st.GetProject(r.Context(), u.ID, r.PathValue("id"))
+		if errors.Is(err, store.ErrNotFound) {
+			if m, _, merr := s.packagedModByID(r, u, r.PathValue("id")); merr == nil {
+				s.modPackageAsModel(w, r, u, m, file)
+				return
+			}
+		}
 		if err != nil {
 			projectError(w, err)
 			return
@@ -216,4 +222,43 @@ func fileInZip(data []byte, name string) ([]byte, error) {
 		}
 	}
 	return nil, errors.New(name + " is not in the zip")
+}
+
+// modPackageAsModel serves a mod's files under /api/v1/buildings/{id}/ the way modelFile serves a building's (a mod has no export zip or i3d of its own: the game mod is the whole of it).
+func (s *Server) modPackageAsModel(w http.ResponseWriter, r *http.Request, u store.User, m store.Mod, file string) {
+	pkg, err := s.st.GetModPackage(r.Context(), u.ID, m.ID)
+	if err != nil {
+		modError(w, err)
+		return
+	}
+	var body []byte
+	ctype, name := "text/plain; charset=utf-8", file
+	switch file {
+	case "model.obj", "model.mtl":
+		if body = pkg.Obj; file == "model.mtl" {
+			body = pkg.Mtl
+		}
+		if len(body) == 0 {
+			writeError(w, http.StatusNotFound, "not_found", "This mod has no model files yet. Open it in the editor and press Generate game mod.")
+			return
+		}
+		if file == "model.obj" {
+			name = strings.ToLower(modFileName(m.Name)[len("FS25_"):]) + ".obj"
+		}
+	case "mod.zip", "game-mod.zip":
+		body, ctype, name = pkg.Zip, "application/zip", modFileName(m.Name)+".zip"
+	default: // model.i3d, model.zip: only a building has them
+		writeError(w, http.StatusNotFound, "not_found", "A mod has no "+file+". Fetch game-mod.zip.")
+		return
+	}
+	etag := `"m` + strconv.FormatInt(pkg.Rev, 10) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", `inline; filename="`+name+`"`)
+	w.Write(body)
 }

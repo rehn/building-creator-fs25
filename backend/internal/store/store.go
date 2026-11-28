@@ -156,7 +156,10 @@ CREATE TABLE IF NOT EXISTS mod_packages (
 	mod_id     TEXT    PRIMARY KEY REFERENCES mods(id) ON DELETE CASCADE,
 	version    INTEGER NOT NULL,
 	zip        BLOB    NOT NULL,
-	updated_at INTEGER NOT NULL
+	updated_at INTEGER NOT NULL,
+	rev        INTEGER NOT NULL DEFAULT 1,
+	obj        BLOB    NOT NULL DEFAULT x'',
+	mtl        BLOB    NOT NULL DEFAULT x''
 );
 CREATE TABLE IF NOT EXISTS folders (
 	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -317,7 +320,10 @@ CREATE TABLE IF NOT EXISTS mod_packages (
 	mod_id     TEXT    PRIMARY KEY REFERENCES mods(id) ON DELETE CASCADE,
 	version    BIGINT  NOT NULL,
 	zip        BYTEA   NOT NULL,
-	updated_at BIGINT  NOT NULL
+	updated_at BIGINT  NOT NULL,
+	rev        BIGINT  NOT NULL DEFAULT 1,
+	obj        BYTEA   NOT NULL DEFAULT ''::bytea,
+	mtl        BYTEA   NOT NULL DEFAULT ''::bytea
 );
 CREATE TABLE IF NOT EXISTS folders (
 	user_id    BIGINT  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -411,6 +417,9 @@ func openPostgres(url string) (*Store, error) {
 			`ALTER TABLE mod_items ADD COLUMN IF NOT EXISTS y DOUBLE PRECISION NOT NULL DEFAULT 0`,
 			`ALTER TABLE mods ADD COLUMN IF NOT EXISTS folder TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE mods ADD COLUMN IF NOT EXISTS thumbnail TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE mod_packages ADD COLUMN IF NOT EXISTS rev BIGINT NOT NULL DEFAULT 1`,
+			`ALTER TABLE mod_packages ADD COLUMN IF NOT EXISTS obj BYTEA NOT NULL DEFAULT ''::bytea`,
+			`ALTER TABLE mod_packages ADD COLUMN IF NOT EXISTS mtl BYTEA NOT NULL DEFAULT ''::bytea`,
 			`CREATE UNIQUE INDEX IF NOT EXISTS users_sso_sub ON users (sso_sub)`,
 			projectIndexes[0], projectIndexes[1],
 		} {
@@ -468,7 +477,8 @@ func openSQLite(path string) (*Store, error) {
 		return nil, fmt.Errorf("updating schema: %w", err)
 	}
 	for _, c := range [][3]string{{"projects", "folder", "TEXT NOT NULL DEFAULT ''"}, {"projects", "source_id", "TEXT NOT NULL DEFAULT ''"},
-		{"projects", "generated_version", "INTEGER NOT NULL DEFAULT 0"}, {"api_tokens", "can_write", "INTEGER NOT NULL DEFAULT 0"}, {"users", "sso_sub", "TEXT"}, {"mod_items", "y", "REAL NOT NULL DEFAULT 0"}, {"mods", "folder", "TEXT NOT NULL DEFAULT ''"}, {"mods", "thumbnail", "TEXT NOT NULL DEFAULT ''"}} {
+		{"projects", "generated_version", "INTEGER NOT NULL DEFAULT 0"}, {"api_tokens", "can_write", "INTEGER NOT NULL DEFAULT 0"}, {"users", "sso_sub", "TEXT"}, {"mod_items", "y", "REAL NOT NULL DEFAULT 0"}, {"mods", "folder", "TEXT NOT NULL DEFAULT ''"}, {"mods", "thumbnail", "TEXT NOT NULL DEFAULT ''"},
+		{"mod_packages", "rev", "INTEGER NOT NULL DEFAULT 1"}, {"mod_packages", "obj", "BLOB NOT NULL DEFAULT x''"}, {"mod_packages", "mtl", "BLOB NOT NULL DEFAULT x''"}} {
 		if err := addColumnSQLite(db, c[0], c[1], c[2]); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("updating schema: %w", err)

@@ -249,6 +249,13 @@ export const api = {
   /** The game mod of the whole mod (a zip), made from saved version `version` of the mod, kept for other programs to fetch (GET /api/v1/mods/{id}/mod.zip). */
   putModPackage: (id: string, version: number, zip: Blob) =>
     send<void>("PUT", "/mods/" + encodeURIComponent(id) + "/package?version=" + version, zip, { "Content-Type": "application/zip" }),
+  /** The mod's 3D model (obj and mtl) for the zip just sent (same version); with it the map app lists the mod as a building (GET /api/v1/buildings). */
+  putModPackageModel: (id: string, version: number, model: { obj: string; mtl: string }) => {
+    const form = new FormData();
+    form.append("obj", new Blob([model.obj], { type: "text/plain" }), "model.obj");
+    form.append("mtl", new Blob([model.mtl], { type: "text/plain" }), "model.mtl");
+    return send<void>("PUT", "/mods/" + encodeURIComponent(id) + "/package/model?version=" + version, form);
+  },
   textures: () => request<Texture[]>("GET", "/textures"),
   /** Saves a texture: form fields name, size, meters, thumb and the files diffuse, normal, specular (DDS). */
   createTexture: (form: FormData) => send<Texture>("POST", "/textures", form),

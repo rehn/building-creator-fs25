@@ -239,15 +239,82 @@ func (s *Server) listBuildings(w http.ResponseWriter, r *http.Request, u store.U
 		internalError(w, err)
 		return
 	}
+	// The map app reads buildings only. A mod that has a game mod is listed as one of them, in place of what is in it (it places one entry as one placeable).
+	members, err := s.st.PackagedModMemberIDs(r.Context(), u.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	out := make([]building, 0, len(list))
 	for _, p := range list {
-		out = append(out, newBuilding(p, p.Kind))
+		if !members[p.ID] {
+			out = append(out, newBuilding(p, p.Kind))
+		}
+	}
+	mods, err := s.packagedMods(r, u)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	for _, pm := range mods {
+		if r.URL.Query().Has("folder") && pm.mod.Folder != strings.TrimSpace(r.URL.Query().Get("folder")) {
+			continue
+		}
+		out = append(out, modAsBuilding(pm.mod, pm.info))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"buildings": out})
 }
 
+type packagedMod struct {
+	mod  store.Mod
+	info store.ModPackageInfo
+}
+
+// packagedMods are the user's mods that have a package, the last changed first.
+func (s *Server) packagedMods(r *http.Request, u store.User) ([]packagedMod, error) {
+	infos, err := s.st.ModPackageInfos(r.Context(), u.ID)
+	if err != nil || len(infos) == 0 {
+		return nil, err
+	}
+	mods, err := s.st.ListMods(r.Context(), u.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []packagedMod
+	for _, m := range mods {
+		if info, ok := infos[m.ID]; ok {
+			out = append(out, packagedMod{m, info})
+		}
+	}
+	return out, nil
+}
+
+// packagedMod is the mod with that id as a building, ErrNotFound if it is not the user's or has no package yet.
+func (s *Server) packagedModByID(r *http.Request, u store.User, id string) (store.Mod, store.ModPackageInfo, error) {
+	infos, err := s.st.ModPackageInfos(r.Context(), u.ID)
+	if err != nil {
+		return store.Mod{}, store.ModPackageInfo{}, err
+	}
+	info, ok := infos[id]
+	if !ok {
+		return store.Mod{}, store.ModPackageInfo{}, store.ErrNotFound
+	}
+	m, err := s.st.GetMod(r.Context(), u.ID, id)
+	return m, info, err
+}
+
 func (s *Server) getBuilding(w http.ResponseWriter, r *http.Request, u store.User) {
 	p, err := s.st.GetProject(r.Context(), u.ID, r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		if m, info, merr := s.packagedModByID(r, u, r.PathValue("id")); merr == nil {
+			b := modAsBuilding(m, info)
+			if pkg, perr := s.st.GetModPackage(r.Context(), u.ID, m.ID); perr == nil {
+				b.Placeable = placeableOf(pkg.Zip)
+			}
+			writeJSON(w, http.StatusOK, b)
+			return
+		}
+	}
 	if err != nil {
 		projectError(w, err)
 		return
@@ -269,12 +336,18 @@ func (s *Server) getBuilding(w http.ResponseWriter, r *http.Request, u store.Use
 // buildingIcon sends the saved preview picture as an image.
 func (s *Server) buildingIcon(w http.ResponseWriter, r *http.Request, u store.User) {
 	p, err := s.st.GetProject(r.Context(), u.ID, r.PathValue("id"))
+	thumbnail := p.Thumbnail
+	if errors.Is(err, store.ErrNotFound) {
+		if m, _, merr := s.packagedModByID(r, u, r.PathValue("id")); merr == nil {
+			thumbnail, err = m.Thumbnail, nil
+		}
+	}
 	if err != nil {
 		projectError(w, err)
 		return
 	}
 	for _, f := range [][2]string{{"data:image/png;base64,", "image/png"}, {"data:image/jpeg;base64,", "image/jpeg"}} {
-		if rest, ok := strings.CutPrefix(p.Thumbnail, f[0]); ok {
+		if rest, ok := strings.CutPrefix(thumbnail, f[0]); ok {
 			if img, err := base64.StdEncoding.DecodeString(rest); err == nil {
 				w.Header().Set("Content-Type", f[1])
 				w.Write(img)
