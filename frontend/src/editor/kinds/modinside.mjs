@@ -2,7 +2,7 @@
 // chickenBarnBig, brandless/animalHusbandries/chickenBarnSmall) have a navigation shape: the walking mesh of the floor inside, and the area outside is the fence minus that shape. The cow barn here builds the
 // same (kinds/cow.mjs animalsInside, walkarea.mjs animalNav); this module builds it for one building of a mod: the floor of the building as the mod stands it (put, lifted and turned), a ramp through each open
 // framed doorway (door style "hole", ground floor) that faces the fence, and the walls as blockers with a gap at each doorway. Pure; imports only the layout and walk helpers. Not tried in the game.
-import { wallsOf, roomOf, openingSpan, openSide, WALL_T } from "../layout.mjs";
+import { wallsOf, roomOf, openingSpan, openSide, isSplitWall, WALL_T } from "../layout.mjs";
 import { animalNav, KEEP } from "../walkarea.mjs";
 import { insidePoly } from "../objects.mjs";
 import { wallSlabs } from "../mod/yard.mjs";
@@ -51,7 +51,10 @@ export function insideNav({settings: q, place, contour, blockers}) {   // (block
   if (!kept.length) return {nav: null, reason: "no-entrance-faces-fence"};
   const rooms = roomOf(q, []).floorRects.map(rectW);
   const floorY = (F < 0.03 ? F + 0.03 : F + 0.004) + y;   // (the top of the floor: see FLOOR_LIFT in model.mjs)
-  const nav = animalNav({fence: contour, blockers, rooms, items: [], doors: kept.map(k => k.door), floorY, flat: level});
+  // The walls across the building (sections): the game takes the inside shape as it is (a navmeshBlocker does not cut it), so the floor itself leaves the wall out, with a gap at each open doorway in it
+  // (seen in the game: cows walked through the wall between two sections). A section the animals cannot reach through such a doorway has no floor.
+  const dividers = wallSlabs(q, all, []).filter(b => isSplitWall(b.wall)).map(boxW).map(b => ({x0: b.center[0] - b.size[0] / 2, x1: b.center[0] + b.size[0] / 2, z0: b.center[2] - b.size[2] / 2, z1: b.center[2] + b.size[2] / 2, keep: KEEP.innerWall}));
+  const nav = animalNav({fence: contour, blockers, rooms, items: dividers, doors: kept.map(k => k.door), floorY, flat: level});
   if (!nav) return {nav: null, reason: "no-fence"};
   nav.blockers = [...wallSlabs(q, kept.map(k => k.e), []).map(boxW), ...blockers.filter(b => b.keep === KEEP.trough).map(({center, size, turn}) => ({center, size, ...(turn ? {turn} : {})}))];
   return {nav, entrances: kept.length};
