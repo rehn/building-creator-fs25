@@ -481,8 +481,8 @@ export function wallSlabs(p, entrances, ops) {
     for (const [u, v] of parts) {
       const along = (u + v) / 2, len = v - u;
       out.push(horizontal
-        ? {center: [along, 1, w.z0 - nz * ((t - inward) / 2)], size: [len, 2, t + inward]}
-        : {center: [w.x0 - nx * ((t - inward) / 2), 1, along], size: [t + inward, 2, len]});
+        ? {center: [along, 1, w.z0 - nz * ((t - inward) / 2)], size: [len, 2, t + inward], wall: w.name}
+        : {center: [w.x0 - nx * ((t - inward) / 2), 1, along], size: [t + inward, 2, len], wall: w.name});
     }
   }
   return out;

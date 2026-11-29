@@ -162,3 +162,31 @@ test("a building without a foundation gets a flat way in 2.5 m out over the yard
   const b = insideNav({settings: high, place: {x: 20, z: 10, y: 0, rot: 0}, contour, blockers: [rectBlock(feet)]});
   assert.ok(b.nav.ramps[0].y0 === 0 && b.nav.ramps[0].y1 > 0.3, "a raised floor has a ramp from the ground");
 });
+
+// ---- the walls across the building (sections) ----
+// Seen in the game (2026-11-29, FS25_Cowbarn09): the cows walked through the wall between two sections. The inside is a walking mesh that the game takes as it is: the wall's
+// navmeshBlocker does not cut it, so the mesh itself must leave the wall out, with a gap where the wall has an open doorway.
+const backDoor = {wall: "back", floor: 0, pos: 0.2, type: "door", w: 1.6, h: 2.1, style: "hole"};   // (in the first section, away from the wall across)
+const barnOf = extra => sanitize({kind: "house", width: 20, depth: 8, foundation: 0.2, doorWall: "back", doorStyle: "hole", splits: [{at: 10}], ...extra});
+const north = [[9.85, 5.85], [9.85, -2], [30.15, -2], [30.15, 5.85]].map(([x, z]) => [x, 0, z]);
+const barnFeet = {x0: 10, x1: 30, z0: 6, z1: 14};
+const divider = [19.6, 20.4];   // (the wall at x 20, 10 m along the building from its corner)
+const crossing = r => r.nav.rects.filter(q => q.inside && q.x0 < divider[0] && q.x1 > divider[1]);
+const sides = r => [r.nav.rects.some(q => q.inside && q.x1 <= divider[0]), r.nav.rects.some(q => q.inside && q.x0 >= divider[1])];
+
+test("the floor does not run through a wall across the building", () => {
+  const r = insideNav({settings: barnOf({windows: [backDoor]}), place: {x: 20, z: 10, y: 0, rot: 0}, contour: north, blockers: [rectBlock(barnFeet)]});
+  assert.ok(r.nav, JSON.stringify(r.reason));
+  assert.deepEqual(crossing(r), [], "no piece of floor goes over the wall");
+  assert.equal(sides(r).filter(Boolean).length, 1, "only the section with the doorway can be walked in: the other is shut off");
+});
+
+test("an open doorway in the wall across joins the two sections", () => {
+  const withDoor = barnOf({windows: [backDoor, {wall: "s1", floor: 0, pos: 0.5, type: "door", w: 1.6, h: 2.1, style: "hole"}]});
+  const r = insideNav({settings: withDoor, place: {x: 20, z: 10, y: 0, rot: 0}, contour: north, blockers: [rectBlock(barnFeet)]});
+  assert.ok(r.nav, JSON.stringify(r.reason));
+  assert.deepEqual(sides(r), [true, true], "both sections are walkable");
+  const over = crossing(r);
+  assert.ok(over.length >= 1, "floor goes over the wall at the doorway");
+  for (const q of over) assert.ok(q.z0 > 9 && q.z1 < 11.1, `only at the doorway (the middle of the wall, z 10): ${JSON.stringify(q)}`);
+});
