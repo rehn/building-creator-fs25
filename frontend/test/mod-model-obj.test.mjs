@@ -17,5 +17,5 @@ test("model.obj holds the mod's meshes, in the placeable's frame, and model.mtl 
 
 test("the mod page sends the model after the zip, through api.putModPackageModel", () => {
   assert.match(readFileSync(new URL("../src/lib/api.ts", import.meta.url), "utf8"), /putModPackageModel:[\s\S]*\/package\/model\?version=/);
-  assert.match(readFileSync(new URL("../src/app/mods/[id]/page.tsx", import.meta.url), "utf8"), /api\.putModPackageModel\(mod\.id, mod\.version, pkg\.model\)/);
+  assert.match(readFileSync(new URL("../src/app/mods/[id]/page.tsx", import.meta.url), "utf8"), /api\.putModPackageModel\(m\.id, m\.version, pkg\.model\)/);
 });
