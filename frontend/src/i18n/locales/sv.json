@@ -1174,5 +1174,8 @@
   "Chicken pen": "Hönshage",
   "Cow pen": "Kohage",
   "Sheep pen": "Fårhage",
-  "Making the mod this type takes away: {names}. (Undo brings it back.)": "Att göra modden till den här typen tar bort: {names}. (Ångra tar tillbaka det.)"
+  "Making the mod this type takes away: {names}. (Undo brings it back.)": "Att göra modden till den här typen tar bort: {names}. (Ångra tar tillbaka det.)",
+  "Update mod": "Uppdatera mod",
+  "The mod is updated on the server.": "Modden är uppdaterad på servern.",
+  "Sends the mod as it is now to the server, for the map app and other programs. Nothing is downloaded.": "Skickar modden som den är nu till servern, för kartappen och andra program. Inget laddas ner."
 }

@@ -67,10 +67,14 @@ export default function ModPage() {
   objectsRef.current = objects;
   const modRef = useRef(mod);
   modRef.current = mod;
+  // saved changes the server's package (the map app's) does not have yet: sent when the page is left (Lars, 2026-11-30)
+  const unsent = useRef(false);
+  const seenVersion = useRef<number | null>(null);
+  const leaveRef = useRef<() => void>(() => {});
   const asked = useRef(new Set<string>());
   const mapsAsked = useRef(new Set<string>());
   const datas = useRef(new Map<string, Record<string, unknown>>());   // the projects' data as read, for the game mod
-  const [made, setMade] = useState<{ name: string; warnings: string[] } | null>(null);
+  const [made, setMade] = useState<{ name: string; warnings: string[]; kept?: boolean } | null>(null);
   const [postIx, setPostIx] = useState(0);   // the post of a fence the properties show
   const [postOn, setPostOn] = useState(false);   // a post of the fence is chosen (in the tree or the view), not the fence as a whole
   const animal: string = animalOfData(mod?.data), count: number = countOfData(mod?.data);   // the animals of the mod (hens, cows or sheep) and how many of them
@@ -81,6 +85,11 @@ export default function ModPage() {
     if (!user) return;
     Promise.all([api.mod(id), api.projects()]).then(([m, list]) => { setMod(m); setProjects(list); hist.current = new History(modState(m)); syncHistory(); }).catch(e => setError(e.message));
   }, [user, id]);
+  useEffect(() => {
+    if (!mod) return;
+    if (seenVersion.current !== null && seenVersion.current !== mod.version) unsent.current = true;   // (a save; the picture of the mod keeps the version)
+    seenVersion.current = mod.version;
+  }, [mod?.version]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setDraft(mod?.items ?? []); setObjects(objectsOfData(mod?.data)); }, [mod]);   // (what the server has now)
 
   // what each thing looks like: its project, read once
@@ -160,7 +169,7 @@ export default function ModPage() {
       onPointInsert: (oid: number, i: number, at: { x: number; z: number }) => setObjects(insertPoint(objectsRef.current, oid, i, at)),
     });
     view.current = v;
-    return () => { v.dispose(); view.current = null; };
+    return () => { leaveRef.current(); v.dispose(); view.current = null; };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   // the textures: drawn in their colours first, then each picture as it is made (a surface of a building) or read (one of the user's textures), one at a time
   useEffect(() => {
@@ -212,21 +221,26 @@ export default function ModPage() {
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   /** The game mod as a zip: the whole mod is one placeable (editor/modExport.mjs), made here in the browser from what the posts are now, and downloaded. */
-  async function generate() {
-    if (!mod) return;
-    setBusy(true); setError(""); setMade(null);
+  async function generate(download = true, leaving?: { mod: Mod; draft: ModPost[]; objects: ModObject[]; pictures: { icon: string; store: string } | null }) {
+    // (leaving the page: what the page held then, taken before it went; nothing is shown, the page is gone)
+    const m = leaving?.mod ?? mod;
+    if (!m) return;
+    const items = leaving?.draft ?? draft, objs = leaving?.objects ?? objects;
+    const mAnimal: string = animalOfData(m.data), mCounts = { hens: countOfData({ ...m.data, animal: "hens" }), cows: countOfData({ ...m.data, animal: "cows" }), sheep: countOfData({ ...m.data, animal: "sheep" }) };
+    const mInside: string | null = typeof m.data?.inside === "string" ? m.data.inside : null;
+    if (!leaving) { setBusy(true); setError(""); setMade(null); }
     try {
       const posts = [];
-      for (const p of draft) {
+      for (const p of items) {
         if (p.missing) continue;
         let data = datas.current.get(p.ref);
         if (!data) { try { data = (await api.project(p.ref)).data; } catch { data = undefined; } }
         posts.push({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, y: p.y ?? 0, rot: p.rot, data });
       }
       const pkg = await makeModPackage({
-        name: mod.name, author: user?.name ?? "", posts, objects, animal, ...counts, inside: insideId,
+        name: m.name, author: user?.name ?? "", posts, objects: objs, animal: mAnimal, ...mCounts, inside: mInside,
         // the icon and the shop picture: a snapshot of the 3D view (the game does not load a mod without an icon)
-        pictures: view.current ? { icon: view.current.picture(256), store: view.current.picture(512) } : null,
+        pictures: leaving ? leaving.pictures : view.current ? { icon: view.current.picture(256), store: view.current.picture(512) } : null,
         // the user's textures a prop is made of: their diffuse and normal maps from the server
         loadTextures: async (ids: string[]) => {
           const maps = new Map<string, { size: number; diffuse: Uint8ClampedArray; normal: Uint8ClampedArray }>();
@@ -238,16 +252,20 @@ export default function ModPage() {
       });
       const JSZip = (await import("jszip")).default, zip = new JSZip();
       for (const [path, content] of pkg.files as Map<string, string | Uint8Array>) zip.file(path, content);
-      const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" }), file = modName(mod.name) + ".zip";
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = file; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-      // the zip is kept on the server too, for the map app; if that fails the download is still good, and it says so
+      const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" }), file = modName(m.name) + ".zip";
+      if (download) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = file; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      }
+      // the zip is kept on the server too, for the map app (Update mod does only this); if that fails the download is still good, and it says so
       const warnings = [...(pkg.warnings as string[])];
-      try { await api.putModPackage(mod.id, mod.version, blob); if (pkg.model) await api.putModPackageModel(mod.id, mod.version, pkg.model); }
-      catch (e) { warnings.push(t("The zip was not kept on the server (other programs can't fetch it): {why}", { why: (e as Error).message })); }
-      setMade({ name: file, warnings });
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+      let sent = true;
+      try { await api.putModPackage(m.id, m.version, blob); if (pkg.model) await api.putModPackageModel(m.id, m.version, pkg.model); }
+      catch (e) { sent = false; warnings.push(t("The zip was not kept on the server (other programs can't fetch it): {why}", { why: (e as Error).message })); }
+      if (sent && modRef.current?.version === m.version) unsent.current = false;   // (saved again meanwhile: that change is still not on the server)
+      if (!leaving) setMade({ name: file, warnings, kept: !download && sent });
+    } catch (e) { if (!leaving) setError((e as Error).message); } finally { if (!leaving) setBusy(false); }
   }
   /** The mod's folder (the app's own, the same as the buildings'): a move alone does not change the mod, so its version stays. */
   async function moveTo(folder: string) {
@@ -290,6 +308,13 @@ export default function ModPage() {
     return [...found, ...cutTexts(id)].join(" ");
   };
   const options: ProjectSummary[] = mod ? choices(projects, draft, adding) : [];
+  // the page is left (the view's cleanup calls this before the view is taken down, so the icon can still be drawn)
+  leaveRef.current = () => {
+    const m = modRef.current;
+    if (!unsent.current || !m || draftRef.current.length === 0) return;
+    const pictures = view.current ? { icon: view.current.picture(256), store: view.current.picture(512) } : null;
+    generate(false, { mod: m, draft: draftRef.current, objects: objectsRef.current, pictures });
+  };
   const loading = draft.some(p => !p.missing && !shapes[p.ref]);
   // The preview of the mod in the list of mods: a picture of the view, made a little after the mod has changed and its buildings are drawn, and saved (it is not a change of the mod: its version stays).
   useEffect(() => {
@@ -422,7 +447,8 @@ export default function ModPage() {
       actions={<>
         <button type="button" onClick={() => step("undo")} disabled={busy || !hasHistory.undo} title={t("Undo (Ctrl+Z)")}>{t("Undo")}</button>
         <button type="button" onClick={() => step("redo")} disabled={busy || !hasHistory.redo} title={t("Redo (Ctrl+Y)")}>{t("Redo")}</button>
-        <button type="button" className="primary" onClick={generate} disabled={busy || !mod || draft.length === 0}>{t("Generate game mod")}</button>
+        <button type="button" onClick={() => generate(false)} disabled={busy || !mod || draft.length === 0} title={t("Sends the mod as it is now to the server, for the map app and other programs. Nothing is downloaded.")}>{t("Update mod")}</button>
+        <button type="button" className="primary" onClick={() => generate()} disabled={busy || !mod || draft.length === 0}>{t("Generate game mod")}</button>
       </>}
     >
       <main className="modedit" ref={bench} style={panels.style}>
@@ -456,8 +482,11 @@ export default function ModPage() {
                   </select>
                 </label>
                 <p className="hint">{t("Makes the whole mod as one placeable in the game: the buildings and props where you have put them, and the game objects. Put the zip in the game's mods folder.")}</p>
-                <div className="row"><button type="button" className="primary" onClick={generate} disabled={busy || draft.length === 0}>{t("Generate game mod")}</button></div>
-                {made && <p className="hint">{t("Made {file}.", { file: made.name })} {t("Not tried in the game yet.")}</p>}
+                <div className="row">
+                  <button type="button" onClick={() => generate(false)} disabled={busy || draft.length === 0}>{t("Update mod")}</button>
+                  <button type="button" className="primary" onClick={() => generate()} disabled={busy || draft.length === 0}>{t("Generate game mod")}</button>
+                </div>
+                {made && <p className="hint">{made.kept ? t("The mod is updated on the server.") : <>{t("Made {file}.", { file: made.name })} {t("Not tried in the game yet.")}</>}</p>}
                 {made && made.warnings.map(w => <p className="error" key={w}>{w}</p>)}
               </section>
               {animalsCard}
