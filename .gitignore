@@ -11,3 +11,4 @@ node_modules/
 # FS25 mods and sample items kept locally for reference
 FS25_PoultryBarn/
 cow-feeder.*
+.uploaded/
