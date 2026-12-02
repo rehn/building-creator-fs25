@@ -117,7 +117,7 @@ func (s *Server) requireToken(next userHandler) http.HandlerFunc {
 	}
 }
 
-// requireWriteToken lets in a token made to write (it may create buildings and send their models, never delete or change what a person made).
+// requireWriteToken lets in a token made to write (it may create buildings and send their models, and delete what a program generated; never what a person made by hand).
 func (s *Server) requireWriteToken(next userHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, write, ok := s.tokenAuth(w, r)
@@ -382,6 +382,28 @@ func (s *Server) listFolders(w http.ResponseWriter, r *http.Request, u store.Use
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"folders": list})
+}
+
+// deleteBuilding deletes a generated building: DELETE /api/v1/buildings/{id}, or ?folder=&sourceId= for the program's own id. A building a
+// person has edited since is not deleted (409 "edited") unless ?force=true.
+func (s *Server) deleteBuilding(w http.ResponseWriter, r *http.Request, u store.User) {
+	q := r.URL.Query()
+	id, folder, source := r.PathValue("id"), strings.TrimSpace(q.Get("folder")), strings.TrimSpace(q.Get("sourceId"))
+	if id == "" && (folder == "" || source == "") {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Give the building's id in the path, or both folder and sourceId.")
+		return
+	}
+	p, err := s.st.DeleteGenerated(r.Context(), u.ID, id, folder, source, q.Get("force") == "true")
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "There is no generated building like that. (A building made by hand is not deleted through the API.)")
+	case errors.Is(err, store.ErrEdited):
+		writeError(w, http.StatusConflict, "edited", `"`+p.Name+`" has been changed in the app since it was generated. Send force=true to delete it anyway.`)
+	case err != nil:
+		internalError(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": p.ID})
+	}
 }
 
 // renameFolder renames a map's folder (POST /api/v1/folders/rename {from, to}) for a program that names its folders after something that changes.
