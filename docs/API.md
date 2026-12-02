@@ -17,6 +17,7 @@ This page says what exists today, and (clearly marked) what is planned for makin
 
 **Base address.** The address people open the app on (the public URL), for example `https://fs25-buildings.example.se`. Inside a Kubernetes
 cluster you can call the API service directly: `http://<release>-building-creator-fs25-api:8080` (the same paths).
+Every route here works on the public address: GET, POST and PUT, and `DELETE` of a [generated building](#deleting-a-generated-building). There is no `PATCH`.
 
 **Token.** Make one in the app under **API** (`/api-access`): give it the name of your program and copy the token, which is shown only once.
 It starts with `bc_`. A user can have up to 20. Send it on every request:
@@ -43,7 +44,7 @@ A token opens only `/api/v1/*`, not the app's own routes. Delete it in the app t
 | 404 | The building does not exist (or is not yours), or it has no model files yet (see `hasModel`) |
 | 304 | The file is unchanged since the `ETag` you sent in `If-None-Match` |
 
-**CORS.** `Access-Control-Allow-Origin: *` on `/api/v1/*` (GET, POST, PUT), so a browser program can call it too. A token goes in a header and never in a cookie, so
+**CORS.** `Access-Control-Allow-Origin: *` on `/api/v1/*` (GET, POST, PUT, DELETE), so a browser program can call it too. A token goes in a header and never in a cookie, so
 another site cannot use a user's browser to make requests here.
 
 **Units.** Metres. The building's own axes: x along the front wall, y up, front wall towards +z (see [Placement](#placement)).

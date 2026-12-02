@@ -125,6 +125,9 @@ func TestV1AllowsOtherSites(t *testing.T) {
 	if rec.Code != 204 || rec.Header().Get("Access-Control-Allow-Origin") != "*" || !strings.Contains(strings.ToLower(rec.Header().Get("Access-Control-Allow-Headers")), "authorization") {
 		t.Fatalf("preflight: %d %v", rec.Code, rec.Header())
 	}
+	if m := rec.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(m, "DELETE") {
+		t.Fatalf("a browser program may delete what the API generated: %q", m)
+	}
 	rec = newClient(t, srv).send(httptest.NewRequest("GET", "/api/v1/buildings", nil))
 	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("errors carry it too: %v", rec.Header())
