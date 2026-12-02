@@ -26,7 +26,7 @@ Authorization: Bearer bc_...
 ```
 
 A token belongs to the user who made it and sees only that user's buildings. A token **reads** by default. Tick **May create buildings** when making it
-to get a token that can also [create buildings and send their files](#writing-buildings-v1-write-tokens); it can still never delete a building or change one a person made.
+to get a token that can also [create buildings and send their files](#writing-buildings-v1-write-tokens); it can also delete a [generated building](#deleting-a-generated-building), but never change or delete one a person made by hand.
 A token opens only `/api/v1/*`, not the app's own routes. Delete it in the app to lock it out.
 
 **Errors** are JSON with a machine-readable code and a message for people:
@@ -179,7 +179,16 @@ Answer: `201` when made, `200` otherwise: `{ "status": "created" | "updated" | "
 all files. `N` is the `version` the building has (the answer above): if it has changed since, the answer is `409 version_conflict` (a newer version is on its way).
 `mod` must be a zip with `modDesc.xml`, `house.xml` and `house.i3d` at its root. Up to 64 MB. `hasModel` is `true` afterwards and the files are served as for any building.
 
-A token cannot delete buildings or change any that a person made: there are no routes for it.
+#### Deleting a generated building
+
+**`DELETE /api/v1/buildings/{id}`**, or **`DELETE /api/v1/buildings?folder=&sourceId=`** with the program's own id, deletes a building the API generated. Needs a write token.
+Answer: `200 {"deleted": true, "id": "..."}`.
+
+- `404 not_found`: there is no generated building like that. A building a person made by hand, and mods, are never found this way.
+- `409 edited`: a person has changed it in the app since it was generated, so it is kept. Add `force=true` to delete it anyway.
+- `400 invalid_request`: neither an id nor both `folder` and `sourceId` were given.
+
+A token cannot change a building a person made.
 
 ### Using a building in a map
 

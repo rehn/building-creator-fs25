@@ -280,19 +280,6 @@ func TestTokensMayCallFromOtherSites(t *testing.T) {
 	expectError(t, c.send(req), 403, "bad_origin")
 }
 
-func TestTokensCannotDelete(t *testing.T) {
-	srv := newTestServer(t)
-	c := signupAdmin(t, srv)
-	w := makeToken(t, c, "Kartan", true)
-	g := decode[genReply](t, tokenCall(t, srv, w, "POST", "/api/v1/buildings", map[string]any{"folder": "H", "sourceId": "a", "name": "x", "settings": map[string]any{"kind": "house"}})).Building
-	if rec := tokenCall(t, srv, w, "DELETE", "/api/v1/buildings/"+g.ID, nil); rec.Code < 400 {
-		t.Fatalf("a token deleted a building: %d", rec.Code)
-	}
-	if list := decode[[]struct{ ID string }](t, c.do("GET", "/api/projects", nil)); len(list) != 1 {
-		t.Fatalf("it is still there: %+v", list)
-	}
-}
-
 func TestRenameFolderInTheAPI(t *testing.T) {
 	srv := newTestServer(t)
 	c := signupAdmin(t, srv)

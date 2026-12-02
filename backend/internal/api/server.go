@@ -119,6 +119,8 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /api/tokens/{id}", s.requireUser(s.deleteToken))
 	m.HandleFunc("GET /api/v1/buildings", s.requireToken(s.listBuildings))
 	m.HandleFunc("POST /api/v1/buildings", s.requireWriteToken(s.generateBuilding))
+	m.HandleFunc("DELETE /api/v1/buildings", s.requireWriteToken(s.deleteBuilding))
+	m.HandleFunc("DELETE /api/v1/buildings/{id}", s.requireWriteToken(s.deleteBuilding))
 	m.HandleFunc("GET /api/v1/folders", s.requireToken(s.listFolders))
 	m.HandleFunc("POST /api/v1/folders/rename", s.requireWriteToken(s.renameFolder))
 	m.HandleFunc("GET /api/v1/me", s.requireToken(s.me))
