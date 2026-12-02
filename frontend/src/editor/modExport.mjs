@@ -20,6 +20,7 @@ import { exportI3dAtlas, atlasDdsFiles } from "../builder/atlas.mjs";
 import { sanitize as sanitizeProp } from "../builder/model.mjs";
 import { encodeDds } from "./dds.mjs";
 import { i3dToObj } from "./shapesObj.mjs";
+import { makeItem } from "../builder/item.mjs";
 
 // An i3d says it is ISO-8859-1, so that is how its bytes are written.
 const latin1 = text => Uint8Array.from(text, c => c.charCodeAt(0) & 255);
@@ -40,7 +41,7 @@ async function propFiles(post, folder, {loadTextures}) {
 const plain = (w, [r, g, b]) => ({width: w, height: w, rgba: Uint8ClampedArray.from({length: w * w * 4}, (_, i) => [r, g, b, 255][i % 4])});
 
 /** @param {{name: string, author?: string, description?: string, posts: any[], objects?: any[], hens?: number, cows?: number, sheep?: number, animal?: string, ground?: string, inside?: string | null, loadTextures?: ((ids: string[]) => Promise<Map<string, any>>) | null, encode?: any, pictures?: {icon?: any, store?: any} | null}} mod */
-export async function makeModPackage({name, author = "", description = "", posts, objects = [], hens = 30, cows = 12, sheep = 20, animal = "hens", ground = "grass", inside = null, loadTextures = null, encode = encodeDds, pictures = null}) {
+export async function makeModPackage({name, author = "", description = "", posts, objects = [], hens = 30, cows = 12, sheep = 20, animal = "hens", ground = "grass", inside = null, loadTextures = null, encode = encodeDds, pictures = null, withModel = true}) {
   const warnings = [];
   const live = posts.filter(p => p.data);
   for (const p of posts) if (!p.data) warnings.push(`“${p.name || p.id}” could not be read and is left out.`);
@@ -119,7 +120,7 @@ export async function makeModPackage({name, author = "", description = "", posts
   }[why] || `The hens cannot walk inside “${insideInfo.name}”.`);
   if (!live.length) warnings.push("The mod holds no buildings or props yet.");
   if (who !== "hens") for (let i = 0; i < warnings.length; i++) warnings[i] = String(warnings[i]).replace(/\bhens\b/g, who);   // (the warnings are written about the hens)
-  return {files, warnings, middle: [round(cx), round(cz)], mod: modName(name), model: modelOf(files, warnings)};
+  return {files, warnings, middle: [round(cx), round(cz)], mod: modName(name), model: withModel ? modelOf(files, warnings) : null};
 }
 
 /**
@@ -135,4 +136,18 @@ function modelOf(files, warnings) {
     warnings.push(`The model for the map app could not be made: ${e && e.message || e}`);
     return null;
   }
+}
+
+/**
+ * A prop as a game mod of its own, for the map app (it reads a prop like a building): the prop is the one post of a mod, so the zip is what makeModPackage makes and the
+ * prop's own i3d is the ReferenceNode's file. The model is the prop's meshes (the i3d of the zip only references them) moved by minus the middle, as the placeable's origin is.
+ * @param {{name: string, author?: string, data: any, loadTextures?: any, encode?: any, pictures?: any}} prop -> {files, warnings, middle, mod, model: {obj, mtl}}
+ */
+export async function makePropPackage({name, data, author = "", loadTextures = null, encode = encodeDds, pictures = null}) {
+  const post = {id: "prop", kind: "prop", name, x: 0, z: 0, y: 0, rot: 0, data: {...data, kind: "prop"}};
+  const made = await makeModPackage({name, author, posts: [post], loadTextures, encode, pictures, withModel: false});
+  const [cx, cz] = made.middle;
+  const item = makeItem(sanitizeProp(data), {name}), objText = [...item.files].find(([file]) => file.endsWith(".obj"))[1];
+  const obj = objText.replace(/^v (\S+) (\S+) (\S+)$/gm, (_, x, y, z) => `v ${round(x - cx)} ${y} ${round(z - cz)}`);
+  return {...made, model: {obj, mtl: "newmtl default\nKd 0.8 0.8 0.8\n"}};
 }

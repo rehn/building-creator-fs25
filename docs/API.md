@@ -91,7 +91,7 @@ All of the user's buildings.
 |---|---|
 | `id` | Stable id. Use it in the paths below |
 | `name` | The name the user gave it |
-| `kind` | `house`, `chicken`, `cow`, `sheep`, `shed`, `dealership`, `defaultdealer` |
+| `kind` | `house`, `chicken`, `cow`, `sheep`, `shed`, `dealership`, `defaultdealer`, `prop` (an object made in the modeller; it has files once *Update mod* is pressed there) or `mod` |
 | `icon` | Path of the picture (PNG or JPEG), empty if there is none |
 | `i3d`, `obj`, `mtl`, `mod` | Paths of the files (`mod` is `mod.zip`, the editor's export; the game mod is `/api/v1/buildings/{id}/game-mod.zip`). Relative to the base address |
 | `version` | Goes up by one every time a person saves the building in the app or it is generated again (not when it is only moved to another folder), so a higher number than the one you kept means it changed. The files are those of this version. Keep what you made from a file for as long as the version is the same |
