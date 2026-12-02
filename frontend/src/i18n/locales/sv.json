@@ -1177,5 +1177,9 @@
   "Making the mod this type takes away: {names}. (Undo brings it back.)": "Att göra modden till den här typen tar bort: {names}. (Ångra tar tillbaka det.)",
   "Update mod": "Uppdatera mod",
   "The mod is updated on the server.": "Modden är uppdaterad på servern.",
-  "Sends the mod as it is now to the server, for the map app and other programs. Nothing is downloaded.": "Skickar modden som den är nu till servern, för kartappen och andra program. Inget laddas ner."
+  "Sends the mod as it is now to the server, for the map app and other programs. Nothing is downloaded.": "Skickar modden som den är nu till servern, för kartappen och andra program. Inget laddas ner.",
+  "Sends the prop as it is now to the server, for the map app and other programs. Nothing is downloaded.": "Skickar propen som den är nu till servern, för kartappen och andra program. Inget laddas ner.",
+  "The prop is not saved, so the mod is not updated.": "Propen är inte sparad, så modden uppdaterades inte.",
+  "The prop was saved again meanwhile. Press Update mod once more.": "Propen sparades igen under tiden. Tryck på Uppdatera mod en gång till.",
+  "Couldn’t update the mod.": "Kunde inte uppdatera modden."
 }

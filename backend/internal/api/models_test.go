@@ -262,3 +262,33 @@ func TestBuildingTellsItsPlaceableType(t *testing.T) {
 		t.Fatalf("no model: %+v", got.Placeable)
 	}
 }
+
+// A prop (a project of kind "prop") is read by the map app like a building: with a model sent from the modeller it is listed as kind "prop" with files to fetch.
+func TestPropModelIsListedForTheMapApp(t *testing.T) {
+	srv := newTestServer(t)
+	c := signupAdmin(t, srv)
+	tok := decode[tokenReply](t, c.do("POST", "/api/tokens", map[string]any{"name": "x"})).Token
+	p := decode[struct {
+		ID      string
+		Version int64
+	}](t, c.do("POST", "/api/projects", map[string]any{"name": "Tank", "data": map[string]any{"kind": "prop"}}))
+	type listed struct {
+		Buildings []struct {
+			ID       string
+			Kind     string
+			Version  int64
+			HasModel bool
+		}
+	}
+	if l := decode[listed](t, bearer(t, srv, tok, "/api/v1/buildings")).Buildings; len(l) != 1 || l[0].Kind != "prop" || l[0].HasModel {
+		t.Fatalf("a prop without a model: %+v", l)
+	}
+	expect(t, putModel(c, p.ID, p.Version, goodModel(t, "v 0 0 0\nv 1 0 0\nv 0 0 1\nf 1 2 3\n")), 204)
+	l := decode[listed](t, bearer(t, srv, tok, "/api/v1/buildings")).Buildings
+	if len(l) != 1 || l[0].Kind != "prop" || !l[0].HasModel {
+		t.Fatalf("a prop with a model: %+v", l)
+	}
+	for _, f := range []string{"model.obj", "model.mtl", "mod.zip"} {
+		expect(t, bearer(t, srv, tok, "/api/v1/buildings/"+p.ID+"/"+f), 200)
+	}
+}

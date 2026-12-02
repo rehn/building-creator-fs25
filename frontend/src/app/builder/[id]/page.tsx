@@ -9,6 +9,7 @@ import { useUser } from "@/lib/useUser";
 import { EditorShell } from "@/components/EditorShell";
 import { exportI3dAtlas, atlasFiles, atlasDdsFiles, type TextureMaps } from "@/builder/atlas.mjs";
 import { makeItem } from "@/builder/item.mjs";
+import { makePropPackage } from "@/editor/modExport.mjs";
 import { t } from "@/i18n/index.mjs";
 import { loadMaps } from "@/lib/textureMaps";
 
@@ -91,7 +92,7 @@ export default function BuilderPage() {
     if (!n) { setName(savedName.current); return; }
     if (n !== savedName.current) queue({ name: n }, 0);
   }
-  const [note, setNote] = useState(""), [done, setDone] = useState("");
+  const [note, setNote] = useState(""), [done, setDone] = useState(""), [busy, setBusy] = useState(false);
   /** The i3d and the atlas in a zip (a prop is put in a game by a mod: Mods). */
   async function download() {
     if (!latest.current && !project) return;
@@ -136,6 +137,35 @@ export default function BuilderPage() {
       setDone(t(replaced ? "The item in My items is updated." : "Saved in My items."));
     } catch (e) { setNote(e instanceof Error ? e.message : "Couldn’t save the item."); }
   }
+  /** The prop as a game mod and a model on the server, for the map app (it lists a prop like a building). Downloads nothing; made from the saved version, so what is unsaved is saved first. */
+  async function updateMod() {
+    if (!project) return;
+    setNote(""); setDone(""); setBusy(true);
+    const stuck = () => statusRef.current === "conflict" || statusRef.current === "error";
+    try {
+      for (let i = 0; i < 25 && !stuck() && (inFlight.current || pending.current.data !== undefined || pending.current.name !== undefined); i++) {
+        if (inFlight.current) await new Promise(r => setTimeout(r, 200)); else await flush();
+      }
+      if (stuck()) { setNote(t("The prop is not saved, so the mod is not updated.")); return; }
+      const pkg = await makePropPackage({
+        name: name || "Prop", author: user?.name ?? "", data: (latest.current ?? project.data) as Record<string, unknown>,
+        // the icon and the shop picture: a snapshot of the 3D view (the game does not load a mod without an icon)
+        pictures: handle.current ? { icon: await handle.current.picture(256), store: await handle.current.picture(512) } : null,
+        loadTextures: async (ids: string[]) => {
+          const maps = new Map<string, TextureMaps>();
+          for (const tid of ids) { try { maps.set(tid, await loadMaps(tid)); } catch { /* grey */ } }
+          return maps;
+        },
+      });
+      const { default: JSZip } = await import("jszip"), zip = new JSZip();
+      for (const [path, content] of pkg.files as Map<string, string | Uint8Array>) zip.file(path, content);
+      const mod = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+      await api.putModel(id, version.current, { obj: pkg.model.obj, mtl: pkg.model.mtl, mod });
+      setDone(t("The mod is updated on the server."));
+    } catch (e) {
+      setNote(e instanceof ApiError && e.code === "version_conflict" ? t("The prop was saved again meanwhile. Press Update mod once more.") : e instanceof Error ? e.message : t("Couldn’t update the mod."));
+    } finally { setBusy(false); }
+  }
   function keepMine() { version.current = conflictVersion.current; set("dirty"); flush(); }
 
   if (loadError || userError) {
@@ -153,6 +183,7 @@ export default function BuilderPage() {
       actions={<>
         <button type="button" disabled={!project} onClick={() => download()}>Download i3d + atlas</button>
         <button type="button" disabled={!project} onClick={saveItem}>Save as item</button>
+        <button type="button" disabled={!project || busy} onClick={updateMod} title={t("Sends the prop as it is now to the server, for the map app and other programs. Nothing is downloaded.")}>{t("Update mod")}</button>
       </>}
     >
       {status === "conflict" && (
