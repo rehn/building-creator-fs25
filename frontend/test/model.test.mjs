@@ -27,20 +27,38 @@ test("sanitize: invalid selects, colors and booleans fall back to defaults", () 
   assert.equal(p.chimney, DEFAULTS.chimney);
 });
 
-// The editor has a tab for each thing you do; every section is in one of them.
+// The editor has a tab for each thing you do; every section is in one of them. Everything that is seen from outside is under Look, everything seen
+// from inside under Inside (ARCHITECTURE.md, "The tabs of the building editor").
 test("schema: every section is in a tab, in the order of what you do", () => {
   const ids = TABS.map(t => t[0]), inTab = t => SCHEMA.filter(g => g.tab === t).map(g => g.title);
-  assert.deepEqual(ids, ["building", "inside", "settings"]);
+  assert.deepEqual(ids, ["building", "look", "openings", "inside"]);
+  assert.deepEqual(TABS.map(t => t[1]), ["Structure", "Look", "Openings", "Inside"]);
   assert.ok(SCHEMA.every(g => ids.includes(g.tab) || g.tab === "game"), "every section has a tab (the game's settings are the mod's)");
-  assert.deepEqual(inTab("building"), ["Open sides", "Pumps", "Building", "Size", "Roof", "Dormers", "Surfaces"], "the tree, and the sections of the main building's card (detail: true)");
-  assert.deepEqual(SCHEMA.filter(g => g.detail).map(g => g.title), ["Open sides", "Pumps", "Size", "Roof", "Dormers", "Surfaces"]);
-  assert.deepEqual(inTab("inside"), ["Inside", "Floor", "Inside walls", "Wallpaper by wall"], "the inside: what stands there, and what it is made of");
-  assert.deepEqual(inTab("settings"), ["Windows", "Doors", "Colors", "Interior"], "what the whole building has unless something says otherwise");
+  assert.deepEqual(inTab("building"), ["Open sides", "Pumps", "Building", "Size", "Roof", "Dormers"], "the tree, and the sections of the main building's card (detail: true)");
+  assert.deepEqual(SCHEMA.filter(g => g.detail).map(g => g.title), ["Open sides", "Pumps", "Size", "Roof", "Dormers"]);
+  assert.deepEqual(inTab("look"), ["Surfaces", "Colors"], "how the building looks from outside");
+  assert.deepEqual(inTab("openings"), ["Windows", "Doors"], "what new windows and doors are like");
+  assert.deepEqual(inTab("inside"), ["Inside", "Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions", "Interior"], "the inside: what stands there, and what it is made of");
   assert.deepEqual(inTab("game"), ["Vehicles for sale", "What it buys", "Fuel", "Prices and pallets", "Goods", "Game mod"], "the game's settings: no building shows them");
   assert.ok(SCHEMA.filter(g => g.tab === "game").every(g => g.kinds && g.kinds.length === 0));
   // the names shown say what the section is for
   const label = t => { const g = SCHEMA.find(x => x.title === t); return g.label || g.title; };
   assert.deepEqual(["Inside", "Interior", "Inside walls", "Game mod"].map(label), ["Furniture and pieces", "Rooms and curtains", "Inside walls", "Shop and mod"]);
+});
+
+test("schema: what is seen from inside is set under Inside, whatever it is part of", () => {
+  const where = k => SCHEMA.find(g => g.fields.some(f => f.k === k))?.title;
+  assert.equal(where("ceiling"), "Ceiling", "the ceiling is not a size");
+  for (const k of ["innerCladding", "innerColor", "innerDoorColor"]) assert.equal(where(k), "Partitions", k);
+  assert.equal(where("curtainStyle"), "Interior");
+  assert.equal(where("curtainColor"), "Interior");
+  for (const k of ["wallCladding", "wallColor", "roofColor", "trimColor"]) assert.ok(["Surfaces", "Colors"].includes(where(k)), k);
+});
+
+test("schema: no help text sends the reader to a tab that is called something else", () => {
+  const names = TABS.map(t => t[1]);
+  for (const g of SCHEMA) for (const old of ["Building tab", "Settings tab", "Shape tab"]) assert.ok(!(g.hint || "").includes(old), `${g.title}: ${old}`);
+  assert.ok(names.includes("Structure"));
 });
 
 test("sanitize: unknown keys are dropped", () => {

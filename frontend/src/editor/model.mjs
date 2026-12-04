@@ -78,7 +78,8 @@ const pickColor = v => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : 
 const CLADDING = [["lockpanel","Board and batten (lockpanel)"],["horizontal","Horizontal boards"],["vertical","Vertical boards (stående plank)"],["plaster","Plaster"],["corrugated","Corrugated sheet metal (korrugerad plåt)"]];
 /** The editor's tabs, one for each thing you do: [id, name]. Every section is in one of them (its tab). */
 // (the game's settings are the mod's: sections of the tab "game" are read by the mod's frame, and no building shows them)
-export const TABS = [["building", "Building"], ["inside", "Inside"], ["settings", "Settings"]];
+// (the id "building" is kept for the first tab, which is called Structure: it is what the editor remembers and what the tests click)
+export const TABS = [["building", "Structure"], ["look", "Look"], ["openings", "Openings"], ["inside", "Inside"]];
 /** Editor sections every building shares (kinds hide the ones they don't use, see kind.hides). */
 const SHARED_SECTIONS = [
   {title:"Building", label:"Extensions, walls and openings", tab:"building", custom:"tree", hint:"The building as a tree: the main building, its walls, and on each wall its windows, doors and extensions (an extension has walls of its own, with their things). Choose one to change it, and add a window, a door or an extension on a wall. Tap a wall, a window or a door in the preview to find it here.", fields:[]},
@@ -89,7 +90,6 @@ const SHARED_SECTIONS = [
     {k:"floors", label:"Full floors", min:1, max:3, step:1},
     {k:"halfStorey", label:"Half floor in the roof (1\u00BD-plan)", type:"check"},
     {k:"kneeWall", floorRow:true, label:"Knee wall height", min:0.2, max:1.6, step:0.05, unit:" m"},
-    {k:"ceiling", label:"Ceiling over the ground floor (closes the roof space, so you don’t see up to the ridge)", type:"check"},
     {k:"floorHeight", floorRow:true, label:"Height of the ground floor", min:2.3, max:12, step:0.05, unit:" m"},
     {k:"floor2Height", floorRow:true, label:"Height of the second floor", min:2.2, max:9, step:0.05, unit:" m", zero:"as the ground floor"},
     {k:"floor3Height", floorRow:true, label:"Height of the third floor", min:2.2, max:9, step:0.05, unit:" m", zero:"as the ground floor"},
@@ -108,39 +108,33 @@ const SHARED_SECTIONS = [
     {k:"downpipes", label:"Downpipes per long side (a new house starts with this; place them one by one under Downpipes)", min:0, max:2, step:1},
     {k:"ventilators", label:"Roof ventilators (lanterns on the ridge)", min:0, max:4, step:1}]},
   {title:"Dormers", tab:"building", detail:true, custom:"dormers", fields:[]},
-  {title:"Windows", tab:"settings", custom:"windows", hint:"The style and size new windows get. The windows and doors themselves are in the Building tab: choose one there (or tap it in the preview) to move it, resize it or give a door a porch.", fields:[
+  {title:"Windows", tab:"openings", custom:"windows", hint:"The style and size new windows get. The windows and doors themselves are in the Structure tab: choose one there (or tap it in the preview) to move it, resize it or give a door a porch.", fields:[
     {k:"winStyle", label:"Style", type:"select", options:WINDOW_STYLES.map(s => [s.id, s.name])},
     {k:"winW", label:"Width", min:0.4, max:2.5, step:0.05, unit:" m"},
     {k:"winH", label:"Height", min:0.4, max:2.2, step:0.05, unit:" m"},
     {k:"sill", label:"Sill height", min:0.2, max:6, step:0.05, unit:" m"}]},
-  {title:"Doors", tab:"settings", hint:"The style of every door. The doors themselves are in the Building tab: choose one there (or tap it in the preview) to move it, change its size or give it a porch or canopy.", fields:[
+  {title:"Doors", tab:"openings", hint:"The style of every door. The doors themselves are in the Structure tab: choose one there (or tap it in the preview) to move it, change its size or give it a porch or canopy.", fields:[
     {k:"doorStyle", label:"Style", type:"select", options:DOOR_STYLES.filter(s => s.id !== "henhatch").map(s => [s.id, s.name])}]},
   {title:"Inside", label:"Furniture and pieces", tab:"inside", custom:"inside", hint:"The pieces inside the building. Fill it automatically to match its size, then change it as you like.", fields:[]},
-  {title:"Surfaces", tab:"building", detail:true, hint:"Panel, split and roof look of the building (its extensions follow it unless they have a look of their own). A single wall can have its own panel, colour and split: choose it in the tree.", fields:[
+  {title:"Surfaces", tab:"look", hint:"Panel, split and roof look of the building (its extensions follow it unless they have a look of their own). A single wall can have its own panel, colour and split: choose it in the tree (Structure tab).", fields:[
     {k:"wallCladding", label:"Wall cladding (the upper part when split)", type:"select", options:CLADDING},
     {k:"wallSplit", label:"Two materials on the walls", type:"select", options:[["one","No, one material"],["floor","Yes, split at the top of the ground floor"],["height","Yes, split at a height"]]},
     {k:"splitHeight", label:"Split height, above the ground floor's floor", min:0.5, max:10, step:0.05, unit:" m"},
     {k:"lowerCladding", label:"Lower part's cladding", type:"select", options:CLADDING},
-    {k:"innerCladding", label:"Panel on inner walls (a side of an inner wall can be this, with the studs showing)", type:"select", options:[...CLADDING, ["same", "Same as the facade"], ["sameLow", "Same as the facade’s lower part"]]},
     {k:"panelSpacing", label:"Board width", min:0.12, max:0.4, step:0.005, cm:true},
     {k:"battenWidth", label:"Batten width", min:0.03, max:0.1, step:0.005, cm:true},
     {k:"chimneyStyle", label:"Chimney", type:"select", options:[["brick","Brick"],["plain","Plain color"]]},
     {k:"age", label:"Age (paint fades, moss, rust, dirt)", min:0, max:60, step:1, unit:" years"}]},
-  {title:"Colors", tab:"settings", colors:true, fields:[
+  {title:"Colors", tab:"look", colors:true, fields:[
     {k:"wallColor", label:"Walls", type:"color"},
     {k:"lowerColor", label:"Lower walls", type:"color"},
-    {k:"innerColor", label:"Inner wall panels", type:"color"},
     {k:"trimColor", label:"Trim", type:"color"},
     {k:"roofColor", label:"Roof", type:"color"},
     {k:"doorColor", label:"Door", type:"color"},
-    {k:"innerDoorColor", label:"Inner doors", type:"color"},
     {k:"foundationColor", label:"Base", type:"color"},
     {k:"chimneyColor", label:"Chimney", type:"color"},
-    {k:"gutterColor", label:"Gutters", type:"color"},
-    {k:"curtainColor", label:"Curtains", type:"color"}]},
-  {title:"Interior", label:"Rooms and curtains", tab:"settings", hint:"The floors above the ground floor are closed: a small furnished room is seen through each of their windows. To pick the room or curtains for one window, choose it under Windows (or a kupa under Kupor). The ground floor's inside is under Inside.", fields:[
-    {k:"curtainStyle", label:"Curtains", type:"select", options:CURTAIN_OPTIONS}]},
-  {title:"Floor", label:"Floor", tab:"inside", hint:"What the floor inside is made of: as the inside look gives it (a house has boards, a barn concrete or litter), or one you choose. An extension, and each section of a long building, can have a floor of its own: choose it in the tree (Building tab).", fields:[
+    {k:"gutterColor", label:"Gutters", type:"color"}]},
+  {title:"Floor", label:"Floor", tab:"inside", hint:"What the floor inside is made of: as the inside look gives it (a house has boards, a barn concrete or litter), or one you choose. An extension, and each section of a long building, can have a floor of its own: choose it in the tree (Structure tab).", fields:[
     {k:"floorSurface", label:"Floor", type:"select", options:FLOOR_SURFACES},
     {k:"floorColor", label:"Floor color", type:"color"}]},
   {title:"Inside walls", label:"Inside walls", tab:"inside", hint:"What the outer walls look like from inside: like the outside (studs behind boards, plaster as plaster, the same split in two materials), or the kind's own finish. Wallpaper goes over either: one for every wall here, or sections along a single wall (one for each room behind it), below.", fields:[
@@ -152,6 +146,15 @@ const SHARED_SECTIONS = [
     {k:"studIrregular", label:"Studs: how uneven (older barns: more)", min:0, max:1, step:0.05},
     {k:"insidePaper", label:"Wallpaper on every inside wall", type:"select", options:[["none", "None (plaster as it is)"], ...WALLPAPERS.map((w, i) => [String(i), w[0]])]}]},
   {title:"Wallpaper by wall", label:"Wallpaper by wall", tab:"inside", custom:"papers", hint:"Wallpaper on a wall or a stretch of it: choose the wall, add sections and choose the paper. To see it, walk round the building (Walk around) or arrange the inside.", fields:[]},
+  {title:"Ceiling", tab:"inside", hint:"Whether the ground floor has a ceiling. With one the roof space is closed and you do not see up to the ridge. Without it the rafters show, as in a barn.", fields:[
+    {k:"ceiling", label:"Ceiling over the ground floor (closes the roof space, so you don’t see up to the ridge)", type:"check"}]},
+  {title:"Partitions", label:"Partitions (walls between rooms)", tab:"inside", hint:"The walls and doors between the rooms: what they are made of and their colours.", fields:[
+    {k:"innerCladding", label:"Panel on inner walls (a side of an inner wall can be this, with the studs showing)", type:"select", options:[...CLADDING, ["same", "Same as the facade"], ["sameLow", "Same as the facade’s lower part"]]},
+    {k:"innerColor", label:"Inner wall panels", type:"color"},
+    {k:"innerDoorColor", label:"Inner doors", type:"color"}]},
+  {title:"Interior", label:"Rooms and curtains", tab:"inside", hint:"The floors above the ground floor are closed: a small furnished room is seen through each of their windows. To pick the room or curtains for one window, choose it under Windows (or a kupa under Kupor). The ground floor's inside is under Inside.", fields:[
+    {k:"curtainStyle", label:"Curtains", type:"select", options:CURTAIN_OPTIONS},
+    {k:"curtainColor", label:"Curtains", type:"color"}]},
   {title:"Vehicles for sale", tab:"game", hint:"What a shop counter sells (add one and its delivery place under Game objects): pick the groups of the base game's vehicles. The player walks into the counter to open the shop; a bought vehicle appears in the delivery place. Nothing ticked: tractors.", fields:[
     ...DEALER_GROUPS.map(g => ({k: g.key, label: g.name, type: "check"})),
     {k:"sellPrice", label:"Prices, per cent of the game's own", min:50, max:200, step:5, unit:" %"},

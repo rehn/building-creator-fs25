@@ -63,8 +63,8 @@ test("building tree: windows on a floor the building doesn't have are not in it;
   assert.deepEqual(t.lost.map(x => x.id), [3], "the part on it is listed apart");
 });
 
-test("the Building tab comes first and holds the tree; the parts are no longer a section of Shape (there is no Shape tab)", () => {
-  assert.deepEqual(TABS.map(t => t[0]), ["building", "inside", "settings"]);
+test("the Structure tab (id building) comes first and holds the tree; the parts are no longer a section of Shape (there is no Shape tab)", () => {
+  assert.deepEqual(TABS.map(t => t[0]), ["building", "look", "openings", "inside"]);
   assert.deepEqual(SCHEMA.filter(g => g.tab === "building" && !g.detail).map(g => [g.title, g.custom]), [["Building", "tree"]]);
   assert.ok(!SCHEMA.some(g => g.custom === "wings"), "the old parts editor is gone");
 });
