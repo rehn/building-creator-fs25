@@ -2,9 +2,10 @@
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { useEffect, useRef, useState } from "react";
-import { addMaterial, addPart, duplicatePart, groundPart, partFaces, removeMaterial, removePart, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { addMaterial, addPart, duplicatePart, groundPart, partFaces, removeMaterial, removePart, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { api, type Texture } from "@/lib/api";
+import { History } from "@/editor/layout.mjs";
 import { loadDiffuse } from "@/lib/textureMaps";
 import { SURFACE_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextureMeters } from "./surfaceTextures.mjs";
 import { RangeField } from "@/components/RangeField";
@@ -13,7 +14,8 @@ import { usePanelSizes } from "@/components/usePanelSizes";
 import { t } from "@/i18n/index.mjs";
 
 export type BuilderModel = BuilderProject;
-export interface BuilderHandle { snapshot: () => string | null; picture: (size: number) => Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>; setItemId: (id: string) => void }
+export interface BuilderHandle { snapshot: () => string | null; picture: (size: number) => Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>; setItemId: (id: string) => void; undo: () => void; redo: () => void }
+export interface BuilderHistory { canUndo: boolean; canRedo: boolean }
 
 type Num = "x" | "y" | "z" | "rotX" | "rotY" | "rotZ" | "w" | "d" | "h" | "r" | "seg" | "t" | "bendR" | "bendA";
 // label, step, the slider's ends, the ends of what may be typed (what the model allows), unit
@@ -27,10 +29,15 @@ const NUM: Record<Num, [string, number, number, number, number, number, string]>
 /** What the tree has chosen when no part is: the prop itself (its game mod settings) or the materials. */
 type Node = "root" | "materials";
 
-export default function Builder({ initial, onChange, onReady }: { initial: Record<string, unknown>; onChange: (m: BuilderModel) => void; onReady?: (h: BuilderHandle) => void }) {
+export default function Builder({ initial, onChange, onReady, onHistory }: { initial: Record<string, unknown>; onChange: (m: BuilderModel) => void; onReady?: (h: BuilderHandle) => void; onHistory?: (h: BuilderHistory) => void }) {
   const [model, setModel] = useState<BuilderModel>(() => sanitize(initial));
   const modelRef = useRef(model);
   modelRef.current = model;
+  // Undo and redo: a step is one change (a typed number, a drag that is let go, a click); the link to the saved item is not one (withItemOf).
+  const hist = useRef<History | null>(null);
+  if (!hist.current) hist.current = new History(model);
+  const syncHistory = () => onHistory?.({ canUndo: !!hist.current?.canUndo, canRedo: !!hist.current?.canRedo });
+  const commit = (next: BuilderModel) => { hist.current?.push(next); setModel(next); onChange(next); syncHistory(); };
   const [chosen, setChosen] = useState<number | null>(null);
   const [node, setNode] = useState<Node>("root");
   const [closed, setClosed] = useState(false);
@@ -47,14 +54,15 @@ export default function Builder({ initial, onChange, onReady }: { initial: Recor
   const pick = useRef<(id: number | null, face: string | null) => void>(() => {});
   pick.current = (id, f) => { setChosen(id); setFace(id === null ? null : f); };
   const moved = useRef<(id: number, at: { x: number; y: number; z: number }) => void>(() => {});
-  moved.current = (id, at) => { const next = updatePart(modelRef.current, id, at); setModel(next); onChange(next); };
+  moved.current = (id, at) => commit(updatePart(modelRef.current, id, at));
 
   useEffect(() => {
     if (!canvas.current) return;
     const v = createBuilderView(canvas.current, { onPick: (id, f) => pick.current(id, f), onMoveEnd: (id, at) => moved.current(id, at) });
     view.current = v;
     v.show(model, chosen, face); v.frame(model);
-    onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); } });
+    onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
+    syncHistory();
     return () => { v.dispose(); view.current = null; };
     // (mounted once; later changes are drawn by the effect below)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -72,7 +80,32 @@ export default function Builder({ initial, onChange, onReady }: { initial: Recor
     }
   }, [model.materials]);
 
-  const change = (next: BuilderModel) => { setModel(next); onChange(next); };
+  const change = commit;
+  function step(dir: "undo" | "redo") {
+    const h = hist.current;
+    if (!h || !(dir === "undo" ? h.canUndo : h.canRedo)) return;
+    const next = sanitize(withItemOf(dir === "undo" ? h.undo() : h.redo(), modelRef.current));
+    setModel(next); onChange(next); syncHistory();
+    if (!next.parts.some(p => p.id === pickedRef.current)) { setChosen(null); setFace(null); }
+  }
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const pickedRef = useRef(chosen);
+  pickedRef.current = chosen;
+  // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, except in a text field (it has the browser's own undo)
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (k !== "z" && k !== "y") return;
+      const el = e.target as HTMLElement | null, typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || (el.tagName === "INPUT" && !["range", "checkbox", "radio", "color", "button", "submit"].includes((el as HTMLInputElement).type)));
+      if (typing) return;
+      e.preventDefault();
+      stepRef.current(k === "y" || e.shiftKey ? "redo" : "undo");
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, []);
   const part = model.parts.find(p => p.id === chosen) ?? null;
   const add = (shape: Part["shape"]) => {
     const next = addPart(model, { shape, x: model.parts.length * 0.6 });

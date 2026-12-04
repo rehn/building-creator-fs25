@@ -25,9 +25,9 @@ test("the model is the prop's own meshes, with its middle at the placeable's ori
   assert.ok(Math.abs(x0 + x1) < 0.01 && Math.abs(z0 + z1) < 0.01, "centred, as the one placeable of a mod is");
 });
 
-test("the modeller page has Update mod, which keeps the package for the saved version and downloads nothing", () => {
+test("the modeller page has Send to map app, which keeps the package for the saved version and downloads nothing", () => {
   const page = src("app/builder/[id]/page.tsx");
-  assert.match(page, /onClick=\{updateMod\}[^>]*>\{t\("Update mod"\)\}/);
+  assert.match(page, /label: t\("Send to map app"\)[^}]*onClick: updateMod/);
   assert.match(page, /makePropPackage\(/);
   assert.match(page, /api\.putModel\(id, version\.current, /);
   assert.ok(!page.includes("a.download = ") || !/async function updateMod[^]*?a\.download/.test(page), "nothing is downloaded");

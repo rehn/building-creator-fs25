@@ -184,9 +184,11 @@ export default function ProjectPage() {
         }} />
         <button type="button" disabled={!project || !history.canUndo} onClick={() => editor.current?.undo()} title={t("Undo (Ctrl+Z)")}>{t("Undo")}</button>
         <button type="button" disabled={!project || !history.canRedo} onClick={() => editor.current?.redo()} title={t("Redo (Ctrl+Y)")}>{t("Redo")}</button>
-        <button type="button" disabled={!project} onClick={() => fileInput.current?.click()}>Import settings</button>
-        <button type="button" disabled={!project} onClick={() => editor.current?.exportSettings(name)}>Download settings</button>
       </>}
+      file={[
+        { label: t("Import backup"), onClick: () => fileInput.current?.click(), disabled: !project, title: t("Replaces the settings of this building with those of a backup file made with Export backup.") },
+        { label: t("Export backup"), onClick: () => editor.current?.exportSettings(name), disabled: !project, title: t("Downloads the settings of this building as a file, to keep or to import into another building.") },
+      ]}
     >
       {template && <TemplateBar template={template} status={publishing} onPublish={publishTemplate} />}
       {status === "conflict" && (

@@ -92,6 +92,7 @@ export default function BuilderPage() {
     if (!n) { setName(savedName.current); return; }
     if (n !== savedName.current) queue({ name: n }, 0);
   }
+  const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const [note, setNote] = useState(""), [done, setDone] = useState(""), [busy, setBusy] = useState(false);
   /** The i3d and the atlas in a zip (a prop is put in a game by a mod: Mods). */
   async function download() {
@@ -163,7 +164,7 @@ export default function BuilderPage() {
       await api.putModel(id, version.current, { obj: pkg.model.obj, mtl: pkg.model.mtl, mod });
       setDone(t("The mod is updated on the server."));
     } catch (e) {
-      setNote(e instanceof ApiError && e.code === "version_conflict" ? t("The prop was saved again meanwhile. Press Update mod once more.") : e instanceof Error ? e.message : t("Couldn’t update the mod."));
+      setNote(e instanceof ApiError && e.code === "version_conflict" ? t("The prop was saved again meanwhile. Press Send to map app once more.") : e instanceof Error ? e.message : t("Couldn’t update the mod."));
     } finally { setBusy(false); }
   }
   function keepMine() { version.current = conflictVersion.current; set("dirty"); flush(); }
@@ -181,10 +182,14 @@ export default function BuilderPage() {
         {done && <span className="status" role="status">{done}</span>}
       </>}
       actions={<>
-        <button type="button" disabled={!project} onClick={() => download()}>Download i3d + atlas</button>
-        <button type="button" disabled={!project} onClick={saveItem}>Save as item</button>
-        <button type="button" disabled={!project || busy} onClick={updateMod} title={t("Sends the prop as it is now to the server, for the map app and other programs. Nothing is downloaded.")}>{t("Update mod")}</button>
+        <button type="button" disabled={!project || !history.canUndo} onClick={() => handle.current?.undo()} title={t("Undo (Ctrl+Z)")}>{t("Undo")}</button>
+        <button type="button" disabled={!project || !history.canRedo} onClick={() => handle.current?.redo()} title={t("Redo (Ctrl+Y)")}>{t("Redo")}</button>
       </>}
+      file={[
+        { label: t("Save as item"), onClick: saveItem, disabled: !project },
+        { label: t("Send to map app"), onClick: updateMod, disabled: !project || busy, title: t("Sends the prop as it is now to the server, for the map app and other programs. Nothing is downloaded.") },
+      ]}
+      primary={<button type="button" className="primary" disabled={!project} onClick={() => download()}>Download i3d + atlas</button>}
     >
       {status === "conflict" && (
         <div className="editor-bar" role="alert">
@@ -194,7 +199,7 @@ export default function BuilderPage() {
         </div>
       )}
       {project
-        ? <Builder initial={project.data} onChange={m => { latest.current = m; queue({ data: m }); }} onReady={h => { handle.current = h; }} />
+        ? <Builder initial={project.data} onChange={m => { latest.current = m; queue({ data: m }); }} onReady={h => { handle.current = h; }} onHistory={setHistory} />
         : <p className="loading">Loading…</p>}
     </EditorShell>
   );
