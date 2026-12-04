@@ -24,7 +24,7 @@ export { henCap, HENS_PER_M2, MAX_HENS } from "./kinds/chicken.mjs";
 /* ---------- Settings ---------- */
 /** Settings every building has. A kind adds its own (kind.defaults). */
 /** What a floor inside can be made of: "kind" is the inside look's own, the rest are surfaces (surfaces.mjs) with the color of the floor setting. */
-export const FLOOR_SURFACES = [["kind", "As the inside look"], ["concrete", "Concrete"], ["boards", "Boards"], ["wood", "Planks"], ["litter", "Shavings"], ["straw", "Straw"], ["rubber", "Rubber mats"]];
+export const FLOOR_SURFACES = [["kind", "As the inside look"], ["concrete", "Concrete"], ["boards", "Boards"], ["wood", "Planks"], ["litter", "Shavings"], ["straw", "Straw"], ["rubber", "Rubber mats"], ["none", "No floor"]];
 const FLOOR_SURFACE_IDS = FLOOR_SURFACES.map(x => x[0]);
 export const DEFAULTS = {
   kind:"house",
@@ -2021,6 +2021,7 @@ function buildInside(kind, F, H) {
       else areas.push({...r, own});
     }
     for (const r of areas) {
+      if (r.own[1] === "none") continue;   // (no floor: the ground shows)
       paint(r.own[0], r.own[1]);
       abox("fittings", [r.x0, low ? F - 0.05 : F, r.z0], [r.x1, top, r.z1]);
       if (low) abox("collision", [r.x0, F - 0.05, r.z0], [r.x1, top, r.z1]);   // (so the player and the animals stand on it)

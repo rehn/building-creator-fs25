@@ -60,3 +60,15 @@ test("looks of a part or a section that is not there are dropped", () => {
   assert.deepEqual(p.floorLooks, {});
   assert.deepEqual(sanitize({kind: "shed", floorLooks: "no"}).floorLooks, {});
 });
+
+test("a building can have no floor at all: no floor box is drawn, for the building, a part or a section", () => {
+  assert.equal(sanitize({floorSurface: "none"}).floorSurface, "none");
+  const base = {kind: "shed", width: 12, depth: 8};
+  assert.deepEqual(floorLookAt(sanitize({...base, floorSurface: "none"}), 0, 0), [sanitize(base).floorColor, "none"]);
+  assert.equal(tris({...base, floorSurface: "none"}), tris(base) - 12, "the floor box is left out");
+  const wb = {...base, wings: [wing()]};
+  assert.equal(tris({...wb, floorLooks: {"1": {surface: "none"}}}), tris(wb) - 12, "a part without a floor");
+  const sb = {kind: "shed", width: 24, depth: 8, splits: [{at: 12}]};
+  assert.equal(tris({...sb, floorLooks: {"0:1": {surface: "none"}}}), tris(sb), "one section without: one floor piece is left");
+  assert.equal(tris({...sb, floorSurface: "none", floorLooks: {"0:1": {surface: "none"}}}), tris(sb) - 12, "both without: no floor");
+});
