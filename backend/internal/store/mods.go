@@ -226,6 +226,30 @@ func (s *Store) UpdateMod(ctx context.Context, userID int64, id string, u ModUpd
 	return cur, tx.Commit()
 }
 
+// DuplicateMod makes a copy of one of the user's mods under name: the same buildings and props in the same places, the same plan, folder and picture. The buildings
+// and props are not copied (a mod follows them live). An item whose building or prop is gone is left out. The zip made from the mod is not copied: the copy gets its own.
+func (s *Store) DuplicateMod(ctx context.Context, userID int64, id, name string) (Mod, error) {
+	src, err := s.GetMod(ctx, userID, id)
+	if err != nil {
+		return Mod{}, err
+	}
+	items := make([]ModItem, 0, len(src.Items))
+	for _, it := range src.Items {
+		if !it.Missing {
+			items = append(items, it)
+		}
+	}
+	c, err := s.CreateMod(ctx, userID, name, src.Data)
+	if err != nil {
+		return Mod{}, err
+	}
+	if c, err = s.UpdateMod(ctx, userID, c.ID, ModUpdate{Items: &items, Folder: &src.Folder, Thumbnail: &src.Thumbnail}, 0); err != nil {
+		_ = s.DeleteMod(ctx, userID, c.ID) // (a copy that could not be filled is not left)
+		return Mod{}, err
+	}
+	return c, nil
+}
+
 // DeleteMod removes one of the user's mods (what it holds stays).
 func (s *Store) DeleteMod(ctx context.Context, userID int64, id string) error {
 	res, err := s.exec(ctx, `DELETE FROM mods WHERE id = ? AND user_id = ?`, id, userID)

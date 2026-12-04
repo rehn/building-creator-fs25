@@ -170,11 +170,11 @@ export default function BuilderPage() {
   function keepMine() { version.current = conflictVersion.current; set("dirty"); flush(); }
 
   if (loadError || userError) {
-    return (<main className="page"><p className="error" role="alert">{loadError || userError}</p><Link className="btn" href="/">Back to my buildings</Link></main>);
+    return (<main className="page"><p className="error" role="alert">{loadError || userError}</p><Link className="btn" href="/items#props">Back to my props</Link></main>);
   }
   return (
     <EditorShell
-      user={user} back={{ href: "/", label: t("Buildings"), aria: t("Back to my buildings") }}
+      user={user} back={{ href: "/items#props", label: t("Props & items"), aria: t("Back to my props") }}
       nameId="propName" nameLabel="Name" name={name} onName={setName} onCommitName={commitName} nameDisabled={!project}
       status={project ? STATUS_TEXT[status] : ""} bad={status === "error" || status === "conflict"}
       notes={<>

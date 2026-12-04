@@ -57,7 +57,7 @@ outline with 2 px offset on every focusable thing (`:focus-visible`).
 
 ### 4.1 Top bar
 Panel background, 1 px bottom border, `10px 16px` padding, wraps. Left to right: brand (logo 30 px + condensed title 24 px + small muted tagline), the
-**app switch**, then the pages of the work as buttons (here `Buildings`, `Mods`, `Items`, `Textures`; the current one has an accent border, `.current`),
+**app switch**, then the pages of the work as buttons (here `Buildings`, `Mods`, `Props & items`, `Textures`; the current one has an accent border, `.current`),
 pushed to the right, then one **icon button** (34 px square, muted, ink on hover): the **person icon** (the account menu).
 - **Account menu** (`SettingsMenu.tsx`): opens under the person icon, right-aligned, panel fill, 10 px radius, shadow; closes on Esc, a click outside and a page change. Top
   to bottom: the user's name (muted, separated by a line), Language (label + select), the other pages that are not daily work (API, Admin when the user is admin), Log out, and
@@ -110,7 +110,7 @@ one filled `--accent`). Sliders pair with an editable number (click the number t
 
 ## 5. Layout patterns
 
-- **List pages** (My buildings, Mods, My items, My textures): top bar > page head > tab rows > grid of cards > (sticky bar). Max width 1080 px.
+- **List pages** (Buildings, Mods, Props & items (two tabs: Items and Props), Textures): top bar > page head > tab rows > grid of cards > (sticky bar). Max width 1080 px.
 - **Chooser** ("New"): replaces the list while open (list and tab rows hidden), title "What do you want to build?" with Cancel at the right,
   one row of secondary tabs for the type, then the compact grid of starting points for that type.
 - **Editor / tool pages** (building editor, modeller, a mod's page `/mods/[id]`: tree and details at the left, the 3D view filling the rest): full-height, three columns on a wide screen (left panel with its own tabs + tree, details
