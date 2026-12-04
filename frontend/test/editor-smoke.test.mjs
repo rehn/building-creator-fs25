@@ -77,7 +77,7 @@ test("the tabs are Structure, Look, Openings and Inside, and every section is wh
   assert.ok(root.querySelector("[data-section=Interior] #f-curtainColor"));
   root.querySelector("#tab-inside").click();
   const nav = [...root.querySelectorAll("#insideNav [data-inside]")].map(b => b.dataset.inside);
-  assert.deepEqual(nav, ["Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions", "Interior"]);
+  assert.deepEqual(nav, ["Floor", "Inside walls", "Ceiling", "Partitions", "Interior"]);
   ed.destroy();
 });
 
@@ -87,7 +87,7 @@ test("a barn has no Rooms and curtains, and still has the rest of the Inside lis
   const ed = createEditor(root, {initial: {kind: "cow"}, onChange() {}});
   root.querySelector("#tab-inside").click();
   const nav = [...root.querySelectorAll("#insideNav [data-inside]")].map(b => b.dataset.inside);
-  assert.deepEqual(nav, ["Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions"]);
+  assert.deepEqual(nav, ["Floor", "Inside walls", "Ceiling", "Partitions"]);
   assert.deepEqual([...root.querySelectorAll("#controls-look details")].map(d => d.dataset.section), ["Surfaces", "Colors"]);
   ed.destroy();
 });
@@ -146,7 +146,7 @@ test("the floor and the walls inside, with wallpaper by wall, are in the Inside 
   const saved = [];
   const ed = createEditor(root, {initial: {kind: "house"}, onChange: s => saved.push(s)});
   const titles = [...root.querySelectorAll("#controls-inside details")].map(d => d.dataset.section);
-  assert.deepEqual(titles, ["Inside", "Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions", "Interior"]);
+  assert.deepEqual(titles, ["Inside", "Floor", "Inside walls", "Ceiling", "Partitions", "Interior"]);
   assert.ok(root.querySelector("#controls-inside #f-insidePaper"), "the wallpaper for every wall");
   assert.ok(root.querySelector("#controls-inside #papersEditor #ppWall"), "the choice of a wall");
   root.querySelector("#papersEditor #ppAdd").click();
@@ -161,7 +161,7 @@ test("the Inside tab's left panel lists its settings and the details panel shows
   root.querySelector("#tab-inside").click();
   const top = root.querySelector(".hx-editor"), host = root.querySelector("#details #insideSettings");
   const names = [...root.querySelectorAll("#insideNav [data-inside]")].map(b => b.dataset.inside);
-  assert.deepEqual(names, ["Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions", "Interior"]);
+  assert.deepEqual(names, ["Floor", "Inside walls", "Ceiling", "Partitions", "Interior"]);
   assert.ok(top.classList.contains("no-details"), "nothing chosen: no details panel");
   const section = n => root.querySelector(`details[data-section="${n}"]`);
   root.querySelector('[data-inside="Inside walls"]').click();
@@ -169,13 +169,15 @@ test("the Inside tab's left panel lists its settings and the details panel shows
   assert.ok(host.contains(section("Inside walls")) && !section("Inside walls").hidden, "the chosen one is in the details panel");
   assert.ok(section("Floor").hidden, "the others are not shown");
   assert.equal(root.querySelector('[data-inside="Inside walls"]').getAttribute("aria-pressed"), "true");
-  root.querySelector('[data-inside="Wallpaper by wall"]').click();
-  assert.ok(section("Inside walls").hidden && !section("Wallpaper by wall").hidden);
+  assert.ok(section("Inside walls").querySelector("#f-insidePaper") && section("Inside walls").querySelector("#papersEditor #ppWall"), "the paper for every wall and the papers by wall are in the one card, in that order");
+  assert.ok(section("Inside walls").querySelector("#f-insidePaper").compareDocumentPosition(section("Inside walls").querySelector("#papersEditor")) & 4, "by wall comes after the one for every wall");
+  root.querySelector('[data-inside="Ceiling"]').click();
+  assert.ok(section("Inside walls").hidden && !section("Ceiling").hidden);
   // searching: the sections are results in the left panel again
   const q = root.querySelector("#settingsSearch"); q.value = "floor"; q.dispatchEvent(new w.Event("input", {bubbles: true}));
   assert.ok(root.querySelector("#controls-inside").contains(section("Floor")) && !section("Floor").hidden, "a result in the left panel");
   q.value = ""; q.dispatchEvent(new w.Event("input", {bubbles: true}));
-  assert.ok(host.contains(section("Wallpaper by wall")), "back in the details panel");
+  assert.ok(host.contains(section("Ceiling")), "back in the details panel");
   ed.destroy();
 });
 
