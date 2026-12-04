@@ -221,7 +221,7 @@ export default {
   walkIn: true,
   defaults: {ceiling: false, insideSame: true, winStyle: "stall", doorStyle: "xbrace"},
   sections: [],
-  hides: ["Interior", "Kupor (dormers)"],
+  hides: ["Interior", "Dormers"],
   /** Settings as this kind uses them: no sleep point, rooms or dormers; at least 6 x 6 m. */
   normalize: p => ({...p, interior: false, dormers: [], width: Math.max(6, p.width), depth: Math.max(6, p.depth)}),
   placeable: p => ({type: "simplePlaceable", fn: "$l10n_function_decoration", shop: shopFor(p, BARNS)}),

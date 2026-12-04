@@ -107,7 +107,7 @@ const SHARED_SECTIONS = [
     {k:"gutters", label:"Rain gutters", type:"check"},
     {k:"downpipes", label:"Downpipes per long side (a new house starts with this; place them one by one under Downpipes)", min:0, max:2, step:1},
     {k:"ventilators", label:"Roof ventilators (lanterns on the ridge)", min:0, max:4, step:1}]},
-  {title:"Kupor (dormers)", tab:"building", detail:true, custom:"dormers", fields:[]},
+  {title:"Dormers", tab:"building", detail:true, custom:"dormers", fields:[]},
   {title:"Windows", tab:"settings", custom:"windows", hint:"The style and size new windows get. The windows and doors themselves are in the Building tab: choose one there (or tap it in the preview) to move it, resize it or give a door a porch.", fields:[
     {k:"winStyle", label:"Style", type:"select", options:WINDOW_STYLES.map(s => [s.id, s.name])},
     {k:"winW", label:"Width", min:0.4, max:2.5, step:0.05, unit:" m"},
@@ -168,7 +168,7 @@ const SHARED_SECTIONS = [
     {k:"goodsPrice", label:"Goods sold here, per cent of the price", min:50, max:200, step:5, unit:" %"},
     {k:"palletLines", label:"Lines of pallets on the delivery area", min:1, max:MAX_LINES, step:1}]},
   {title:"Goods", tab:"game", custom:"filltypes", hint:"What the player can buy at a pallet shop (pallets) and what the shop buys from the player. Choose from the lists.", fields:[]},
-  {title:"Game mod", label:"Shop and mod", tab:"game", hint:"Used by \u201CExport game mod\u201D: what the house costs in the shop and who made it. The project name is the name in the shop.", fields:[
+  {title:"Game mod", label:"Shop and mod", tab:"game", hint:"Used by \u201CGenerate game mod\u201D: what the house costs in the shop and who made it. The project name is the name in the shop.", fields:[
     {k:"modPrice", label:"Price", min:0, max:2000000, step:500, money:true},
     {k:"modUpkeep", label:"Daily upkeep", min:0, max:5000, step:5, money:true},
     {k:"shopCategory", label:"Where it is in the shop (a house, shed or dealership)", type:"select", options:SHOP_CATEGORIES},
@@ -793,7 +793,7 @@ export function changeKind(p, toId) {
   const lostItems = q.items.filter(it => !kept.has(key(it))).map(it => (oldCat[it.type] || {name: it.type}).name);
   const newFields = fieldsFor(to), oldDefs = {...DEFAULTS, ...from.defaults};
   const lostSettings = from.sections.flatMap(g => g.fields).filter(f => !newFields[f.k] && JSON.stringify(q[f.k]) !== JSON.stringify(oldDefs[f.k])).map(f => f.label);
-  const dormers = to.hides.includes("Kupor (dormers)") ? q.dormers.length : 0;
+  const dormers = to.hides.includes("Dormers") ? q.dormers.length : 0;
   if (dormers) next.dormers = [];
   return {ok: true, settings: next, lost: {items: lostItems, settings: lostSettings, dormers}};
 }

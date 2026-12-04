@@ -205,7 +205,7 @@ const shapeSections = [];
 const insideSections = [];
 let insideChoice = null;
 // (the main building's two groups of cards; declared here because setTab runs placeShape before the rest of the file is read)
-const SHAPE_FIRST = ["Size", "Roof", "Kupor (dormers)", "Open sides"], SHAPE_THEN = ["Surfaces", "Inside walls"];
+const SHAPE_FIRST = ["Size", "Roof", "Dormers", "Open sides"], SHAPE_THEN = ["Surfaces", "Inside walls"];
 let mainSub = remember.get("hx-main-sub") === "look" ? "look" : "shape";
 const subtabs = $("mainSubtabs");
 if (subtabs) subtabs.onclick = e => { const b = e.target.closest("[data-sub]"); if (!b) return; mainSub = b.dataset.sub; remember.set("hx-main-sub", mainSub); placeShape(); };
@@ -509,8 +509,8 @@ const readout = $("readout");
 // first-person walking (see "Walking around" below)
 let lastGeo = null;
 /** The Shape tab's sections live under the main building in the tree while it is chosen (and the Shape tab isn't shown), else in the Shape tab. */
-// (the order of the main building's cards: the shape, then how it is divided, then what it looks like: Size, Roof, Open sides, Sections (the card in between), Surfaces, Inside walls, Kupor)
-// (the main building's cards come in two groups, one at a time: Shape (Size, Roof, Kupor, Open sides, Sections) and Look (Surfaces, Inside walls))
+// (the order of the main building's cards: the shape, then how it is divided, then what it looks like: Size, Roof, Open sides, Sections (the card in between), Surfaces, Inside walls, Dormers)
+// (the main building's cards come in two groups, one at a time: Shape (Size, Roof, Dormers, Open sides, Sections) and Look (Surfaces, Inside walls))
 function placeShape() {
   const host = $("mainShapeHost"), host2 = $("mainShapeHost2"), home = $("controls-shape");
   if (!host || !host2 || !home) return;
@@ -2352,8 +2352,8 @@ function posSliders(it, def) {
 function renderDormUI() {
   const ed = $("dormEditor");
   if (!ed) return;
-  if (p.roofType === "flat") { ed.innerHTML = `<p class="hint">Kupor need a gable or hip roof.</p>`; return; }
-  let html = `<p class="hint">${p.halfStorey ? "Kupor sit on the long roof slopes." : "Kupor work best with the 1\u00BD-plan option under Size."}</p><div class="addrow">${DTYPES.map(t => `<button type="button" data-add="${t}">Add ${TYPE_NAMES[t].toLowerCase()}</button>`).join("")}</div>`;
+  if (p.roofType === "flat") { ed.innerHTML = `<p class="hint">Dormers need a gable or hip roof.</p>`; return; }
+  let html = `<p class="hint">${p.halfStorey ? "Dormers sit on the long roof slopes." : "Dormers work best with the 1\u00BD-plan option under Size."}</p><div class="addrow">${DTYPES.map(t => `<button type="button" data-add="${t}">Add ${TYPE_NAMES[t].toLowerCase()}</button>`).join("")}</div>`;
   if (!p.dormers.some(d => d.id === dSel)) dSel = null;
   const d = p.dormers.find(x => x.id === dSel);
   if (p.dormers.length) {

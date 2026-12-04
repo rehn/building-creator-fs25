@@ -74,7 +74,7 @@ export default {
   // (the vehicle settings are every building's: sellTractors ..., in the Vehicles for sale section; a dealership starts by selling tractors, loaders and trucks)
   defaults: {ceiling: false, insideSame: true, winStyle: "single", doorStyle: "sliding", sellTractors: true, sellLoaders: true, sellTransport: true},
   sections: [],
-  hides: ["Interior", "Kupor (dormers)"],
+  hides: ["Interior", "Dormers"],
   /** Settings as this kind uses them: no sleep point, rooms or dormers. */
   normalize: p => ({...p, interior: false, dormers: []}),
   placeable: p => ({type: "simplePlaceable", fn: "$l10n_function_decoration", shop: shopFor(p, SHEDS)}),
