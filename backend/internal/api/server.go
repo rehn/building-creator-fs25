@@ -150,6 +150,7 @@ func (s *Server) routes() {
 	m.HandleFunc("PATCH /api/mods/{id}", s.requireUser(s.updateMod))
 	m.HandleFunc("PUT /api/mods/{id}/package", s.requireUser(s.putModPackage))
 	m.HandleFunc("PUT /api/mods/{id}/package/model", s.requireUser(s.putModPackageModel))
+	m.HandleFunc("POST /api/mods/{id}/duplicate", s.requireUser(s.duplicateMod))
 	m.HandleFunc("DELETE /api/mods/{id}", s.requireUser(s.deleteMod))
 	m.HandleFunc("GET /api/parts", s.requireUser(s.listParts))
 	m.HandleFunc("POST /api/parts", s.requireUser(s.createPart))

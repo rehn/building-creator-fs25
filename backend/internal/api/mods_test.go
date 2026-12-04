@@ -122,3 +122,25 @@ func TestModsNeedLoginAndArePrivate(t *testing.T) {
 	own := decode[store.Mod](t, friend.do("POST", "/api/mods", map[string]any{"name": "Friend's"}))
 	expectError(t, friend.do("PATCH", "/api/mods/"+own.ID, map[string]any{"items": []map[string]any{{"kind": "building", "ref": house.ID}}}), 400, "invalid_ref")
 }
+
+func TestDuplicateModAPI(t *testing.T) {
+	srv := newTestServer(t)
+	c := signupAdmin(t, srv)
+	house := decode[store.Project](t, c.do("POST", "/api/projects", map[string]any{"name": "Huset"}))
+	m := decode[store.Mod](t, c.do("POST", "/api/mods", map[string]any{"name": "Gården", "items": []map[string]any{{"id": "a", "kind": "building", "ref": house.ID, "x": 3}}}))
+
+	rec := c.do("POST", "/api/mods/"+m.ID+"/duplicate", nil)
+	expect(t, rec, 201)
+	d := decode[store.Mod](t, rec)
+	if d.ID == m.ID || d.Name != "Gården (copy)" || len(d.Items) != 1 || d.Items[0].Ref != house.ID || d.Items[0].X != 3 {
+		t.Fatalf("copy: %+v", d)
+	}
+	if list := decode[[]store.Mod](t, c.do("GET", "/api/mods", nil)); len(list) != 2 {
+		t.Fatalf("two mods: %+v", list)
+	}
+	long := decode[store.Mod](t, c.do("POST", "/api/mods", map[string]any{"name": strings.Repeat("ö", 100)}))
+	if d := decode[store.Mod](t, c.do("POST", "/api/mods/"+long.ID+"/duplicate", nil)); len([]rune(d.Name)) != 100 {
+		t.Fatalf("a long name is cut to 100: %d", len([]rune(d.Name)))
+	}
+	expectError(t, c.do("POST", "/api/mods/nope/duplicate", nil), 404, "not_found")
+}
