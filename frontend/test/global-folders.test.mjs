@@ -20,9 +20,11 @@ test("the api can list and make folders, and a mod has one", () => {
 });
 
 test("the pages for buildings and mods choose a folder with the same select and read the app's folders", () => {
-  for (const page of ["app/page.tsx", "app/mods/page.tsx", "app/mods/[id]/page.tsx"]) {
+  // (a building's and a prop's card is ProjectCard, which has the select)
+  assert.match(src("components/ProjectCard.tsx"), /<FolderSelect[\s>]/);
+  for (const page of ["app/page.tsx", "components/PropList.tsx", "app/mods/page.tsx", "app/mods/[id]/page.tsx"]) {
     const s = src(page);
-    assert.match(s, /<FolderSelect[\s>]/, page + " has the folder select");
+    assert.match(s, /<FolderSelect[\s>]|<ProjectCard[\s>]/, page + " has the folder select");
     assert.match(s, /useFolders\(/, page + " reads the app's folders");
   }
 });
@@ -46,5 +48,6 @@ test("a folder that cannot be made is told, in the select of every page that has
   assert.match(sel, /onError\?: \(message: string\) => void/);
   assert.ok(!/catch \{ return; \}/.test(sel), "the failure is not dropped");
   assert.match(sel, /onError\?\.\(/);
-  for (const page of ["app/page.tsx", "app/mods/page.tsx", "app/mods/[id]/page.tsx"]) assert.match(src(page), /<FolderSelect[\s\S]{0,500}?onError=\{setError\}/, page);   // (the attributes have "=>" in them: no [^>])
+  assert.match(src("components/ProjectCard.tsx"), /<FolderSelect[\s\S]{0,500}?onError=\{onError\}/);
+  for (const page of ["app/mods/page.tsx", "app/mods/[id]/page.tsx"]) assert.match(src(page), /<FolderSelect[\s\S]{0,500}?onError=\{setError\}/, page);   // (the attributes have "=>" in them: no [^>])
 });

@@ -71,9 +71,6 @@
   "All folders": "Alla mappar",
   "Kinds": "Typer",
   "All kinds": "Alla typer",
-  "Empty prop": "Tomt rekvisita",
-  "A free-form object made of boxes and cylinders: a sign, a bike stand ...": "Ett fritt föremål av lådor och cylindrar: en skylt, ett cykelställ ...",
-  "No props yet. Choose New, then Props.": "Inga rekvisita än. Välj Ny och sedan Rekvisita.",
   "No buildings here.": "Inga byggnader här.",
   "Café curtain and valance": "Cafégardin med kappa",
   "Calf pen (kalvbox)": "Kalvbox",
@@ -1198,5 +1195,10 @@
   "Ceiling surface": "Innertakets yta",
   "Ceiling color": "Innertakets färg",
   "Painted": "Målat",
-  "Boards on beams": "Brädor på bjälkar"
+  "Boards on beams": "Brädor på bjälkar",
+  "Props & items": "Rekvisita och objekt",
+  "Back to my props": "Tillbaka till mina rekvisita",
+  "Loading your props…": "Laddar dina rekvisita…",
+  "No props yet": "Inga rekvisita än",
+  "A prop is a free-form object made of boxes and cylinders: a sign, a bike stand ... Choose New prop to make one in the modeller.": "En rekvisita är ett fritt formgivet objekt av lådor och cylindrar: en skylt, ett cykelställ ... Välj Ny rekvisita för att göra en i modelleraren."
 }

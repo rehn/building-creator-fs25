@@ -12,7 +12,7 @@ for the game. Buildings and props have no game logic; the mod holds it (docs/PLA
   - The mod (the only thing that is exported as a game mod): editor/modExport.mjs (the whole mod as one placeable), editor/mod/yard.mjs and kinds/modframe.mjs, modinside.mjs, gameobjects.mjs (the game objects and what the
     animal yards need), objects.mjs (the game object types), modPlan.mjs/modView.mjs (the 3D plan); lib/mods.mjs and lib/modObjects.mjs = the mod's data and its game objects; the page is app/mods/[id].
   - components/: EditorShell (the frame of the building, prop and mod pages), TreeRow, RangeField, usePanelSizes = the parts those pages share (docs/DESIGN.md "Editor pages").
-  - src/builder/ = the modeller (props); src/app/ = the pages (My buildings, My items, My textures, the modeller, admin, API access); src/lib/ = the generate API for other programs.
+  - src/builder/ = the modeller (props); src/app/ = the pages (Buildings, Props & items (/items, tabs Items and Props; a prop's card is components/ProjectCard, its list components/PropList), Textures, the modeller, admin, API access); src/lib/ = the generate API for other programs.
 - charts/building-creator-fs25 = Helm chart; docker-compose.yml runs api + web; CI in .github/workflows/ci.yml.
 - docs/: DESIGN.md (how the pages look and behave: follow it), API.md, PLAN*.md (the plans; PLAN_MOD.md is the next big one), and
   **ARCHITECTURE.md = the detailed notes for every area (what it does, how it was decided, what is not tried in the game). Search it by keyword before working on an area, and update the paragraph when you change it.**
