@@ -2,7 +2,7 @@ package store
 
 import "context"
 
-// DeleteFolder deletes a folder of the user's and takes what is in it out of it: the buildings, props and mods stay (in no folder, unchanged: not their version).
+// DeleteFolder deletes a folder of the user's and takes what is in it out of it: the buildings, props, mods, items and textures stay (in no folder, unchanged: not their version).
 // ErrNotFound when there is no such folder, ErrFolderClash when a building a map program made would meet one with the same source id that is in no folder.
 func (s *Store) DeleteFolder(ctx context.Context, userID int64, name string) error {
 	return s.inTx(ctx, func(tx *txx) error {
@@ -15,7 +15,7 @@ func (s *Store) DeleteFolder(ctx context.Context, userID int64, name string) err
 			return ErrFolderClash
 		}
 		var n int64
-		for _, q := range []string{`UPDATE projects SET folder = '' WHERE user_id = ? AND folder = ?`, `UPDATE mods SET folder = '' WHERE user_id = ? AND folder = ?`, `DELETE FROM folders WHERE user_id = ? AND name = ?`} {
+		for _, q := range []string{`UPDATE projects SET folder = '' WHERE user_id = ? AND folder = ?`, `UPDATE mods SET folder = '' WHERE user_id = ? AND folder = ?`, `UPDATE assets SET folder = '' WHERE user_id = ? AND folder = ?`, `UPDATE textures SET folder = '' WHERE user_id = ? AND folder = ?`, `DELETE FROM folders WHERE user_id = ? AND name = ?`} {
 			res, err := tx.exec(ctx, q, userID, name)
 			if err != nil {
 				return err

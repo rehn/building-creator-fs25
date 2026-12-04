@@ -7,8 +7,7 @@ import { api, type Mod } from "@/lib/api";
 import { useUser } from "@/lib/useUser";
 import { useFolders } from "@/lib/useFolders";
 import { TopBar } from "@/components/TopBar";
-import { FolderSelect, askFolderName } from "@/components/FolderSelect";
-import { FolderActions } from "@/components/FolderActions";
+import { FolderTabs, FolderSelect } from "@/components/FolderTabs";
 import { t } from "@/i18n/index.mjs";
 import { confirmDialog, promptDialog } from "@/components/dialog.mjs";
 
@@ -62,11 +61,6 @@ export default function ModsPage() {
   const hasLoose = (mods ?? []).some(m => !folderOf(m));
   const folderNow = folderSel === "*" || (folderSel === "" ? hasLoose && folders.length > 0 : folders.includes(folderSel)) ? folderSel : "*";
   const shown = (mods ?? []).filter(m => folderNow === "*" || folderOf(m) === folderNow);
-  const tab = (key: string, label: string, count: number, on: boolean, set: () => void, noTranslate = false) => (
-    <button type="button" role="tab" key={key} className={"starttab" + (on ? " on" : "")} aria-selected={on} onClick={set}>
-      <span translate={noTranslate ? "no" : undefined}>{label}</span> <small>{count}</small>
-    </button>
-  );
 
   return (
     <>
@@ -78,17 +72,10 @@ export default function ModsPage() {
         </div>
         <p className="hint">A mod holds buildings and props. Make one here and add what should be in it. The mod follows them when you change them.</p>
         {mods && mods.length > 0 && folders.length > 0 && (
-          <div className="starttabs sub" role="tablist" aria-label={t("Folders")}>
-            {tab("*", t("All folders"), mods.length, folderNow === "*", () => setFolderSel("*"))}
-            {folders.map(f => tab("f:" + f, f, mods.filter(m => folderOf(m) === f).length, folderNow === f, () => setFolderSel(f), true))}
-            {hasLoose && tab("", t("Not in a folder"), mods.filter(m => !folderOf(m)).length, folderNow === "", () => setFolderSel(""))}
-            <button type="button" className="starttab link" onClick={async () => { const name = await askFolderName(); if (!name) return; try { await appFolders.add(name); setFolderSel(name); } catch (e) { setError((e as Error).message); } }}>{t("New folder…")}</button>
-            {folderNow !== "*" && folderNow !== "" && (
-              <FolderActions folder={folderNow} disabled={busy} onError={setError}
-                onRename={async to => { const from = folderNow; await appFolders.rename(from, to); setMods(l => (l ?? []).map(m => (folderOf(m) === from ? { ...m, folder: to } : m))); setFolderSel(to); }}
-                onDelete={async () => { const from = folderNow; await appFolders.remove(from); setMods(l => (l ?? []).map(m => (folderOf(m) === from ? { ...m, folder: "" } : m))); setFolderSel("*"); }} />
-            )}
-          </div>
+          <FolderTabs folders={folders} now={folderNow} hasLoose={hasLoose} disabled={busy} onError={setError} onSelect={setFolderSel} onCreate={appFolders.add}
+            count={f => (f === "*" ? mods.length : mods.filter(m => folderOf(m) === f).length)}
+            onRename={async (from, to) => { await appFolders.rename(from, to); setMods(l => (l ?? []).map(m => (folderOf(m) === from ? { ...m, folder: to } : m))); setFolderSel(to); }}
+            onDelete={async name => { await appFolders.remove(name); setMods(l => (l ?? []).map(m => (folderOf(m) === name ? { ...m, folder: "" } : m))); setFolderSel("*"); }} />
         )}
         {(error || userError) && <p className="error" role="alert">{error || userError}</p>}
         {!mods && !error && !userError && <p className="loading">Loading your mods…</p>}

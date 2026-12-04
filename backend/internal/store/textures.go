@@ -16,6 +16,7 @@ type Texture struct {
 	Size      int       `json:"size"`   // the side in pixels, a power of two
 	Meters    float64   `json:"meters"` // the real side of the texture
 	Thumb     string    `json:"thumb"`  // a small JPEG data URL
+	Folder    string    `json:"folder"` // the app's folder it is in ("" is none)
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -29,12 +30,12 @@ type TextureData struct {
 	Diffuse, Normal, Specular []byte
 }
 
-const textureCols = `id, name, size, meters, thumb, created_at, updated_at`
+const textureCols = `id, name, size, meters, thumb, folder, created_at, updated_at`
 
 func scanTexture(row scanner) (Texture, error) {
 	var t Texture
 	var created, updated int64
-	err := row.Scan(&t.ID, &t.Name, &t.Size, &t.Meters, &t.Thumb, &created, &updated)
+	err := row.Scan(&t.ID, &t.Name, &t.Size, &t.Meters, &t.Thumb, &t.Folder, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Texture{}, ErrNotFound
 	}
@@ -117,6 +118,18 @@ func (s *Store) UpdateTexture(ctx context.Context, userID int64, id string, name
 	}
 	if _, err := s.exec(ctx, `UPDATE textures SET name = ?, meters = ?, updated_at = ? WHERE id = ? AND user_id = ?`, cur.Name, cur.Meters, s.ms(), id, userID); err != nil {
 		return Texture{}, err
+	}
+	return s.GetTexture(ctx, userID, id)
+}
+
+// SetTextureFolder moves one of the user's textures to a folder ("" takes it out). A move is not an edit: the time it was changed stays.
+func (s *Store) SetTextureFolder(ctx context.Context, userID int64, id, folder string) (Texture, error) {
+	res, err := s.exec(ctx, `UPDATE textures SET folder = ? WHERE id = ? AND user_id = ?`, folder, id, userID)
+	if err != nil {
+		return Texture{}, err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return Texture{}, ErrNotFound
 	}
 	return s.GetTexture(ctx, userID, id)
 }

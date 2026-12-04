@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"building-creator-fs25/backend/internal/store"
 )
@@ -51,4 +52,16 @@ func (s *Server) deleteAppFolder(w http.ResponseWriter, r *http.Request, u store
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// cleanFolder checks the folder a PATCH of an item or a texture says ("" takes it out of its folder); false when it has already answered 400.
+func cleanFolder(w http.ResponseWriter, in *string) (string, bool) {
+	if strings.TrimSpace(*in) == "" {
+		return "", true
+	}
+	folder, ok := cleanText(*in, maxFolderLen)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_folder", "Use a folder name of 1 to 80 characters.")
+	}
+	return folder, ok
 }

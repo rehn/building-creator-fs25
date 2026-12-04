@@ -27,16 +27,17 @@ test("the pages for buildings and mods choose a folder with the same select and 
   }
 });
 
-test("a folder can be renamed and deleted from the lists of buildings and mods", () => {
+test("a folder can be renamed and deleted from the lists of buildings, mods, items and textures", () => {
   const api = src("lib/api.ts");
   assert.match(api, /renameFolder: \(from: string, to: string\)/);
   assert.match(api, /deleteFolder: \(name: string\)/);
-  for (const page of ["app/page.tsx", "app/mods/page.tsx"]) {
+  for (const page of ["app/page.tsx", "app/mods/page.tsx", "app/items/page.tsx", "app/textures/page.tsx"]) {
     const s = src(page);
-    assert.match(s, /<FolderActions[\s>]/, page + " has rename and delete for the folder shown");
+    assert.match(s, /<FolderTabs[\s>]/, page + " has the folder tabs, with rename and delete for the folder shown");
     assert.match(s, /appFolders\.rename\(/);
     assert.match(s, /appFolders\.remove\(/);
   }
+  assert.match(src("components/FolderTabs.tsx"), /<FolderActions[\s>]/);
 });
 
 // Lars could not add a folder and saw nothing: a folder that could not be made (the server did not answer or did not know the route) was dropped without a word in the select.
