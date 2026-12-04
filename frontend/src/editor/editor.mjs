@@ -441,6 +441,8 @@ function syncOutputs() {
   const off = (k, v) => { if (inputs[k]) { inputs[k].disabled = v; const row = inputs[k].closest("[data-k]"); if (row) row.classList.toggle("na", v); } };
   off("ridge", p.roofType !== "gable");
   off("floorColor", p.floorSurface === "kind" || p.floorSurface === "none");
+  off("ceilingSurface", !p.ceiling);
+  off("ceilingColor", !p.ceiling || p.ceilingSurface === "kind");
   // the walls' zones: board settings apply when either zone has boards
   const clads = [p.wallCladding, ...(p.innerCladding === "same" || p.innerCladding === "sameLow" ? [] : [p.innerCladding]), ...(zonesUsed() || p.innerCladding === "sameLow" ? [p.lowerCladding] : [])];
   off("innerColor", p.innerCladding === "same" || p.innerCladding === "sameLow");
