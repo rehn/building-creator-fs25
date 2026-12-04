@@ -1198,5 +1198,9 @@
   "Ceiling surface": "Innertakets yta",
   "Ceiling color": "Innertakets färg",
   "Painted": "Målat",
-  "Boards on beams": "Brädor på bjälkar"
+  "Boards on beams": "Brädor på bjälkar",
+  "A single wall can have its own panel, colour and split. Choose the wall and open its card in the Structure tab (you can also tap the wall in the preview).": "En enskild vägg kan ha egen panel, färg och delning. Välj väggen och öppna dess kort i fliken Struktur (du kan också trycka på väggen i förhandsvisningen).",
+  "Edit the look of this wall": "Redigera den här väggens utseende",
+  "One wall’s own look": "En väggs eget utseende",
+  "Single wall": "Enskild vägg"
 }

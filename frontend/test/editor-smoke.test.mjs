@@ -62,7 +62,7 @@ test("the tabs are Structure, Look, Openings and Inside, and every section is wh
   const ed = createEditor(root, {initial: {kind: "house"}, onChange() {}});
   assert.deepEqual([...root.querySelectorAll(".hx-tabs [role=tab]")].map(b => b.textContent), ["Structure", "Look", "Openings", "Inside"]);
   const names = id => [...root.querySelectorAll(`#controls-${id} details`)].map(d => d.dataset.section);
-  assert.deepEqual(names("look"), ["Surfaces", "Colors"]);
+  assert.deepEqual(names("look"), ["Surfaces", "Colors", "Single wall"]);
   assert.deepEqual(names("openings"), ["Windows", "Doors"]);
   assert.ok(!root.querySelector("#mainSubtabs"), "the main building's card has no Shape/Look switch: its look is under Look");
   root.querySelector("#tab-building").click();
@@ -81,6 +81,21 @@ test("the tabs are Structure, Look, Openings and Inside, and every section is wh
   ed.destroy();
 });
 
+test("Look has a way to one wall's own look: choose the wall, and its card opens in the Structure tab", () => {
+  const root = w.document.getElementById("root");
+  root.innerHTML = "";
+  const ed = createEditor(root, {initial: {kind: "house"}, onChange() {}});
+  root.querySelector("#tab-look").click();
+  const sel = root.querySelector("#wjWall");
+  assert.ok(sel && sel.options.length >= 4, "the walls of the building are listed");
+  sel.value = sel.options[1].value;
+  root.querySelector("#wjGo").click();
+  assert.equal(root.querySelector(".hx-editor").dataset.tab, "building", "the Structure tab");
+  assert.match(root.querySelector("#wallCard").textContent, /Look of this wall/, "the wall's card, with its own look");
+  assert.ok(root.querySelector('#tab-building').getAttribute("aria-selected") === "true");
+  ed.destroy();
+});
+
 test("a barn has no Rooms and curtains, and still has the rest of the Inside list and of the Look tab", () => {
   const root = w.document.getElementById("root");
   root.innerHTML = "";
@@ -88,7 +103,7 @@ test("a barn has no Rooms and curtains, and still has the rest of the Inside lis
   root.querySelector("#tab-inside").click();
   const nav = [...root.querySelectorAll("#insideNav [data-inside]")].map(b => b.dataset.inside);
   assert.deepEqual(nav, ["Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions"]);
-  assert.deepEqual([...root.querySelectorAll("#controls-look details")].map(d => d.dataset.section), ["Surfaces", "Colors"]);
+  assert.deepEqual([...root.querySelectorAll("#controls-look details")].map(d => d.dataset.section), ["Surfaces", "Colors", "Single wall"]);
   ed.destroy();
 });
 
