@@ -38,12 +38,19 @@ test("schema: every section is in a tab, in the order of what you do", () => {
   assert.deepEqual(SCHEMA.filter(g => g.detail).map(g => g.title), ["Open sides", "Pumps", "Size", "Roof", "Dormers"]);
   assert.deepEqual(inTab("look"), ["Surfaces", "Colors"], "how the building looks from outside");
   assert.deepEqual(inTab("openings"), ["Windows", "Doors"], "what new windows and doors are like");
-  assert.deepEqual(inTab("inside"), ["Inside", "Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions", "Interior"], "the inside: what stands there, and what it is made of");
+  assert.deepEqual(inTab("inside"), ["Inside", "Floor", "Inside walls", "Ceiling", "Partitions", "Interior"], "the inside: what stands there, and what it is made of");
   assert.deepEqual(inTab("game"), ["Vehicles for sale", "What it buys", "Fuel", "Prices and pallets", "Goods", "Game mod"], "the game's settings: no building shows them");
   assert.ok(SCHEMA.filter(g => g.tab === "game").every(g => g.kinds && g.kinds.length === 0));
   // the names shown say what the section is for
   const label = t => { const g = SCHEMA.find(x => x.title === t); return g.label || g.title; };
   assert.deepEqual(["Inside", "Interior", "Inside walls", "Game mod"].map(label), ["Furniture and pieces", "Rooms and curtains", "Inside walls", "Shop and mod"]);
+});
+
+test("schema: wallpaper by wall is part of Inside walls, not a section of its own", () => {
+  const g = SCHEMA.find(x => x.title === "Inside walls");
+  assert.equal(g.custom, "papers");
+  assert.ok(g.fields.some(f => f.k === "insidePaper"), "the paper for every wall is there too");
+  assert.ok(!SCHEMA.some(x => x.title === "Wallpaper by wall"));
 });
 
 test("schema: what is seen from inside is set under Inside, whatever it is part of", () => {

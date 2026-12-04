@@ -200,7 +200,7 @@ function installNumberEntry() {
 let searching = false;
 // (the shape sections: shown in the details panel while the main building is chosen in the tree, see placeShape; declared early, setTab uses them when the editor starts)
 const shapeSections = [];
-/** The Inside tab: its sections of settings (Floor, Inside walls, Wallpaper by wall, Ceiling, Partitions, Rooms and curtains) are shown in the details panel, one at a time, as the list in the left panel chooses (null: none). */
+/** The Inside tab: its sections of settings (Floor, Inside walls with the wallpaper by wall, Ceiling, Partitions, Rooms and curtains) are shown in the details panel, one at a time, as the list in the left panel chooses (null: none). */
 const insideSections = [];
 let insideChoice = null;
 // (the main building's two groups of cards; declared here because setTab runs placeShape before the rest of the file is read)
@@ -406,12 +406,17 @@ SCHEMA.forEach(g => {
   });
   if (g.custom === "dormers") { const ed = document.createElement("div"); ed.id = "dormEditor"; d.appendChild(ed); }
   if (g.custom === "inside") { const ed = document.createElement("div"); ed.id = "insideEditor"; d.appendChild(ed); }
-  if (g.custom === "papers") { const ed = document.createElement("div"); ed.id = "papersEditor"; d.appendChild(ed); }
   if (g.custom === "tree") { const ed = document.createElement("div"); ed.id = "treeEditor"; ed.innerHTML = `<div id="treeNav"></div>`; d.appendChild(ed); }
   if (g.custom === "windows") {
     const sub = document.createElement("p"); sub.className = "sub"; sub.textContent = "Size for new windows"; d.appendChild(sub);
   }
   d.appendChild(wrap);
+  // (the wallpaper by wall comes under the settings of the inside walls, after the paper for every wall)
+  if (g.custom === "papers") {
+    const h = document.createElement("h3"); h.className = "sub"; h.textContent = "Wallpaper by wall"; d.appendChild(h);
+    const hint = document.createElement("p"); hint.className = "hint"; hint.textContent = "Wallpaper on a wall or a stretch of it: choose the wall, add sections and choose the paper. To see it, walk round the building (Walk around) or arrange the inside."; d.appendChild(hint);
+    const ed = document.createElement("div"); ed.id = "papersEditor"; d.appendChild(ed);
+  }
   if (g.custom === "windows") {
     const b = document.createElement("button"); b.type = "button"; b.className = "wide"; b.textContent = "Use this size for all windows";
     b.onclick = () => { p.windows.forEach(w => { if (w.type === "door") return; w.w = p.winW; w.h = p.winH; w.sill = p.sill; }); persist(); rebuild(false); renderTreeUI(); toast("All windows now use this size"); };
