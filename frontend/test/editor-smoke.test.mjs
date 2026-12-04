@@ -48,13 +48,48 @@ for (const kind of KINDS.map(k => k.id)) {
     const ed = createEditor(root, {initial: {kind}, onChange() {}});
     const range = root.querySelector("input[type=range]");
     range.value = range.min; range.dispatchEvent(new w.Event("input", {bubbles: true}));
-    for (const t of ["building", "inside", "settings"]) { const b = root.querySelector(`[data-tab="${t}"]`); if (b) b.click(); }
+    for (const t of ["building", "look", "openings", "inside"]) { const b = root.querySelector(`[data-tab="${t}"]`); if (b) b.click(); }
     const nodes = [...root.querySelectorAll("[data-node]")];
     assert.ok(nodes.length > 1, "the tree has nodes");
     for (const b of nodes) b.click();
     ed.destroy();
   });
 }
+
+test("the tabs are Structure, Look, Openings and Inside, and every section is where its tab says", () => {
+  const root = w.document.getElementById("root");
+  root.innerHTML = "";
+  const ed = createEditor(root, {initial: {kind: "house"}, onChange() {}});
+  assert.deepEqual([...root.querySelectorAll(".hx-tabs [role=tab]")].map(b => b.textContent), ["Structure", "Look", "Openings", "Inside"]);
+  const names = id => [...root.querySelectorAll(`#controls-${id} details`)].map(d => d.dataset.section);
+  assert.deepEqual(names("look"), ["Surfaces", "Colors"]);
+  assert.deepEqual(names("openings"), ["Windows", "Doors"]);
+  assert.ok(!root.querySelector("#mainSubtabs"), "the main building's card has no Shape/Look switch: its look is under Look");
+  root.querySelector("#tab-building").click();
+  root.querySelector("[data-node]").click();
+  const card = [...root.querySelectorAll("#details details")].map(d => d.dataset.section);
+  assert.ok(card.includes("Size") && card.includes("Roof"), "the shape is in the card of the main building");
+  assert.ok(!card.includes("Surfaces"), "the look is not");
+  assert.ok(!root.querySelector("[data-section=Size] #f-ceiling"), "the ceiling is not a size");
+  assert.ok(root.querySelector("[data-section=Ceiling] #f-ceiling"));
+  assert.ok(root.querySelector("[data-section=Partitions] #f-innerCladding"));
+  assert.ok(root.querySelector("[data-section=Interior] #f-curtainColor"));
+  root.querySelector("#tab-inside").click();
+  const nav = [...root.querySelectorAll("#insideNav [data-inside]")].map(b => b.dataset.inside);
+  assert.deepEqual(nav, ["Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions", "Interior"]);
+  ed.destroy();
+});
+
+test("a barn has no Rooms and curtains, and still has the rest of the Inside list and of the Look tab", () => {
+  const root = w.document.getElementById("root");
+  root.innerHTML = "";
+  const ed = createEditor(root, {initial: {kind: "cow"}, onChange() {}});
+  root.querySelector("#tab-inside").click();
+  const nav = [...root.querySelectorAll("#insideNav [data-inside]")].map(b => b.dataset.inside);
+  assert.deepEqual(nav, ["Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions"]);
+  assert.deepEqual([...root.querySelectorAll("#controls-look details")].map(d => d.dataset.section), ["Surfaces", "Colors"]);
+  ed.destroy();
+});
 
 test("the Inside tab offers every other look, and a change is handed to the page", async () => {
   const root = w.document.getElementById("root");
@@ -110,7 +145,7 @@ test("the floor and the walls inside, with wallpaper by wall, are in the Inside 
   const saved = [];
   const ed = createEditor(root, {initial: {kind: "house"}, onChange: s => saved.push(s)});
   const titles = [...root.querySelectorAll("#controls-inside details")].map(d => d.dataset.section);
-  assert.deepEqual(titles, ["Inside", "Floor", "Inside walls", "Wallpaper by wall"]);
+  assert.deepEqual(titles, ["Inside", "Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions", "Interior"]);
   assert.ok(root.querySelector("#controls-inside #f-insidePaper"), "the wallpaper for every wall");
   assert.ok(root.querySelector("#controls-inside #papersEditor #ppWall"), "the choice of a wall");
   root.querySelector("#papersEditor #ppAdd").click();
@@ -125,7 +160,7 @@ test("the Inside tab's left panel lists its settings and the details panel shows
   root.querySelector("#tab-inside").click();
   const top = root.querySelector(".hx-editor"), host = root.querySelector("#details #insideSettings");
   const names = [...root.querySelectorAll("#insideNav [data-inside]")].map(b => b.dataset.inside);
-  assert.deepEqual(names, ["Floor", "Inside walls", "Wallpaper by wall"]);
+  assert.deepEqual(names, ["Floor", "Inside walls", "Wallpaper by wall", "Ceiling", "Partitions", "Interior"]);
   assert.ok(top.classList.contains("no-details"), "nothing chosen: no details panel");
   const section = n => root.querySelector(`details[data-section="${n}"]`);
   root.querySelector('[data-inside="Inside walls"]').click();

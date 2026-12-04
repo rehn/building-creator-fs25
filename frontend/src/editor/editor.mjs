@@ -31,7 +31,7 @@ export { slugify };
 
 /** Text for innerHTML (names of imported items are the user's own text). */
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-// The settings are in one panel with a tab for each thing you do (TABS: building, inside, settings, game) and a search box that looks
+// The settings are in one panel with a tab for each thing you do (TABS: Structure, Look, Openings, Inside) and a search box that looks
 // through all of them. On narrow screens the panel goes under the preview (see globals.css).
 const MARKUP = `<div class="hx-editor" data-tab="building">
   <div class="hx-tabs" role="tablist" aria-label="Settings">
@@ -44,8 +44,7 @@ const MARKUP = `<div class="hx-editor" data-tab="building">
     <p class="hint hx-nomatch" id="noMatches" hidden>Nothing matches. Try another word, like \u201Croof\u201D, \u201Ccolor\u201D or \u201Cdoor\u201D.</p>
   </aside>
   <aside class="hx-panel hx-details" id="details" aria-label="Details of what is chosen in the tree or of the piece that is chosen inside">
-    <div class="hx-subtabs" id="mainSubtabs" role="tablist" hidden><button type="button" role="tab" data-sub="shape">Shape</button><button type="button" role="tab" data-sub="look">Look</button></div>
-    <div id="mainShapeHost"></div><div id="mainCard"></div><div id="mainShapeHost2"></div><div id="wallCard"></div><div id="winEditor"></div><div id="wingsEditor"></div><div id="insideSettings"></div><div id="pieceCard"></div>
+    <div id="mainShapeHost"></div><div id="mainCard"></div><div id="wallCard"></div><div id="winEditor"></div><div id="wingsEditor"></div><div id="insideSettings"></div><div id="pieceCard"></div>
   </aside>
   <div class="hx-rz" id="rz1" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the left panel"></div>
   <div class="hx-rz" id="rz2" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the details panel"></div>
@@ -199,16 +198,13 @@ function installNumberEntry() {
   cleanups.push(() => editorEl.removeEventListener("click", onClick));
 }
 let searching = false;
-// (the Shape tab's sections: shown in the details panel while the main building is chosen in the tree, see placeShape; declared early, setTab uses them when the editor starts)
+// (the shape sections: shown in the details panel while the main building is chosen in the tree, see placeShape; declared early, setTab uses them when the editor starts)
 const shapeSections = [];
-/** The Inside tab: its sections of settings (Floor, Inside walls, Wallpaper by wall) are shown in the details panel, one at a time, as the list in the left panel chooses (null: none). */
+/** The Inside tab: its sections of settings (Floor, Inside walls, Wallpaper by wall, Ceiling, Partitions, Rooms and curtains) are shown in the details panel, one at a time, as the list in the left panel chooses (null: none). */
 const insideSections = [];
 let insideChoice = null;
 // (the main building's two groups of cards; declared here because setTab runs placeShape before the rest of the file is read)
-const SHAPE_FIRST = ["Size", "Roof", "Dormers", "Open sides"], SHAPE_THEN = ["Surfaces", "Inside walls"];
-let mainSub = remember.get("hx-main-sub") === "look" ? "look" : "shape";
-const subtabs = $("mainSubtabs");
-if (subtabs) subtabs.onclick = e => { const b = e.target.closest("[data-sub]"); if (!b) return; mainSub = b.dataset.sub; remember.set("hx-main-sub", mainSub); placeShape(); };
+const SHAPE_FIRST = ["Size", "Roof", "Dormers", "Open sides"];
 let mainChosen = false;
 const openBeforeSearch = new Map();
 /** Whether text matches every word of the query. */
@@ -267,7 +263,7 @@ function applyPanelSizes() {
   editorEl.style.setProperty("--detwset", panelSizes.details + "px");
 }
 /**
- * On the Building tab (wide screen, not searching) the tree fills the left panel down to its bottom edge, now that what is chosen has a panel of its own. Elsewhere it keeps the height the stylesheet
+ * On the Structure tab (wide screen, not searching) the tree fills the left panel down to its bottom edge, now that what is chosen has a panel of its own. Elsewhere it keeps the height the stylesheet
  * gives it (that is also what a narrow screen has).
  */
 function fitTree() {
@@ -508,30 +504,20 @@ const stage = $("stage");
 const readout = $("readout");
 // first-person walking (see "Walking around" below)
 let lastGeo = null;
-/** The Shape tab's sections live under the main building in the tree while it is chosen (and the Shape tab isn't shown), else in the Shape tab. */
-// (the order of the main building's cards: the shape, then how it is divided, then what it looks like: Size, Roof, Open sides, Sections (the card in between), Surfaces, Inside walls, Dormers)
-// (the main building's cards come in two groups, one at a time: Shape (Size, Roof, Dormers, Open sides, Sections) and Look (Surfaces, Inside walls))
+/** The shape sections (Size, Roof, Dormers, Open sides: detail: true) live in the card of the main building while it is chosen on the Structure tab, else at home (only looked at when searching). */
+// (how the building looks is not here: Surfaces and Colors are the Look tab's, the inside is the Inside tab's)
 function placeShape() {
-  const host = $("mainShapeHost"), host2 = $("mainShapeHost2"), home = $("controls-shape");
-  if (!host || !host2 || !home) return;
+  const host = $("mainShapeHost"), home = $("controls-shape");
+  if (!host || !home) return;
   const on = mainChosen && editorEl.dataset.tab === "building" && !searching;
-  const rank = (list, d) => { const i = list.indexOf(d.dataset.section); return i < 0 ? list.length : i; };
-  const first = shapeSections.filter(d => SHAPE_FIRST.includes(d.dataset.section)).sort((a, b) => rank(SHAPE_FIRST, a) - rank(SHAPE_FIRST, b));
-  const then = shapeSections.filter(d => !SHAPE_FIRST.includes(d.dataset.section)).sort((a, b) => rank(SHAPE_THEN, a) - rank(SHAPE_THEN, b));
-  if (subtabs) {
-    subtabs.hidden = !on;
-    subtabs.querySelectorAll("[data-sub]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.sub === mainSub)));
-  }
-  // (only the chosen group is shown; the Sections card is part of Shape)
-  host.hidden = on && mainSub !== "shape"; if ($("mainCard")) $("mainCard").hidden = on && mainSub !== "shape"; host2.hidden = on && mainSub !== "look";
-  for (const [list, want] of [[first, on ? host : home], [then, on ? host2 : home]]) {
-    // (moved only when they are not there in this order: moving an element under the pointer would end a slider's drag)
-    const there = [...want.children].filter(x => list.includes(x));
-    if (there.length !== list.length || there.some((x, i) => x !== list[i])) for (const d of list) want.appendChild(d);
-  }
+  const rank = d => { const i = SHAPE_FIRST.indexOf(d.dataset.section); return i < 0 ? SHAPE_FIRST.length : i; };
+  const list = shapeSections.slice().sort((a, b) => rank(a) - rank(b)), want = on ? host : home;
+  // (moved only when they are not there in this order: moving an element under the pointer would end a slider's drag)
+  const there = [...want.children].filter(x => list.includes(x));
+  if (there.length !== list.length || there.some((x, i) => x !== list[i])) for (const d of list) want.appendChild(d);
 }
 /**
- * The Inside tab: the left panel has the list of what can be set (a row for each section of settings), and the chosen one is shown in the details panel, as the Building tab's tree does for
+ * The Inside tab: the left panel has the list of what can be set (a row for each section of settings), and the chosen one is shown in the details panel, as the Structure tab's tree does for
  * what it chooses. While searching the sections are in the left panel again, as results. The details panel is left out (class "no-details") when nothing is chosen and the inside is not being arranged.
  */
 function placeInside() {
@@ -992,7 +978,7 @@ function bindChoices(prefix, obj) {
   };
   if (col) col.oninput = () => { obj.curtainColor = col.value; persist(); rebuild(false); };
 }
-/** The card of the selected window or door (Building tab, below the tree). */
+/** The card of the selected window or door (Structure tab, below the tree). */
 function renderWinCard() {
   const ed = $("winEditor");
   if (!ed) return;
@@ -1288,7 +1274,7 @@ function bindPassage(w, changed) {
   if ($("wg-door")) $("wg-door").onclick = add("door");
   if ($("wg-window")) $("wg-window").onclick = add("window");
 }
-/** The card of the selected part (Building tab, below the tree). */
+/** The card of the selected part (Structure tab, below the tree). */
 function renderPartCard() {
   const ed = $("wingsEditor");
   if (!ed) return;

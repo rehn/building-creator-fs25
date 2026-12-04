@@ -412,11 +412,6 @@ html:has(.editor-page) { overscroll-behavior: none; }
 .hx-details .wincard .wincard > h3.sub { margin: 0 0 4px; padding: 0; background: none; border: 0; font-size: 15px; }
 
 /* the main building's two groups of cards, one at a time (like the tabs of the left panel) */
-.hx-subtabs { display: flex; gap: 2px; padding: 6px 12px 0; margin: 0 -12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--panel); }
-.hx-subtabs[hidden] { display: none; }
-.hx-subtabs button { flex: 1; justify-content: center; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 8px 0 7px; font-weight: 600; font-size: 14.5px; color: var(--muted); min-width: 0; }
-.hx-subtabs button:hover { color: var(--ink); background: none; }
-.hx-subtabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
 
 /* the language chooser looks like the buttons beside it */
 select.lang {
