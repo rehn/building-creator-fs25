@@ -142,4 +142,6 @@ A tab whose left panel would be a long scroll of sections lists them instead (a 
 
 Folders are the app's own, not a list's: a building, a prop and a mod choose from the same ones (`FolderSelect`: none, a folder, or "New folder…"), the lists have the same folder tabs (with "New folder…" at the end) and a new folder shows at once, also with nothing in it.
 
-Undo and Redo are in the sub-bar of an editor that has them (the building's, first in `actions`), with Ctrl+Z and Ctrl+Y; a drag or a typed number is one step; they are disabled when there is nothing to undo or redo.
+The sub-bar of the three editors ends the same way: Undo and Redo, the **File** menu (`components/FileMenu.tsx`, given to the shell as `file`: what is done with the whole thing, with the same words on every page: Import backup / Export backup (building), Save as item (prop), Send to map app (prop and mod: sends it to the server, nothing is downloaded), Delete last and in red (mod)), then the one primary button (`primary`: the prop's Download i3d + atlas, the mod's Generate game mod; the building has none, it is exported by the mod). Not yet there: Duplicate and Delete in the building and the prop (they are in the lists), a backup of a prop or a mod.
+
+Undo and Redo are in the sub-bar of every editor (first in `actions`; the modeller's is `History` over the prop's states in Builder.tsx, the link to the item it was saved as is not undone), with Ctrl+Z and Ctrl+Y; a drag or a typed number is one step; they are disabled when there is nothing to undo or redo.

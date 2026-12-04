@@ -447,9 +447,12 @@ export default function ModPage() {
       actions={<>
         <button type="button" onClick={() => step("undo")} disabled={busy || !hasHistory.undo} title={t("Undo (Ctrl+Z)")}>{t("Undo")}</button>
         <button type="button" onClick={() => step("redo")} disabled={busy || !hasHistory.redo} title={t("Redo (Ctrl+Y)")}>{t("Redo")}</button>
-        <button type="button" onClick={() => generate(false)} disabled={busy || !mod || draft.length === 0} title={t("Sends the mod as it is now to the server, for the map app and other programs. Nothing is downloaded.")}>{t("Update mod")}</button>
-        <button type="button" className="primary" onClick={() => generate()} disabled={busy || !mod || draft.length === 0}>{t("Generate game mod")}</button>
       </>}
+      file={[
+        { label: t("Send to map app"), onClick: () => generate(false), disabled: busy || !mod || draft.length === 0, title: t("Sends the mod as it is now to the server, for the map app and other programs. Nothing is downloaded.") },
+        { label: t("Delete"), onClick: remove, disabled: !mod || busy, danger: true },
+      ]}
+      primary={<button type="button" className="primary" onClick={() => generate()} disabled={busy || !mod || draft.length === 0}>{t("Generate game mod")}</button>}
     >
       <main className="modedit" ref={bench} style={panels.style}>
         <div id="rz1" {...panels.handle("panel", t("Resize the left panel"))} />
@@ -471,7 +474,6 @@ export default function ModPage() {
                 <label className="stack">{t("Folder")}
                   <FolderSelect value={mod.folder ?? ""} folders={appFolders.names} onChoose={moveTo} onCreate={appFolders.add} onError={setError} disabled={busy} label={t("Folder")} />
                 </label>
-                <div className="row"><button type="button" className="danger" onClick={remove} disabled={busy}>Delete</button></div>
               </section>
               <section className="hx-card">
                 <h3 className="hx-card-h">{t("Game mod")}</h3>
@@ -481,11 +483,7 @@ export default function ModPage() {
                     {PLACEABLE_TYPES.map((x: { id: string; name: string; gameType: string | null }) => <option key={x.id} value={x.id}>{t(x.name)}{x.gameType ? ` (${x.gameType})` : ""}</option>)}
                   </select>
                 </label>
-                <p className="hint">{t("Makes the whole mod as one placeable in the game: the buildings and props where you have put them, and the game objects. Put the zip in the game's mods folder.")}</p>
-                <div className="row">
-                  <button type="button" onClick={() => generate(false)} disabled={busy || draft.length === 0}>{t("Update mod")}</button>
-                  <button type="button" className="primary" onClick={() => generate()} disabled={busy || draft.length === 0}>{t("Generate game mod")}</button>
-                </div>
+                <p className="hint">{t("Makes the whole mod as one placeable in the game: the buildings and props where you have put them, and the game objects. Put the zip in the game's mods folder. Generate game mod is in the bar above.")}</p>
                 {made && <p className="hint">{made.kept ? t("The mod is updated on the server.") : <>{t("Made {file}.", { file: made.name })} {t("Not tried in the game yet.")}</>}</p>}
                 {made && made.warnings.map(w => <p className="error" key={w}>{w}</p>)}
               </section>

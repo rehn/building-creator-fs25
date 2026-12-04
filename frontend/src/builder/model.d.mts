@@ -20,6 +20,7 @@ export const VERSION: number;
 export const MAX_PARTS: number;
 export const SHAPES: string[];
 export function sanitize(raw?: unknown): BuilderProject;
+export function withItemOf(target: BuilderProject, current: BuilderProject): BuilderProject;
 export function partMesh(part: Part): { p: number[]; n: number[]; uv: number[]; i: number[] };
 export function exportI3d(model: unknown, opts?: { name?: string; withTextures?: boolean }): { i3d: string; doc: unknown; textures: string[] };
 export function textureFiles(id: string): { diffuse: string; normal: string; specular: string };

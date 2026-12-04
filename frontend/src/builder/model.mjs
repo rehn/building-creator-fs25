@@ -99,6 +99,11 @@ export function sanitize(raw) {
   return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); c.faces = cleanFaces(c.shape, p.faces, ids); c.faceRot = cleanRot(c.shape, p.faceRot); return c; })};
 }
 
+/** An earlier or later state (undo, redo) with the item the prop has now: the link to the item it was saved as is not an edit, so it is not undone. */
+export function withItemOf(target, current) {
+  return {...target, item: current && current.item ? {...current.item} : null};
+}
+
 /** The colour a face is drawn in: its material row's if it has one, else the part's own. */
 export function faceColor(model, part, faceId) {
   const m = part.faces[faceId] && model.materials.find(x => x.id === part.faces[faceId]);
