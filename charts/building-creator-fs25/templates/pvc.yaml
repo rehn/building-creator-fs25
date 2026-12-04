@@ -20,5 +20,5 @@ spec:
   {{- end }}
   resources:
     requests:
-      storage: {{ $p.size }}
+      storage: {{ include "hx.pvcSize" . }}
 {{- end }}

@@ -89,3 +89,23 @@ allowPrivilegeEscalation: false
 capabilities:
   drop: [ALL]
 {{- end -}}
+
+{{/* A storage quantity (1Gi, 500Mi, 2T ...) in bytes, as a float. */}}
+{{- define "hx.bytes" -}}
+{{- $q := toString . -}}
+{{- $m := dict "Ki" 1024.0 "Mi" 1048576.0 "Gi" 1073741824.0 "Ti" 1099511627776.0 "K" 1000.0 "M" 1000000.0 "G" 1000000000.0 "T" 1000000000000.0 "" 1.0 -}}
+{{- $num := regexFind "^[0-9.]+" $q -}}
+{{- $unit := trimPrefix $num $q -}}
+{{- mulf (float64 $num) (get $m $unit) -}}
+{{- end -}}
+
+{{/* The size to ask for on the data PVC: the setting, but never less than the volume already has (a PVC cannot shrink, so an upgrade would fail). */}}
+{{- define "hx.pvcSize" -}}
+{{- $size := .Values.database.sqlite.persistence.size -}}
+{{- $old := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "%s-data" (include "hx.fullname" .)) -}}
+{{- if $old -}}
+{{- $have := dig "spec" "resources" "requests" "storage" "" $old -}}
+{{- if and $have (gt (include "hx.bytes" $have | float64) (include "hx.bytes" $size | float64)) -}}{{- $size = $have -}}{{- end -}}
+{{- end -}}
+{{- $size -}}
+{{- end -}}
