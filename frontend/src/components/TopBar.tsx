@@ -10,7 +10,7 @@ import { SettingsMenu } from "./SettingsMenu";
 import { Version } from "./Version";
 
 // The work (buildings, mods, items, textures) as buttons; everything about the account (language, API, admin, log out) is behind the person icon (SettingsMenu).
-const NAV: [string, string][] = [["/", "Buildings"], ["/mods", "Mods"], ["/items", "Items"], ["/textures", "Textures"]];
+const NAV: [string, string][] = [["/", "Buildings"], ["/mods", "Mods"], ["/items", "Props & items"], ["/textures", "Textures"]];
 
 export function TopBar({ user }: { user: User | null }) {
   const path = usePathname();
