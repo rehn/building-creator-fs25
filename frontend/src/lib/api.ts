@@ -249,6 +249,8 @@ export const api = {
   createMod: (name: string) => request<Mod>("POST", "/mods", { name }),
   updateMod: (id: string, patch: { name?: string; folder?: string; thumbnail?: string; items?: Pick<ModPost, "id" | "kind" | "ref" | "type" | "x" | "z" | "y" | "rot">[]; data?: Record<string, unknown>; version?: number }) =>
     request<Mod>("PATCH", "/mods/" + encodeURIComponent(id), patch),
+  /** A copy of a mod: the same buildings and props in the same places (they are not copied). */
+  duplicateMod: (id: string) => request<Mod>("POST", "/mods/" + encodeURIComponent(id) + "/duplicate"),
   deleteMod: (id: string) => request<void>("DELETE", "/mods/" + encodeURIComponent(id)),
   /** The game mod of the whole mod (a zip), made from saved version `version` of the mod, kept for other programs to fetch (GET /api/v1/mods/{id}/mod.zip). */
   putModPackage: (id: string, version: number, zip: Blob) =>

@@ -51,6 +51,12 @@ export default function ModsPage() {
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
+  async function duplicate(m: Mod) {
+    setBusy(true); setError("");
+    try { const made = await api.duplicateMod(m.id); setMods(list => [made, ...(list ?? [])]); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+
   async function remove(m: Mod) {
     if (!await confirmDialog(t("Delete the mod “{name}”? The buildings and props in it stay.", { name: m.name }), { title: t("Delete"), confirm: t("Delete"), danger: true })) return;
     setBusy(true); setError("");
@@ -95,6 +101,7 @@ export default function ModsPage() {
                   <small>{t("Buildings and props: {count}", { count: m.itemCount })}</small>
                   <div className="actions">
                     <button type="button" onClick={() => rename(m)} disabled={busy}>Rename</button>
+                    <button type="button" onClick={() => duplicate(m)} disabled={busy}>Duplicate</button>
                     <button type="button" className="danger" onClick={() => remove(m)} disabled={busy}>Delete</button>
                   </div>
                   <FolderSelect className="move" value={folderOf(m)} folders={folders} onChoose={f => move(m, f)} onCreate={appFolders.add} onError={setError} disabled={busy} label={t("Move {name} to a folder", { name: m.name })} />
