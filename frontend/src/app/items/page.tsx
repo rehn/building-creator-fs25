@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { api, type Asset } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { api, type Asset, type ProjectSummary } from "@/lib/api";
+import { PropList } from "@/components/PropList";
+import { sanitize as newProp } from "@/builder/model.mjs";
 import { useUser } from "@/lib/useUser";
 import { TopBar } from "@/components/TopBar";
 import { t } from "@/i18n/index.mjs";
@@ -201,6 +204,15 @@ export default function ItemsPage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  // The page has two tabs: the items (imported, or a prop saved as an item) and the props (made in the modeller), remembered in the address (#props) so a prop's editor can come back to it.
+  const [tab, setTab] = useState<"items" | "props">("items");
+  const [props, setProps] = useState<ProjectSummary[] | null>(null);
+  useEffect(() => { if (window.location.hash === "#props") setTab("props"); }, []);
+  const chooseTab = (next: "items" | "props") => { setTab(next); try { window.history.replaceState(null, "", next === "props" ? "#props" : window.location.pathname); } catch { /* the tab is just not remembered */ } };
+  useEffect(() => {
+    if (user) api.projects().then(all => setProps(all.filter(p => p.kind === "prop"))).catch(e => setError(e.message));
+  }, [user]);
   const [folderSel, setFolderSel] = useState("*");
   const appFolders = useFolders(!!user, (items ?? []).map(a => a.folder));
   const fileInput = useRef<HTMLInputElement>(null);
@@ -238,6 +250,11 @@ export default function ItemsPage() {
     try { await action(); } catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
     setBusy(false);
   }
+  // A new prop: an empty project of the modeller (docs/PLAN_BUILDER.md), opened on its own page.
+  const createProp = () => run(async () => {
+    const p = await api.createProject(t("New prop"), newProp({}) as unknown as Record<string, unknown>);
+    router.push(`/builder/${p.id}`);
+  });
   const pick = (list: ArrayLike<File> | null) => list && list.length && run(async () => {
     setDraft(null); setQueue([]);
     const [first, ...rest] = await draftsFrom(Array.from(list));
@@ -390,35 +407,48 @@ export default function ItemsPage() {
         dropped.then(files => { pick(files); }, err => setError(err instanceof Error ? err.message : "Something went wrong."));
       }}>
         <div className="page-head">
-          <h2>Items</h2>
-          <button className="primary" type="button" onClick={() => fileInput.current?.click()} disabled={!user || busy}>Import an item</button>
-          <button type="button" onClick={() => folderInput.current?.click()} disabled={!user || busy}>Import a folder</button>
+          <h2>{t("Props & items")}</h2>
+          {tab === "props"
+            ? <button className="primary" type="button" onClick={createProp} disabled={!user || busy}>{t("New prop")}</button>
+            : <>
+              <button className="primary" type="button" onClick={() => fileInput.current?.click()} disabled={!user || busy}>Import an item</button>
+              <button type="button" onClick={() => folderInput.current?.click()} disabled={!user || busy}>Import a folder</button>
+            </>}
           <input ref={fileInput} type="file" multiple hidden accept=".i3d,.shapes,.obj,.png,.dds" onChange={e => { pick(e.target.files); e.target.value = ""; }} />
           <input ref={folderInput} type="file" hidden {...({ webkitdirectory: "" } as object)} onChange={e => { pick(e.target.files); e.target.value = ""; }} />
         </div>
-        <p className="hint">{t("Items you made in Giants Editor or in the modeller, to place inside your buildings or beside them. Pick the item's .i3d, its .i3d.shapes and any textures of its own (.dds or .png), or pick or drop a whole folder from fs25ModelExporter. Textures that come with the game ($data/...) need not be picked: the game has them. A copy of them in the folder (data/...) is used for the preview here but is not saved with the item. An .obj of the item is not needed; if you pick one it is used for the preview instead.")}</p>
+        <div className="starttabs" role="tablist" aria-label={t("What to show")}>
+          <button type="button" role="tab" className={"starttab" + (tab === "items" ? " on" : "")} aria-selected={tab === "items"} onClick={() => chooseTab("items")}>{t("Items")} <small>{(items ?? []).filter(a => a.mine).length}</small></button>
+          <button type="button" role="tab" className={"starttab" + (tab === "props" ? " on" : "")} aria-selected={tab === "props"} onClick={() => chooseTab("props")}>{t("Props")} <small>{(props ?? []).length}</small></button>
+        </div>
         {(error || userError) && <p className="error" role="alert">{error || userError}</p>}
-        {form}
-        {!items && !error && !userError && <p className="loading">Loading your items…</p>}
-        {items && items.length === 0 && !draft && (
-          <div className="empty">
-            <h3>No items yet</h3>
-            <p className="hint">Import a feeder, a drinker or anything else you made in Giants Editor.</p>
-          </div>
-        )}
-        {items && mine.length > 0 && folders.length > 0 && (
-          <FolderTabs folders={folders} now={view.now} hasLoose={view.hasLoose} disabled={busy} onError={setError} onSelect={setFolderSel} onCreate={appFolders.add}
-            count={f => (f === "*" ? mine.length : mine.filter(a => (a.folder ?? "") === f).length)}
-            onRename={async (from, to) => { await appFolders.rename(from, to); setItems(l => (l ?? []).map(a => (a.folder === from ? { ...a, folder: to } : a))); setFolderSel(to); }}
-            onDelete={async name => { await appFolders.remove(name); setItems(l => (l ?? []).map(a => (a.folder === name ? { ...a, folder: "" } : a))); setFolderSel("*"); }} />
-        )}
-        {items && mine.length > 0 && view.shown.length > 0 && list(view.shown)}
-        {items && mine.length > 0 && view.shown.length === 0 && <p className="hint">{t("Nothing in this folder yet.")}</p>}
-        {items && items.some(a => !a.mine) && (
+        {tab === "props" && <PropList user={user} props={props} setProps={setProps} onError={setError} />}
+        {tab === "items" && (
           <>
-            <h3 className="item-group">Shared items</h3>
-            <p className="hint">Shared by the admin, for everyone to use.</p>
-            {list(items.filter(a => !a.mine))}
+          <p className="hint">{t("Items you made in Giants Editor or in the modeller, to place inside your buildings or beside them. Pick the item's .i3d, its .i3d.shapes and any textures of its own (.dds or .png), or pick or drop a whole folder from fs25ModelExporter. Textures that come with the game ($data/...) need not be picked: the game has them. A copy of them in the folder (data/...) is used for the preview here but is not saved with the item. An .obj of the item is not needed; if you pick one it is used for the preview instead.")}</p>
+          {form}
+          {!items && !error && !userError && <p className="loading">Loading your items…</p>}
+          {items && items.length === 0 && !draft && (
+            <div className="empty">
+              <h3>No items yet</h3>
+              <p className="hint">Import a feeder, a drinker or anything else you made in Giants Editor.</p>
+            </div>
+          )}
+          {items && mine.length > 0 && folders.length > 0 && (
+            <FolderTabs folders={folders} now={view.now} hasLoose={view.hasLoose} disabled={busy} onError={setError} onSelect={setFolderSel} onCreate={appFolders.add}
+              count={f => (f === "*" ? mine.length : mine.filter(a => (a.folder ?? "") === f).length)}
+              onRename={async (from, to) => { await appFolders.rename(from, to); setItems(l => (l ?? []).map(a => (a.folder === from ? { ...a, folder: to } : a))); setFolderSel(to); }}
+              onDelete={async name => { await appFolders.remove(name); setItems(l => (l ?? []).map(a => (a.folder === name ? { ...a, folder: "" } : a))); setFolderSel("*"); }} />
+          )}
+          {items && mine.length > 0 && view.shown.length > 0 && list(view.shown)}
+          {items && mine.length > 0 && view.shown.length === 0 && <p className="hint">{t("Nothing in this folder yet.")}</p>}
+          {items && items.some(a => !a.mine) && (
+            <>
+              <h3 className="item-group">Shared items</h3>
+              <p className="hint">Shared by the admin, for everyone to use.</p>
+              {list(items.filter(a => !a.mine))}
+            </>
+          )}
           </>
         )}
       </main>

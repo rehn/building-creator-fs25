@@ -140,7 +140,7 @@ const SHARED_SECTIONS = [
   {title:"Floor", label:"Floor", tab:"inside", hint:"What the floor inside is made of: as the inside look gives it (a house has boards, a barn concrete or litter), or one you choose. An extension, and each section of a long building, can have a floor of its own: choose it in the tree (Structure tab).", fields:[
     {k:"floorSurface", label:"Floor", type:"select", options:FLOOR_SURFACES},
     {k:"floorColor", label:"Floor color", type:"color"}]},
-  {title:"Inside walls", label:"Inside walls", tab:"inside", hint:"What the outer walls look like from inside: like the outside (studs behind boards, plaster as plaster, the same split in two materials), or the kind's own finish. Wallpaper goes over either: one for every wall here, or sections along a single wall (one for each room behind it), below.", fields:[
+  {title:"Inside walls", label:"Inside walls", tab:"inside", custom:"papers", hint:"What the outer walls look like from inside: like the outside (studs behind boards, plaster as plaster, the same split in two materials), or the kind's own finish. Wallpaper goes over either: one for every wall here, or sections along a single wall (one for each room behind it), below.", fields:[
     {k:"insideSame", label:"Like the outside (boards show their studs inside)", type:"check"},
     {k:"insidePanel", label:"Inside of the boards", type:"select", options:[["painted","Painted like the outside"],["raw","Unpainted, worn timber"]]},
     {k:"loftBacking", label:"Boards behind the upper windows (so you can't see out through the building)", type:"check"},
@@ -148,7 +148,6 @@ const SHARED_SECTIONS = [
     {k:"studWidth", label:"Studs: width of each (older barns: heavier)", min:0.045, max:0.12, step:0.005, cm:true},
     {k:"studIrregular", label:"Studs: how uneven (older barns: more)", min:0, max:1, step:0.05},
     {k:"insidePaper", label:"Wallpaper on every inside wall", type:"select", options:[["none", "None (plaster as it is)"], ...WALLPAPERS.map((w, i) => [String(i), w[0]])]}]},
-  {title:"Wallpaper by wall", label:"Wallpaper by wall", tab:"inside", custom:"papers", hint:"Wallpaper on a wall or a stretch of it: choose the wall, add sections and choose the paper. To see it, walk round the building (Walk around) or arrange the inside.", fields:[]},
   {title:"Ceiling", tab:"inside", hint:"Whether the ground floor has a ceiling. With one the roof space is closed and you do not see up to the ridge. Without it the rafters show, as in a barn.", fields:[
     {k:"ceiling", label:"Ceiling over the ground floor (closes the roof space, so you don’t see up to the ridge)", type:"check"},
     {k:"ceilingSurface", label:"Ceiling surface", type:"select", options:CEILING_SURFACES},

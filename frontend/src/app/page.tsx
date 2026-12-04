@@ -1,15 +1,14 @@
 "use client";
-import { t, getLang } from "@/i18n/index.mjs";
+import { t } from "@/i18n/index.mjs";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, type ProjectSummary, type Template } from "@/lib/api";
 import { useUser } from "@/lib/useUser";
 import { TopBar } from "@/components/TopBar";
 import { confirmDialog, promptDialog } from "@/components/dialog.mjs";
-import { FolderTabs, FolderSelect } from "@/components/FolderTabs";
+import { FolderTabs } from "@/components/FolderTabs";
+import { ProjectCard } from "@/components/ProjectCard";
 import { useFolders } from "@/lib/useFolders";
-import { sanitize as newProp } from "@/builder/model.mjs";
 import { PRESETS, CATEGORIES, KINDS, groupByKind } from "@/editor/model.mjs";
 
 // A built-in design or a template the admin published (with its preview).
@@ -21,18 +20,6 @@ const byKind = groupByKind as <T>(list: T[], idOf: (x: T) => string | undefined)
 // Groups with nothing to build yet, named under the templates.
 const comingSoon = (CATEGORIES as { id: string; name: string }[])
   .filter(c => !(KINDS as Kind[]).some(k => k.category === c.id)).map(c => c.name);
-
-const rtfFor = () => new Intl.RelativeTimeFormat(getLang(), { numeric: "auto" });
-function edited(iso: string) {
-  const s = (new Date(iso).getTime() - Date.now()) / 1000;
-  const steps: [number, Intl.RelativeTimeFormatUnit][] = [[60, "second"], [60, "minute"], [24, "hour"], [7, "day"], [4.35, "week"], [12, "month"], [Infinity, "year"]];
-  let v = s;
-  for (const [size, unit] of steps) {
-    if (Math.abs(v) < size) return t("Edited {when}", { when: rtfFor().format(Math.round(v), unit) });
-    v /= size;
-  }
-  return "";
-}
 
 /**
  * Pictures of the starting points in "New": made in the browser by an editor that is out of sight (the same picture a saved building gets),
@@ -69,8 +56,7 @@ export default function HousesPage() {
       <span aria-hidden="true">{folded.includes(key) ? "\u25B6" : "\u25BC"}</span>
     </button>
   );
-  // The tabs of the list: buildings or props (the modeller's), the folder and the kind of building chosen ("*" = all), and the kind chosen in "New".
-  const [tab, setTab] = useState<"buildings" | "props">("buildings");
+  // The tabs of the list: the folder and the kind of building chosen ("*" = all), and the kind chosen in "New". (Props, the modeller's, are on the Items page.)
   const [folderSel, setFolderSel] = useState("*");
   const [kindSel, setKindSel] = useState("*");
   const [newType, setNewType] = useState("");
@@ -128,15 +114,10 @@ export default function HousesPage() {
   const presetGroups = (CATEGORIES as { id: string; name: string }[])
     .map(c => ({ id: c.id, name: c.name, items: [...presets, ...templates].filter(x => categoryOf(x) === c.id) }))
     .filter(g => g.items.length);
-  const typeNow = newType === "prop" || presetGroups.some(g => g.id === newType) ? newType : (presetGroups[0]?.id ?? "prop");
+  const typeNow = presetGroups.some(g => g.id === newType) ? newType : (presetGroups[0]?.id ?? "");
   const create = (preset: Preset) => run(async () => {
     const p = await api.createProject(preset.id === "farmhouse" ? "New house" : preset.name, preset.settings);
     router.push(`/projects/${p.id}`);
-  });
-  // A new prop: an empty project of the modeller (docs/PLAN_BUILDER.md), opened on its own page.
-  const createProp = () => run(async () => {
-    const p = await api.createProject("New prop", newProp({}) as unknown as Record<string, unknown>);
-    router.push(`/builder/${p.id}`);
   });
   const chooser = (
     <section className="presets" aria-label="New">
@@ -150,16 +131,8 @@ export default function HousesPage() {
             {t(g.name)} <small>{g.items.length}</small>
           </button>
         ))}
-        <button type="button" role="tab" className={"starttab" + (typeNow === "prop" ? " on" : "")} aria-selected={typeNow === "prop"} onClick={() => setNewType("prop")}>{t("Props")}</button>
       </div>
-      {typeNow === "prop"
-        ? <div className="grid compact">
-            <button type="button" className="preset" onClick={createProp} disabled={busy}>
-              <b>{t("Empty prop")}</b>
-              <span>{t("A free-form object made of boxes and cylinders: a sign, a bike stand ...")}</span>
-            </button>
-          </div>
-        : presetGroups.filter(g => g.id === typeNow).map(g => (
+      {presetGroups.filter(g => g.id === typeNow).map(g => (
           <div className="grid compact" key={g.id}>
             {g.items.map(x => (
               <button type="button" className="preset" key={x.id} onClick={() => create(x)} disabled={busy}>
@@ -207,43 +180,24 @@ export default function HousesPage() {
     });
   };
 
-  // A prop is a project of the modeller (docs/PLAN_BUILDER.md): its own group, opened on its own page.
+  // A prop is a project of the modeller (docs/PLAN_BUILDER.md): it is listed on the Items page, not here.
   const isProp = (h: ProjectSummary) => kindOfHouse(h) === "prop";
-  const openHref = (h: ProjectSummary) => (isProp(h) ? `/builder/${h.id}` : `/projects/${h.id}`);
-  const kindGroups = (list: ProjectSummary[]) => [
-    ...byKind(list.filter(h => !isProp(h)), kindOfHouse).map(g => ({ id: g.kind.id, title: g.kind.plural, items: g.items })),
-    ...(list.some(isProp) ? [{ id: "prop", title: "Props", items: list.filter(isProp) }] : []),
-  ];
+  const kindGroups = (list: ProjectSummary[]) => byKind(list, kindOfHouse).map(g => ({ id: g.kind.id, title: g.kind.plural, items: g.items }));
   const renderGroup = (g: { id: string; title: string; items: ProjectSummary[] }, scope = "") => (
           <section className="kind-group" key={g.id} aria-label={g.title}>
             <h3>{foldButton(`k:${scope}:${g.id}`)}{g.title} <small>{g.items.length}</small>
             </h3>
             {!folded.includes(`k:${scope}:${g.id}`) && <div className="grid">
               {g.items.map(h => (
-                <article className="house" key={h.id}>
-                  <Link className="thumb" href={openHref(h)} aria-label={t("Open {name}", { name: h.name })}>
-                    {h.thumbnail
-                      ? <img src={h.thumbnail} alt="" />
-                      : <span className="none">No preview yet</span>}
-                  </Link>
-                  <div className="info">
-                    <Link className="name" translate="no" href={openHref(h)}>{h.name}</Link>
-                    <small>{edited(h.updatedAt)}</small>
-                    <div className="actions">
-                      <button type="button" onClick={() => rename(h)} disabled={busy}>Rename</button>
-                      <button type="button" onClick={() => duplicate(h)} disabled={busy}>Duplicate</button>
-                      <button type="button" className="danger" onClick={() => remove(h)} disabled={busy}>Delete</button>
-                    </div>
-                    <FolderSelect className="move" value={folderOf(h)} folders={folders} onChoose={f => move(h, f)} onCreate={appFolders.add} onError={setError} disabled={busy} label={t("Move {name} to a folder", { name: h.name })} />
-                  </div>
-                </article>
+                <ProjectCard key={h.id} project={h} href={`/projects/${h.id}`} folders={folders} busy={busy} onRename={() => rename(h)} onDuplicate={() => duplicate(h)} onDelete={() => remove(h)}
+                  onMove={f => move(h, f)} onCreateFolder={appFolders.add} onError={setError} />
               ))}
             </div>}
           </section>
         );
 
-  // What the tabs show: buildings or props, then one folder, then one kind of building (a tab whose list has gone empty falls back to all).
-  const inTab = (houses ?? []).filter(h => (tab === "props") === isProp(h));
+  // What the tabs show: one folder, then one kind of building (a tab whose list has gone empty falls back to all).
+  const inTab = (houses ?? []).filter(h => !isProp(h));
   const tabFolders = folders;   // (all the app's folders: one that nothing of this tab is in shows with 0)
   const hasLoose = inTab.some(h => !folderOf(h));
   const folderNow = folderSel === "*" || (folderSel === "" ? hasLoose && tabFolders.length > 0 : tabFolders.includes(folderSel)) ? folderSel : "*";
@@ -257,25 +211,17 @@ export default function HousesPage() {
       <span translate={noTranslate ? "no" : undefined}>{label}</span> <small>{count}</small>
     </button>
   );
-  const nBuildings = (houses ?? []).filter(h => !isProp(h)).length, nProps = (houses ?? []).filter(isProp).length;
 
   return (
     <>
       <TopBar user={user} />
       <main className="page">
         <div className="page-head">
-          <h2>{tab === "props" ? t("Props") : t("Buildings")}</h2>
+          <h2>{t("Buildings")}</h2>
           <div className="head-actions">
-            <button className="primary" type="button" onClick={() => { if (tab === "props") setNewType("prop"); setChoosing(true); }} disabled={!user || busy} aria-expanded={choosing}>New</button>
+            <button className="primary" type="button" onClick={() => setChoosing(true)} disabled={!user || busy} aria-expanded={choosing}>New</button>
           </div>
         </div>
-        {!choosing && houses && houses.length > 0 && (
-          <div className="starttabs" role="tablist" aria-label={t("What to show")}>
-            {tabBtn("buildings", t("Buildings"), nBuildings, tab === "buildings", () => { setTab("buildings"); setFolderSel("*"); setKindSel("*"); })}
-            {tabBtn("props", t("Props"), nProps, tab === "props", () => { setTab("props"); setFolderSel("*"); setKindSel("*"); })}
-            <Link className="starttab link" href="/items">{t("My items")}</Link>
-          </div>
-        )}
         {!choosing && tabFolders.length > 0 && (
           <FolderTabs folders={tabFolders} now={folderNow} hasLoose={hasLoose} disabled={busy} onError={setError} onCreate={appFolders.add}
             onSelect={f => { setFolderSel(f); setKindSel("*"); }}
@@ -292,17 +238,15 @@ export default function HousesPage() {
         {(error || userError) && <p className="error" role="alert">{error || userError}</p>}
         {choosing && chooser}
         {!houses && !error && !userError && <p className="loading">Loading your buildings…</p>}
-        {houses && houses.length === 0 && !choosing && (
+        {houses && inTab.length === 0 && !choosing && (
           <div className="empty">
             <h3>Nothing built yet</h3>
             <p className="hint">Start from a farmhouse, a hen house or a cow barn, set its size, roof, windows and colors, and export it for Giants Editor or as a game mod.</p>
             <button className="primary" type="button" onClick={() => setChoosing(true)} disabled={busy}>Build your first building</button>
           </div>
         )}
-        {!choosing && houses && houses.length > 0 && shown.map(g => renderGroup(g))}
-        {!choosing && houses && houses.length > 0 && shown.length === 0 && (
-          <p className="hint">{tab === "props" ? t("No props yet. Choose New, then Props.") : t("No buildings here.")}</p>
-        )}
+        {!choosing && houses && inTab.length > 0 && shown.map(g => renderGroup(g))}
+        {!choosing && houses && inTab.length > 0 && shown.length === 0 && <p className="hint">{t("No buildings here.")}</p>}
       </main>
     </>
   );

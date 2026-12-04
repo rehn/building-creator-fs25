@@ -71,9 +71,6 @@
   "All folders": "Alla mappar",
   "Kinds": "Typer",
   "All kinds": "Alla typer",
-  "Empty prop": "Tomt rekvisita",
-  "A free-form object made of boxes and cylinders: a sign, a bike stand ...": "Ett fritt föremål av lådor och cylindrar: en skylt, ett cykelställ ...",
-  "No props yet. Choose New, then Props.": "Inga rekvisita än. Välj Ny och sedan Rekvisita.",
   "No buildings here.": "Inga byggnader här.",
   "Café curtain and valance": "Cafégardin med kappa",
   "Calf pen (kalvbox)": "Kalvbox",
@@ -1202,5 +1199,10 @@
   "A single wall can have its own panel, colour and split. Choose the wall and open its card in the Structure tab (you can also tap the wall in the preview).": "En enskild vägg kan ha egen panel, färg och delning. Välj väggen och öppna dess kort i fliken Struktur (du kan också trycka på väggen i förhandsvisningen).",
   "Edit the look of this wall": "Redigera den här väggens utseende",
   "One wall’s own look": "En väggs eget utseende",
-  "Single wall": "Enskild vägg"
+  "Single wall": "Enskild vägg",
+  "Props & items": "Rekvisita och objekt",
+  "Back to my props": "Tillbaka till mina rekvisita",
+  "Loading your props…": "Laddar dina rekvisita…",
+  "No props yet": "Inga rekvisita än",
+  "A prop is a free-form object made of boxes and cylinders: a sign, a bike stand ... Choose New prop to make one in the modeller.": "En rekvisita är ett fritt formgivet objekt av lådor och cylindrar: en skylt, ett cykelställ ... Välj Ny rekvisita för att göra en i modelleraren."
 }
