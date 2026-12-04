@@ -136,6 +136,7 @@ const SHARED_SECTIONS = [
     {k:"foundationColor", label:"Base", type:"color"},
     {k:"chimneyColor", label:"Chimney", type:"color"},
     {k:"gutterColor", label:"Gutters", type:"color"}]},
+  {title:"Single wall", label:"One wall’s own look", tab:"look", custom:"walljump", hint:"A single wall can have its own panel, colour and split. Choose the wall and open its card in the Structure tab (you can also tap the wall in the preview).", fields:[]},
   {title:"Floor", label:"Floor", tab:"inside", hint:"What the floor inside is made of: as the inside look gives it (a house has boards, a barn concrete or litter), or one you choose. An extension, and each section of a long building, can have a floor of its own: choose it in the tree (Structure tab).", fields:[
     {k:"floorSurface", label:"Floor", type:"select", options:FLOOR_SURFACES},
     {k:"floorColor", label:"Floor color", type:"color"}]},

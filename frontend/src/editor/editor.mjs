@@ -406,6 +406,7 @@ SCHEMA.forEach(g => {
   });
   if (g.custom === "dormers") { const ed = document.createElement("div"); ed.id = "dormEditor"; d.appendChild(ed); }
   if (g.custom === "inside") { const ed = document.createElement("div"); ed.id = "insideEditor"; d.appendChild(ed); }
+  if (g.custom === "walljump") { const ed = document.createElement("div"); ed.id = "wallJumpEditor"; d.appendChild(ed); }
   if (g.custom === "tree") { const ed = document.createElement("div"); ed.id = "treeEditor"; ed.innerHTML = `<div id="treeNav"></div>`; d.appendChild(ed); }
   if (g.custom === "windows") {
     const sub = document.createElement("p"); sub.className = "sub"; sub.textContent = "Size for new windows"; d.appendChild(sub);
@@ -1700,9 +1701,20 @@ function renderTreeNav() {
   if (cur && box) { const t = cur.offsetTop - nav.offsetTop; if (t < nav.scrollTop) nav.scrollTop = Math.max(0, t - 4); else if (t + cur.offsetHeight > nav.scrollTop + nav.clientHeight) nav.scrollTop = t + cur.offsetHeight - nav.clientHeight + 4; }
   nav.onscroll = () => { treeScroll = nav.scrollTop; };
 }
+/** The Look tab's way to one wall's own look (which is set on the wall's card in the tree): a choice of wall and a button that opens its card. */
+function renderWallJump() {
+  const ed = $("wallJumpEditor");
+  if (!ed) return;
+  const keys = Object.keys(wallsOf(p)), was = $("wjWall") ? $("wjWall").value : "";
+  ed.innerHTML = `<div class="field"><div class="fl"><label for="wjWall">Wall</label></div><select id="wjWall">${keys.map(k => `<option value="${esc(k)}">${esc(wallLabel(p, k))}</option>`).join("")}</select></div>`
+    + `<button type="button" class="wide" id="wjGo">Edit the look of this wall</button>`;
+  if (keys.includes(was)) $("wjWall").value = was;
+  $("wjGo").onclick = () => selectNode("wall", $("wjWall").value);
+}
 function renderTreeUI() {
   const nav = $("treeNav");
   if (!nav) return;
+  renderWallJump();
   renderTreeNav();
   const main = $("mainCard"), wall = $("wallCard");
   main.innerHTML = treeKind === "main" ? mainCardHtml() : "";

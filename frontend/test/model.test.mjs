@@ -36,7 +36,7 @@ test("schema: every section is in a tab, in the order of what you do", () => {
   assert.ok(SCHEMA.every(g => ids.includes(g.tab) || g.tab === "game"), "every section has a tab (the game's settings are the mod's)");
   assert.deepEqual(inTab("building"), ["Open sides", "Pumps", "Building", "Size", "Roof", "Dormers"], "the tree, and the sections of the main building's card (detail: true)");
   assert.deepEqual(SCHEMA.filter(g => g.detail).map(g => g.title), ["Open sides", "Pumps", "Size", "Roof", "Dormers"]);
-  assert.deepEqual(inTab("look"), ["Surfaces", "Colors"], "how the building looks from outside");
+  assert.deepEqual(inTab("look"), ["Surfaces", "Colors", "Single wall"], "how the building looks from outside, and the way to one wall's own look");
   assert.deepEqual(inTab("openings"), ["Windows", "Doors"], "what new windows and doors are like");
   assert.deepEqual(inTab("inside"), ["Inside", "Floor", "Inside walls", "Ceiling", "Partitions", "Interior"], "the inside: what stands there, and what it is made of");
   assert.deepEqual(inTab("game"), ["Vehicles for sale", "What it buys", "Fuel", "Prices and pallets", "Goods", "Game mod"], "the game's settings: no building shows them");
