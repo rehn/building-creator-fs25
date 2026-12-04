@@ -288,7 +288,7 @@ export default function ItemsPage() {
             </div>
             {a.mine && (
               <div className="actions">
-                <button type="button" onClick={() => edit(a)} disabled={busy}>Change</button>
+                <button type="button" onClick={() => edit(a)} disabled={busy}>Edit</button>
                 <button type="button" className="danger" onClick={() => remove(a)} disabled={busy}>Delete</button>
               </div>
             )}

@@ -88,7 +88,7 @@ Two levels, same markup (`role="tablist"` > `role="tab"` + `aria-selected`):
 `.grid`: `repeat(auto-fill, minmax(240px, 1fr))`, 16 px gap; `.grid.compact` (starting points in "New"): `minmax(170px, 1fr)`, 12 px gap.
 **Card** (`.house`, `.preset`): panel fill, 1 px line, 10 px radius, picture first (16:10, `--stage` background, `object-fit: cover`, flush with the
 card's top edge), then title (16 px, 600, wraps anywhere), a muted line (edited time / blurb), then actions at the bottom (`margin-top: auto`).
-A card that starts something is a button and its border turns `--accent` on hover/focus. A tick box for selection sits over the picture's top-left corner.
+The actions of a card are always in this order: what changes the thing (Rename, or Edit when it opens a form), Duplicate where there is one, and **Delete last**, in red. The picture and the name open the thing, so there is no Open button. A card that starts something is a button and its border turns `--accent` on hover/focus. A tick box for selection sits over the picture's top-left corner.
 No picture yet: a `--stage` placeholder with muted text ("No preview yet").
 
 ### 4.5 Page head, groups, empty state

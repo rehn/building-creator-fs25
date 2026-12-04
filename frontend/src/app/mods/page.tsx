@@ -107,7 +107,6 @@ export default function ModsPage() {
                   <Link className="name" href={`/mods/${m.id}`} translate="no">{m.name}</Link>
                   <small>{t("Buildings and props: {count}", { count: m.itemCount })}</small>
                   <div className="actions">
-                    <Link className="btn" href={`/mods/${m.id}`}>Open</Link>
                     <button type="button" onClick={() => rename(m)} disabled={busy}>Rename</button>
                     <button type="button" className="danger" onClick={() => remove(m)} disabled={busy}>Delete</button>
                   </div>
