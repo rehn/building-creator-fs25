@@ -427,7 +427,7 @@ export default function TexturesPage() {
                     </div>
                     <div className="actions">
                       <button type="button" onClick={() => editPicture(x)} disabled={busy}>{t("Edit picture")}</button>
-                      <button type="button" onClick={() => { setDraft(null); setEditing({ tex: x, name: x.name, meters: x.meters }); }} disabled={busy}>Change</button>
+                      <button type="button" onClick={() => { setDraft(null); setEditing({ tex: x, name: x.name, meters: x.meters }); }} disabled={busy}>Edit</button>
                       <button type="button" className="danger" onClick={() => remove(x)} disabled={busy}>Delete</button>
                     </div>
                   </>
