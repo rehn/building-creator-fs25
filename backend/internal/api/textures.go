@@ -175,6 +175,7 @@ func (s *Server) textureFile(w http.ResponseWriter, r *http.Request, u store.Use
 type textureInput struct {
 	Name   *string  `json:"name"`
 	Meters *float64 `json:"meters"`
+	Folder *string  `json:"folder"` // "" takes the texture out of its folder
 }
 
 func (s *Server) updateTexture(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -194,7 +195,17 @@ func (s *Server) updateTexture(w http.ResponseWriter, r *http.Request, u store.U
 		writeError(w, http.StatusBadRequest, "invalid_meters", "The real size must be more than 0 and at most 100 metres.")
 		return
 	}
+	folder := ""
+	if in.Folder != nil {
+		var ok bool
+		if folder, ok = cleanFolder(w, in.Folder); !ok {
+			return
+		}
+	}
 	tx, err := s.st.UpdateTexture(r.Context(), u.ID, r.PathValue("id"), in.Name, in.Meters)
+	if err == nil && in.Folder != nil {
+		tx, err = s.st.SetTextureFolder(r.Context(), u.ID, tx.ID, folder)
+	}
 	if err != nil {
 		textureError(w, err)
 		return

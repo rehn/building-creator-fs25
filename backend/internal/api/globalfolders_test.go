@@ -50,3 +50,37 @@ func TestGlobalFoldersAPI(t *testing.T) {
 		t.Fatalf("taken out: %+v", g)
 	}
 }
+
+// An item and a texture are moved to a folder with PATCH, as a building and a mod are; the folder counts them and a rename follows them.
+func TestItemAndTextureFoldersAPI(t *testing.T) {
+	srv := newTestServer(t)
+	c := signupAdmin(t, srv)
+	a := decode[store.Asset](t, c.importAsset(feeder()))
+	tx := decode[store.Texture](t, c.postTexture(goodTexture()))
+
+	if g := decode[store.Asset](t, c.do("PATCH", "/api/assets/"+a.ID, map[string]any{"folder": "Ladan"})); g.Folder != "Ladan" || g.Name != "Cow feeder" {
+		t.Fatalf("item moved: %+v", g)
+	}
+	if g := decode[store.Texture](t, c.do("PATCH", "/api/textures/"+tx.ID, map[string]any{"folder": "Ladan"})); g.Folder != "Ladan" || g.Name != "Rostig plåt" {
+		t.Fatalf("texture moved: %+v", g)
+	}
+	expectError(t, c.do("PATCH", "/api/assets/"+a.ID, map[string]any{"folder": string(make([]byte, 200))}), 400, "invalid_folder")
+	list := decode[struct {
+		Folders []struct {
+			Name     string `json:"name"`
+			Items    int    `json:"items"`
+			Textures int    `json:"textures"`
+		}
+	}](t, c.do("GET", "/api/folders", nil)).Folders
+	if len(list) != 1 || list[0].Name != "Ladan" || list[0].Items != 1 || list[0].Textures != 1 {
+		t.Fatalf("the folder: %+v", list)
+	}
+	expect(t, c.do("POST", "/api/folders/rename", map[string]any{"from": "Ladan", "to": "Stora ladan"}), 200)
+	if g := decode[[]store.Texture](t, c.do("GET", "/api/textures", nil)); g[0].Folder != "Stora ladan" {
+		t.Fatalf("the texture followed: %+v", g)
+	}
+	// "" takes it out of the folder
+	if g := decode[store.Asset](t, c.do("PATCH", "/api/assets/"+a.ID, map[string]any{"folder": ""})); g.Folder != "" {
+		t.Fatalf("out: %+v", g)
+	}
+}

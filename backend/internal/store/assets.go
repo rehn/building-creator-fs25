@@ -19,7 +19,8 @@ type Asset struct {
 	Meta      json.RawMessage `json:"meta"`
 	Files     []AssetFile     `json:"files"`
 	Shared    bool            `json:"shared"`
-	Mine      bool            `json:"mine"` // the user asking owns it
+	Mine      bool            `json:"mine"`   // the user asking owns it
+	Folder    string          `json:"folder"` // the app's folder it is in ("" is none); only its owner sees it, the folders are the owner's own
 	CreatedAt time.Time       `json:"createdAt"`
 	UpdatedAt time.Time       `json:"updatedAt"`
 }
@@ -89,7 +90,7 @@ func (s *Store) SetAssetShared(ctx context.Context, userID int64, id string, sha
 
 // assets lists assets matching where, as seen by userID (Mine).
 func (s *Store) assets(ctx context.Context, userID int64, where string, args ...any) ([]Asset, error) {
-	rows, err := s.query(ctx, `SELECT a.id, a.name, a.meta, a.shared, a.user_id, a.created_at, a.updated_at, f.name, f.size
+	rows, err := s.query(ctx, `SELECT a.id, a.name, a.meta, a.shared, a.user_id, a.created_at, a.updated_at, a.folder, f.name, f.size
 		FROM assets a LEFT JOIN asset_files f ON f.asset_id = a.id
 		WHERE `+where+` ORDER BY a.updated_at DESC, a.id, f.pos`, args...)
 	if err != nil {
@@ -103,10 +104,13 @@ func (s *Store) assets(ctx context.Context, userID int64, where string, args ...
 		var created, updated, owner int64
 		var fname sql.NullString
 		var fsize sql.NullInt64
-		if err := rows.Scan(&a.ID, &a.Name, &meta, &a.Shared, &owner, &created, &updated, &fname, &fsize); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &meta, &a.Shared, &owner, &created, &updated, &a.Folder, &fname, &fsize); err != nil {
 			return nil, err
 		}
 		a.Mine = owner == userID
+		if !a.Mine {
+			a.Folder = ""
+		}
 		if n := len(list); n == 0 || list[n-1].ID != a.ID {
 			a.Meta, a.Files = json.RawMessage(meta), []AssetFile{}
 			a.CreatedAt, a.UpdatedAt = time.UnixMilli(created), time.UnixMilli(updated)
@@ -118,6 +122,18 @@ func (s *Store) assets(ctx context.Context, userID int64, where string, args ...
 		}
 	}
 	return list, rows.Err()
+}
+
+// SetAssetFolder moves one of the user's items to a folder ("" takes it out). A move is not an edit: the time it was changed stays.
+func (s *Store) SetAssetFolder(ctx context.Context, userID int64, id, folder string) (Asset, error) {
+	res, err := s.exec(ctx, `UPDATE assets SET folder = ? WHERE id = ? AND user_id = ?`, folder, id, userID)
+	if err != nil {
+		return Asset{}, err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return Asset{}, ErrNotFound
+	}
+	return s.GetAsset(ctx, userID, id)
 }
 
 // UpdateAsset changes an asset's name and/or meta (nil: unchanged).

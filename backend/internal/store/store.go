@@ -416,6 +416,8 @@ func openPostgres(url string) (*Store, error) {
 			`ALTER TABLE users ADD COLUMN IF NOT EXISTS sso_sub TEXT`,
 			`ALTER TABLE mod_items ADD COLUMN IF NOT EXISTS y DOUBLE PRECISION NOT NULL DEFAULT 0`,
 			`ALTER TABLE mods ADD COLUMN IF NOT EXISTS folder TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE assets ADD COLUMN IF NOT EXISTS folder TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE textures ADD COLUMN IF NOT EXISTS folder TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE mods ADD COLUMN IF NOT EXISTS thumbnail TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE mod_packages ADD COLUMN IF NOT EXISTS rev BIGINT NOT NULL DEFAULT 1`,
 			`ALTER TABLE mod_packages ADD COLUMN IF NOT EXISTS obj BYTEA NOT NULL DEFAULT ''::bytea`,
@@ -476,7 +478,7 @@ func openSQLite(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("updating schema: %w", err)
 	}
-	for _, c := range [][3]string{{"projects", "folder", "TEXT NOT NULL DEFAULT ''"}, {"projects", "source_id", "TEXT NOT NULL DEFAULT ''"},
+	for _, c := range [][3]string{{"projects", "folder", "TEXT NOT NULL DEFAULT ''"}, {"assets", "folder", "TEXT NOT NULL DEFAULT ''"}, {"textures", "folder", "TEXT NOT NULL DEFAULT ''"}, {"projects", "source_id", "TEXT NOT NULL DEFAULT ''"},
 		{"projects", "generated_version", "INTEGER NOT NULL DEFAULT 0"}, {"api_tokens", "can_write", "INTEGER NOT NULL DEFAULT 0"}, {"users", "sso_sub", "TEXT"}, {"mod_items", "y", "REAL NOT NULL DEFAULT 0"}, {"mods", "folder", "TEXT NOT NULL DEFAULT ''"}, {"mods", "thumbnail", "TEXT NOT NULL DEFAULT ''"},
 		{"mod_packages", "rev", "INTEGER NOT NULL DEFAULT 1"}, {"mod_packages", "obj", "BLOB NOT NULL DEFAULT x''"}, {"mod_packages", "mtl", "BLOB NOT NULL DEFAULT x''"}} {
 		if err := addColumnSQLite(db, c[0], c[1], c[2]); err != nil {
@@ -1006,7 +1008,7 @@ func (s *Store) RenameFolder(ctx context.Context, userID int64, from, to string)
 	var n int
 	err := s.inTx(ctx, func(tx *txx) error {
 		var inTo int
-		if err := tx.queryRow(ctx, `SELECT (SELECT COUNT(*) FROM projects WHERE user_id = ? AND folder = ?) + (SELECT COUNT(*) FROM mods WHERE user_id = ? AND folder = ?)`, userID, to, userID, to).Scan(&inTo); err != nil {
+		if err := tx.queryRow(ctx, `SELECT (SELECT COUNT(*) FROM projects WHERE user_id = ? AND folder = ?) + (SELECT COUNT(*) FROM mods WHERE user_id = ? AND folder = ?) + (SELECT COUNT(*) FROM assets WHERE user_id = ? AND folder = ?) + (SELECT COUNT(*) FROM textures WHERE user_id = ? AND folder = ?)`, userID, to, userID, to, userID, to, userID, to).Scan(&inTo); err != nil {
 			return err
 		}
 		if inTo > 0 {
@@ -1027,6 +1029,18 @@ func (s *Store) RenameFolder(ctx context.Context, userID int64, from, to string)
 		cm, err := resMods.RowsAffected()
 		if err != nil {
 			return err
+		}
+		// (items and textures follow too; they count for "found" but not in the number the map programs are told: that is of buildings)
+		for _, table := range []string{"assets", "textures"} {
+			r, err := tx.exec(ctx, `UPDATE `+table+` SET folder = ? WHERE user_id = ? AND folder = ?`, to, userID, from)
+			if err != nil {
+				return err
+			}
+			k, err := r.RowsAffected()
+			if err != nil {
+				return err
+			}
+			cm += k
 		}
 		// (a folder that was made: an empty one with the new name is in the way, and the old name moves)
 		if _, err := tx.exec(ctx, `DELETE FROM folders WHERE user_id = ? AND name = ?`, userID, to); err != nil {

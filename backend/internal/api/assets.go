@@ -242,6 +242,7 @@ type assetInput struct {
 	Name   *string         `json:"name"`
 	Meta   json.RawMessage `json:"meta"`
 	Shared *bool           `json:"shared"`
+	Folder *string         `json:"folder"` // "" takes the item out of its folder (only a PATCH)
 }
 
 func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -265,10 +266,20 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request, u store.Use
 		}
 		meta = in.Meta
 	}
+	folder := ""
+	if in.Folder != nil {
+		var ok bool
+		if folder, ok = cleanFolder(w, in.Folder); !ok {
+			return
+		}
+	}
 	if in.Shared != nil && *in.Shared && !canShare(w, u) {
 		return
 	}
 	a, err := s.st.UpdateAsset(r.Context(), u.ID, r.PathValue("id"), in.Name, meta)
+	if err == nil && in.Folder != nil {
+		a, err = s.st.SetAssetFolder(r.Context(), u.ID, a.ID, folder)
+	}
 	if err == nil && in.Shared != nil && *in.Shared != a.Shared {
 		a, err = s.st.SetAssetShared(r.Context(), u.ID, a.ID, *in.Shared)
 	}

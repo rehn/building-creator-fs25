@@ -10,6 +10,9 @@ import { i3dToObj } from "@/editor/shapesObj.mjs";
 import { diffuseFiles, readI3d, sortFiles, readObj, normalizeMeta, assetSize, nameFromFile, splitItems, importSettings, withImportSettings } from "@/editor/assets.mjs";
 import { createItemView, itemIcon, ddsPicture } from "@/editor/itemView.mjs";
 import { confirmDialog } from "@/components/dialog.mjs";
+import { FolderTabs, FolderSelect } from "@/components/FolderTabs";
+import { useFolders } from "@/lib/useFolders";
+import { folderView } from "@/lib/folders.mjs";
 
 type Meta = ReturnType<typeof normalizeMeta>;
 type Kind = { id: string; plural: string; catalog?: object; objects?: { types: string[] } };
@@ -198,6 +201,8 @@ export default function ItemsPage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [folderSel, setFolderSel] = useState("*");
+  const appFolders = useFolders(!!user, (items ?? []).map(a => a.folder));
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
 
@@ -274,6 +279,12 @@ export default function ItemsPage() {
     });
   };
 
+  // (the folders are the owner's: the shared items of other people are in none)
+  const mine = (items ?? []).filter(a => a.mine), folders = appFolders.names, view = folderView(mine, folders, folderSel);
+  const move = (a: Asset, folder: string) => run(async () => {
+    const got = await api.updateAsset(a.id, { folder });
+    setItems(l => (l ?? []).map(x => (x.id === a.id ? { ...x, folder: got.folder ?? "" } : x)));
+  });
   const list = (shown: Asset[]) => (
     <ul className="item-list">
       {shown.map(a => {
@@ -286,6 +297,7 @@ export default function ItemsPage() {
               <small>{sizeText(m)} · {m.use !== "piece" ? useText(m) : m.mount === "wall" ? "against a wall" : "on the floor"} · {kindsText(m)}</small>
               <small>{a.files.length} files, {mb(a.files.reduce((s, f) => s + f.size, 0))}</small>
             </div>
+            {a.mine && <FolderSelect className="move" value={a.folder ?? ""} folders={appFolders.names} onChoose={f => move(a, f)} onCreate={appFolders.add} onError={setError} disabled={busy} label={t("Move {name} to a folder", { name: a.name })} />}
             {a.mine && (
               <div className="actions">
                 <button type="button" onClick={() => edit(a)} disabled={busy}>Change</button>
@@ -394,7 +406,14 @@ export default function ItemsPage() {
             <p className="hint">Import a feeder, a drinker or anything else you made in Giants Editor.</p>
           </div>
         )}
-        {items && items.some(a => a.mine) && list(items.filter(a => a.mine))}
+        {items && mine.length > 0 && folders.length > 0 && (
+          <FolderTabs folders={folders} now={view.now} hasLoose={view.hasLoose} disabled={busy} onError={setError} onSelect={setFolderSel} onCreate={appFolders.add}
+            count={f => (f === "*" ? mine.length : mine.filter(a => (a.folder ?? "") === f).length)}
+            onRename={async (from, to) => { await appFolders.rename(from, to); setItems(l => (l ?? []).map(a => (a.folder === from ? { ...a, folder: to } : a))); setFolderSel(to); }}
+            onDelete={async name => { await appFolders.remove(name); setItems(l => (l ?? []).map(a => (a.folder === name ? { ...a, folder: "" } : a))); setFolderSel("*"); }} />
+        )}
+        {items && mine.length > 0 && view.shown.length > 0 && list(view.shown)}
+        {items && mine.length > 0 && view.shown.length === 0 && <p className="hint">{t("Nothing in this folder yet.")}</p>}
         {items && items.some(a => !a.mine) && (
           <>
             <h3 className="item-group">Shared items</h3>

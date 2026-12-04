@@ -81,6 +81,7 @@ Two levels, same markup (`role="tablist"` > `role="tab"` + `aria-selected`):
   (`margin-left: auto`, same look, no selected state).
 - **Secondary tabs** (`.starttabs.sub`): pills, 4 px / 12 px, 14 px text, 1 px `--line` border, 99 px radius. Selected: `--ink` fill with `--panel` text.
   Use for filters below primary tabs (folder, kind) and for choosing a type in "New".
+- The folder row is one component, `components/FolderTabs.tsx` (All folders, one tab per folder, Not in a folder, New folder…, Rename/Delete for the folder shown), on all four lists: buildings and props, mods, items and textures. A card has the same Move choice (`FolderSelect`).
 - Each tab shows its count in `<small>` when it filters a list. Tab rows wrap; changing a higher row resets the rows under it to "All".
   A row with only one choice is not shown. Folder names are user text (`translate="no"`).
 

@@ -10,6 +10,9 @@ import { t } from "@/i18n/index.mjs";
 import { makePhotoTexture, photoTextureDds, squareCrop, nearestPow2 } from "@/editor/photoTexture.mjs";
 import { prepareSource, retouch, COLOR_LIMITS } from "@/editor/photoEdit.mjs";
 import { confirmDialog } from "@/components/dialog.mjs";
+import { FolderTabs, FolderSelect } from "@/components/FolderTabs";
+import { useFolders } from "@/lib/useFolders";
+import { folderView } from "@/lib/folders.mjs";
 import { decodeDds } from "@/editor/dds.mjs";
 
 type Picture = { width: number; height: number; rgba: Uint8ClampedArray };
@@ -205,6 +208,8 @@ function QuadEditor({ picture, quad, onChange }: { picture: Picture; quad: Quad 
 export default function TexturesPage() {
   const { user, error: userError } = useUser();
   const [items, setItems] = useState<Texture[] | null>(null);
+  const [folderSel, setFolderSel] = useState("*");
+  const appFolders = useFolders(!!user, (items ?? []).map(x => x.folder));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -273,6 +278,11 @@ export default function TexturesPage() {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
+  async function move(x: Texture, folder: string) {
+    setBusy(true); setError("");
+    try { const got = await api.updateTexture(x.id, { folder }); setItems(list => (list ?? []).map(y => (y.id === x.id ? { ...y, folder: got.folder ?? "" } : y))); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
   async function remove(x: Texture) {
     if (!await confirmDialog(t("Delete “{name}”?", { name: x.name }), { confirm: t("Delete"), danger: true })) return;
     setBusy(true); setError("");
@@ -280,6 +290,7 @@ export default function TexturesPage() {
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
+  const folders = appFolders.names, view = folderView(items ?? [], folders, folderSel);
   const change = (patch: Partial<Draft>) => setDraft(d => d && { ...d, ...patch });
   /** A flip or a turn of the photo: the picture the rest works on is made again from the photo as it was read, and the frame goes back to the middle. */
   const flipTurn = (f: (d: Draft) => Partial<Pick<Draft, "flipX" | "flipY" | "turn" | "quad" | "strokes">>) => setDraft(d => {
@@ -404,9 +415,16 @@ export default function TexturesPage() {
             <p className="hint">Add a photo of a surface: metal, planks, brick, plaster.</p>
           </div>
         )}
+        {items && items.length > 0 && folders.length > 0 && (
+          <FolderTabs folders={folders} now={view.now} hasLoose={view.hasLoose} disabled={busy} onError={setError} onSelect={setFolderSel} onCreate={appFolders.add}
+            count={f => (f === "*" ? items.length : items.filter(x => (x.folder ?? "") === f).length)}
+            onRename={async (from, to) => { await appFolders.rename(from, to); setItems(l => (l ?? []).map(x => (x.folder === from ? { ...x, folder: to } : x))); setFolderSel(to); }}
+            onDelete={async name => { await appFolders.remove(name); setItems(l => (l ?? []).map(x => (x.folder === name ? { ...x, folder: "" } : x))); setFolderSel("*"); }} />
+        )}
+        {items && items.length > 0 && view.shown.length === 0 && <p className="hint">{t("Nothing in this folder yet.")}</p>}
         {items && items.length > 0 && (
           <ul className="item-list">
-            {items.map(x => (
+            {view.shown.map(x => (
               <li key={x.id}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="tex-thumb" src={x.thumb} alt="" width={64} height={64} />
@@ -430,6 +448,7 @@ export default function TexturesPage() {
                       <button type="button" onClick={() => { setDraft(null); setEditing({ tex: x, name: x.name, meters: x.meters }); }} disabled={busy}>Change</button>
                       <button type="button" className="danger" onClick={() => remove(x)} disabled={busy}>Delete</button>
                     </div>
+                    <FolderSelect className="move" value={x.folder ?? ""} folders={folders} onChoose={f => move(x, f)} onCreate={appFolders.add} onError={setError} disabled={busy} label={t("Move {name} to a folder", { name: x.name })} />
                   </>
                 )}
               </li>

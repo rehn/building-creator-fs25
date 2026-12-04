@@ -38,6 +38,8 @@ export interface Asset {
   /** Shared with everyone (only the admin shares); only the owner (mine) can change it. */
   shared: boolean;
   mine: boolean;
+  /** The app's folder it is in ("" or missing: none); only its owner has one. */
+  folder?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -79,7 +81,7 @@ export interface ModPost {
 }
 
 /** A folder of the app (the same for buildings, props and mods) and what is in it. */
-export interface AppFolder { name: string; buildings: number; mods: number }
+export interface AppFolder { name: string; buildings: number; mods: number; items?: number; textures?: number }
 
 /** A mod: a container of buildings and props (docs/PLAN_MOD.md). The list has only itemCount; one mod has its items and plan data. */
 export interface Mod {
@@ -107,6 +109,8 @@ export interface Texture {
   meters: number;
   /** A small JPEG data URL for the list. */
   thumb: string;
+  /** The app's folder it is in ("" or missing: none). */
+  folder?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -221,7 +225,7 @@ export const api = {
   assets: () => request<Asset[]>("GET", "/assets"),
   /** Imports an item: form fields name, meta (JSON) and files. */
   importAsset: (form: FormData) => send<Asset>("POST", "/assets", form),
-  updateAsset: (id: string, patch: { name?: string; meta?: Record<string, unknown>; shared?: boolean }) =>
+  updateAsset: (id: string, patch: { name?: string; meta?: Record<string, unknown>; shared?: boolean; folder?: string }) =>
     request<Asset>("PATCH", "/assets/" + encodeURIComponent(id), patch),
   /** New files (and settings) for an item of mine: it keeps its id. */
   replaceAsset: (id: string, form: FormData) => send<Asset>("PUT", "/assets/" + encodeURIComponent(id), form),
@@ -238,7 +242,7 @@ export const api = {
   folders: () => request<{ folders: AppFolder[] }>("GET", "/folders"),
   /** Makes a folder that nothing is in yet (making one that is there is fine). */
   createFolder: (name: string) => request<{ name: string }>("POST", "/folders", { name }),
-  /** Renames a folder: what is in it, buildings, props and mods, follows. Not into a name that holds something (409). */
+  /** Renames a folder: what is in it, buildings, props, mods, items and textures, follows. Not into a name that holds something (409). */
   renameFolder: (from: string, to: string) => request<{ name: string }>("POST", "/folders/rename", { from, to }),
   /** Deletes a folder: what is in it stays, in no folder. */
   deleteFolder: (name: string) => request<void>("DELETE", "/folders?name=" + encodeURIComponent(name)),
@@ -267,7 +271,7 @@ export const api = {
   },
   /** A texture that is edited again: the finished maps, the preview and the size replace the old ones (the form of a new texture; the name and meters only if sent). */
   replaceTexture: (id: string, form: FormData) => send<Texture>("PUT", "/textures/" + encodeURIComponent(id), form),
-  updateTexture: (id: string, patch: { name?: string; meters?: number }) => request<Texture>("PATCH", "/textures/" + encodeURIComponent(id), patch),
+  updateTexture: (id: string, patch: { name?: string; meters?: number; folder?: string }) => request<Texture>("PATCH", "/textures/" + encodeURIComponent(id), patch),
   deleteTexture: (id: string) => request<void>("DELETE", "/textures/" + encodeURIComponent(id)),
 
   tokens: () => request<ApiToken[]>("GET", "/tokens"),

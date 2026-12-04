@@ -7,8 +7,7 @@ import { api, type ProjectSummary, type Template } from "@/lib/api";
 import { useUser } from "@/lib/useUser";
 import { TopBar } from "@/components/TopBar";
 import { confirmDialog, promptDialog } from "@/components/dialog.mjs";
-import { FolderSelect, askFolderName } from "@/components/FolderSelect";
-import { FolderActions } from "@/components/FolderActions";
+import { FolderTabs, FolderSelect } from "@/components/FolderTabs";
 import { useFolders } from "@/lib/useFolders";
 import { sanitize as newProp } from "@/builder/model.mjs";
 import { PRESETS, CATEGORIES, KINDS, groupByKind } from "@/editor/model.mjs";
@@ -278,17 +277,11 @@ export default function HousesPage() {
           </div>
         )}
         {!choosing && tabFolders.length > 0 && (
-          <div className="starttabs sub" role="tablist" aria-label={t("Folders")}>
-            {tabBtn("*", t("All folders"), inTab.length, folderNow === "*", () => { setFolderSel("*"); setKindSel("*"); })}
-            {tabFolders.map(f => tabBtn("f:" + f, f, inTab.filter(h => folderOf(h) === f).length, folderNow === f, () => { setFolderSel(f); setKindSel("*"); }, true))}
-            {hasLoose && tabBtn("", t("Not in a folder"), inTab.filter(h => !folderOf(h)).length, folderNow === "", () => { setFolderSel(""); setKindSel("*"); })}
-            <button type="button" className="starttab link" onClick={async () => { const name = await askFolderName(); if (!name) return; try { await appFolders.add(name); setFolderSel(name); setKindSel("*"); } catch (e) { setError((e as Error).message); } }}>{t("New folder…")}</button>
-            {folderNow !== "*" && folderNow !== "" && (
-              <FolderActions folder={folderNow} disabled={busy} onError={setError}
-                onRename={async to => { const from = folderNow; await appFolders.rename(from, to); setHouses(l => (l ?? []).map(h => (folderOf(h) === from ? { ...h, folder: to } : h))); setFolderSel(to); }}
-                onDelete={async () => { const from = folderNow; await appFolders.remove(from); setHouses(l => (l ?? []).map(h => (folderOf(h) === from ? { ...h, folder: "" } : h))); setFolderSel("*"); }} />
-            )}
-          </div>
+          <FolderTabs folders={tabFolders} now={folderNow} hasLoose={hasLoose} disabled={busy} onError={setError} onCreate={appFolders.add}
+            onSelect={f => { setFolderSel(f); setKindSel("*"); }}
+            count={f => (f === "*" ? inTab.length : inTab.filter(h => folderOf(h) === f).length)}
+            onRename={async (from, to) => { await appFolders.rename(from, to); setHouses(l => (l ?? []).map(h => (folderOf(h) === from ? { ...h, folder: to } : h))); setFolderSel(to); }}
+            onDelete={async name => { await appFolders.remove(name); setHouses(l => (l ?? []).map(h => (folderOf(h) === name ? { ...h, folder: "" } : h))); setFolderSel("*"); }} />
         )}
         {!choosing && groups.length > 1 && (
           <div className="starttabs sub" role="tablist" aria-label={t("Kinds")}>
