@@ -192,3 +192,22 @@ func (s *Server) deleteMod(w http.ResponseWriter, r *http.Request, u store.User)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// duplicateMod copies a mod (POST /api/mods/{id}/duplicate): "<name> (copy)", the same buildings and props in the same places (they are not copied).
+func (s *Server) duplicateMod(w http.ResponseWriter, r *http.Request, u store.User) {
+	src, err := s.st.GetMod(r.Context(), u.ID, r.PathValue("id"))
+	if err != nil {
+		modError(w, err)
+		return
+	}
+	name := src.Name + " (copy)"
+	if rs := []rune(name); len(rs) > 100 {
+		name = string(rs[:100])
+	}
+	m, err := s.st.DuplicateMod(r.Context(), u.ID, src.ID, name)
+	if err != nil {
+		modError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, m)
+}
