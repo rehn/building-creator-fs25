@@ -444,7 +444,7 @@ function syncOutputs() {
   // Controls that don't apply right now are not shown (a kind may not have some of them at all).
   const off = (k, v) => { if (inputs[k]) { inputs[k].disabled = v; const row = inputs[k].closest("[data-k]"); if (row) row.classList.toggle("na", v); } };
   off("ridge", p.roofType !== "gable");
-  off("floorColor", p.floorSurface === "kind");
+  off("floorColor", p.floorSurface === "kind" || p.floorSurface === "none");
   // the walls' zones: board settings apply when either zone has boards
   const clads = [p.wallCladding, ...(p.innerCladding === "same" || p.innerCladding === "sameLow" ? [] : [p.innerCladding]), ...(zonesUsed() || p.innerCladding === "sameLow" ? [p.lowerCladding] : [])];
   off("innerColor", p.innerCladding === "same" || p.innerCladding === "sameLow");
@@ -1576,7 +1576,7 @@ function floorLookHtml(wid, sec) {
   const key = sec === null ? String(wid) : wid + ":" + sec, own = (p.floorLooks || {})[key];
   const inherit = sec !== null && wid ? "Like the extension" : "Like the building";
   return `<div class="field"><div class="fl"><label for="flk-sel">Floor inside</label></div><select id="flk-sel"><option value="">${inherit}</option>${FLOOR_SURFACES.map(([v, n]) => `<option value="${v}" ${own && own.surface === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`
-    + (own && own.surface !== "kind" ? `<div class="field"><input type="color" id="flk-col" value="${own.color}"><label for="flk-col">Floor color</label></div>` : "");
+    + (own && own.surface !== "kind" && own.surface !== "none" ? `<div class="field"><input type="color" id="flk-col" value="${own.color}"><label for="flk-col">Floor color</label></div>` : "");
 }
 /** Makes the floor choice of floorLookHtml work; again draws the card again (the colour is there or not). */
 function bindFloorLook(host, wid, sec, again) {
