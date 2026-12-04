@@ -58,10 +58,10 @@ outline with 2 px offset on every focusable thing (`:focus-visible`).
 ### 4.1 Top bar
 Panel background, 1 px bottom border, `10px 16px` padding, wraps. Left to right: brand (logo 30 px + condensed title 24 px + small muted tagline), the
 **app switch**, then the pages of the work as buttons (here `Buildings`, `Mods`, `Items`, `Textures`; the current one has an accent border, `.current`),
-pushed to the right, then two **icon buttons** (34 px square, muted, ink on hover): the **gear** (settings menu) and the **log-out arrow**.
-- **Settings menu** (`SettingsMenu.tsx`): opens under the gear, right-aligned, panel fill, 10 px radius, shadow; closes on Esc, a click outside and a page change. Top
-  to bottom: the user's name (muted, separated by a line), Language (label + select), the other pages that are not daily work (API, Admin when the user is admin), and
-  the version at the foot. New "settings-like" pages go here, not in the bar.
+pushed to the right, then one **icon button** (34 px square, muted, ink on hover): the **person icon** (the account menu).
+- **Account menu** (`SettingsMenu.tsx`): opens under the person icon, right-aligned, panel fill, 10 px radius, shadow; closes on Esc, a click outside and a page change. Top
+  to bottom: the user's name (muted, separated by a line), Language (label + select), the other pages that are not daily work (API, Admin when the user is admin), Log out, and
+  the version at the foot. New account-like pages go here, not in the bar. The word "Settings" is kept for what an editor lets you set.
 - Icon buttons have `aria-label` and `title` (the words; icons alone are never the only label). Logged out (login pages): language select and version only.
 - **App switch:** a pill group (`.appswitch`: 1 px border, 8 px radius, 2 px padding, `--bg` fill); each entry an icon (18 px) + label, label hidden below
   560 px; the current app is highlighted like a selected tab. The map app must use the same markup and CSS so the switch looks identical in both.

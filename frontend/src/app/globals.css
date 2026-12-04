@@ -511,6 +511,7 @@ dialog.dlg input, dialog.dlg textarea { font: inherit; width: 100%; padding: 9px
 .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 10px; }
 .menu-item { display: block; padding: 7px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--bg); }
+button.menu-item { width: 100%; text-align: left; border: 0; background: none; font: inherit; cursor: pointer; }
 .menu-item[aria-current] { font-weight: 600; }
 .menu-foot { padding: 6px 10px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
 /* logged-in top bar: brand + app switch left, the pages in the middle, settings and log out right */

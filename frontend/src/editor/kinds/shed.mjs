@@ -132,7 +132,7 @@ export default {
       {k: "postLeft", label: "Most space between the posts at the left side", min: 1.5, max: 6, step: 0.1, unit: " m"},
       {k: "postRight", label: "Most space between the posts at the right side", min: 1.5, max: 6, step: 0.1, unit: " m"}]},
   ],
-  hides: ["Interior", "Kupor (dormers)"],
+  hides: ["Interior", "Dormers"],
   /** Settings as this kind uses them: no sleep point, rooms or dormers. */
   normalize: p => ({...p, interior: false, dormers: []}),
   placeable: p => ({type: "simplePlaceable", fn: "$l10n_function_decoration", shop: shopFor(p, SHEDS)}),
