@@ -25,10 +25,12 @@ export { henCap, HENS_PER_M2, MAX_HENS } from "./kinds/chicken.mjs";
 /** Settings every building has. A kind adds its own (kind.defaults). */
 /** What a floor inside can be made of: "kind" is the inside look's own, the rest are surfaces (surfaces.mjs) with the color of the floor setting. */
 export const FLOOR_SURFACES = [["kind", "As the inside look"], ["concrete", "Concrete"], ["boards", "Boards"], ["wood", "Planks"], ["litter", "Shavings"], ["straw", "Straw"], ["rubber", "Rubber mats"], ["none", "No floor"]];
+/** The underside of the ceiling over the ground floor: as the inside look gives it, or one of the building's own. */
+export const CEILING_SURFACES = [["kind", "As the inside look"], ["whitewash", "Painted"], ["wood", "Planks"], ["boards", "Boards on beams"]];
 const FLOOR_SURFACE_IDS = FLOOR_SURFACES.map(x => x[0]);
 export const DEFAULTS = {
   kind:"house",
-  width:10, depth:7, floors:2, floorHeight:2.7, floor2Height:0, floor3Height:0, foundation:0.4, groundUnder:"auto", halfStorey:false, ceiling:true, insideSame:false, floorSurface:"kind", floorColor:"#A9A39A", insidePanel:"painted", studSpacing:0.6, studWidth:0.045, studIrregular:0, kneeWall:0.9,
+  width:10, depth:7, floors:2, floorHeight:2.7, floor2Height:0, floor3Height:0, foundation:0.4, groundUnder:"auto", halfStorey:false, ceiling:true, ceilingSurface:"kind", ceilingColor:"#F4F1EA", insideSame:false, floorSurface:"kind", floorColor:"#A9A39A", insidePanel:"painted", studSpacing:0.6, studWidth:0.045, studIrregular:0, kneeWall:0.9,
   roofType:"gable", roofTilt:0, tiltHigh:"front", ridge:"width", roofPitch:38, overhang:0.5, chimney:true,
   winFront:2, winBack:3, winLeft:1, winRight:1, winW:1.0, winH:1.25, sill:0.85, winStyle:"casement",
   doorStyle:"panel",
@@ -147,7 +149,9 @@ const SHARED_SECTIONS = [
     {k:"insidePaper", label:"Wallpaper on every inside wall", type:"select", options:[["none", "None (plaster as it is)"], ...WALLPAPERS.map((w, i) => [String(i), w[0]])]}]},
   {title:"Wallpaper by wall", label:"Wallpaper by wall", tab:"inside", custom:"papers", hint:"Wallpaper on a wall or a stretch of it: choose the wall, add sections and choose the paper. To see it, walk round the building (Walk around) or arrange the inside.", fields:[]},
   {title:"Ceiling", tab:"inside", hint:"Whether the ground floor has a ceiling. With one the roof space is closed and you do not see up to the ridge. Without it the rafters show, as in a barn.", fields:[
-    {k:"ceiling", label:"Ceiling over the ground floor (closes the roof space, so you don’t see up to the ridge)", type:"check"}]},
+    {k:"ceiling", label:"Ceiling over the ground floor (closes the roof space, so you don’t see up to the ridge)", type:"check"},
+    {k:"ceilingSurface", label:"Ceiling surface", type:"select", options:CEILING_SURFACES},
+    {k:"ceilingColor", label:"Ceiling color", type:"color"}]},
   {title:"Partitions", label:"Partitions (walls between rooms)", tab:"inside", hint:"The walls and doors between the rooms: what they are made of and their colours.", fields:[
     {k:"innerCladding", label:"Panel on inner walls (a side of an inner wall can be this, with the studs showing)", type:"select", options:[...CLADDING, ["same", "Same as the facade"], ["sameLow", "Same as the facade’s lower part"]]},
     {k:"innerColor", label:"Inner wall panels", type:"color"},
@@ -2726,8 +2730,9 @@ function build() {
     // the ceiling over the ground floor (the floors above are closed from inside)
     const room = roomOf(p, openings), wlist = liveWings(p), y = F + floorsOf(p)[0];
     // a house's ceiling is painted; a barn's (the kind has none of its own) is boards on beams, as wood is in a barn
-    const wooden = !kind.ceiling;
-    paint(wooden ? "#9C7A52" : ceilingC, wooden ? "boards" : "whitewash");
+    // (or one of the building's own: Inside > Ceiling; boards are the ones on beams)
+    const own = p.ceilingSurface !== "kind", wooden = own ? p.ceilingSurface === "boards" : !kind.ceiling;
+    if (own) paint(p.ceilingColor, p.ceilingSurface); else paint(wooden ? "#9C7A52" : ceilingC, wooden ? "boards" : "whitewash");
     // (the rects are the house's, then each wing's: a wing's ceiling is at its own floor height)
     // (each rectangle is cut at its dividers: each section's ceiling is at its own ground floor height)
     const pieces = [];

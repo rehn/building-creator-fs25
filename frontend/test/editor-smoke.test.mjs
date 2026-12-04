@@ -72,6 +72,7 @@ test("the tabs are Structure, Look, Openings and Inside, and every section is wh
   assert.ok(!card.includes("Surfaces"), "the look is not");
   assert.ok(!root.querySelector("[data-section=Size] #f-ceiling"), "the ceiling is not a size");
   assert.ok(root.querySelector("[data-section=Ceiling] #f-ceiling"));
+  assert.ok(root.querySelector("[data-section=Ceiling] #f-ceilingSurface") && root.querySelector("[data-section=Ceiling] #f-ceilingColor"), "its surface and colour");
   assert.ok(root.querySelector("[data-section=Partitions] #f-innerCladding"));
   assert.ok(root.querySelector("[data-section=Interior] #f-curtainColor"));
   root.querySelector("#tab-inside").click();
