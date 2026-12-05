@@ -950,6 +950,8 @@
   "The textures are too many or too big for one atlas (at most 4096 pixels high). Use fewer textures.": "Texturerna är för många eller för stora för en atlas (högst 4096 pixlar hög). Använd färre texturer.",
   "Loading the modeller…": "Laddar modelleraren…",
   "New prop": "Ny rekvisita",
+  "New apple tree": "Nytt äppelträd",
+  "Apple tree": "Äppelträd",
   "Parts": "Delar",
   "Props": "Rekvisita",
   "This project doesn’t exist, or it isn’t yours.": "Projektet finns inte, eller så är det inte ditt.",

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api, type Asset, type ProjectSummary } from "@/lib/api";
 import { PropList } from "@/components/PropList";
 import { sanitize as newProp } from "@/builder/model.mjs";
+import { appleTree } from "@/builder/trees.mjs";
 import { useUser } from "@/lib/useUser";
 import { TopBar } from "@/components/TopBar";
 import { t } from "@/i18n/index.mjs";
@@ -255,6 +256,11 @@ export default function ItemsPage() {
     const p = await api.createProject(t("New prop"), newProp({}) as unknown as Record<string, unknown>);
     router.push(`/builder/${p.id}`);
   });
+  // A prop that starts as an apple tree, to look at and change in the modeller and save as an item.
+  const createAppleTree = () => run(async () => {
+    const p = await api.createProject(t("Apple tree"), appleTree() as unknown as Record<string, unknown>);
+    router.push(`/builder/${p.id}`);
+  });
   const pick = (list: ArrayLike<File> | null) => list && list.length && run(async () => {
     setDraft(null); setQueue([]);
     const [first, ...rest] = await draftsFrom(Array.from(list));
@@ -409,7 +415,10 @@ export default function ItemsPage() {
         <div className="page-head">
           <h2>{t("Props & items")}</h2>
           {tab === "props"
-            ? <button className="primary" type="button" onClick={createProp} disabled={!user || busy}>{t("New prop")}</button>
+            ? <>
+              <button className="primary" type="button" onClick={createProp} disabled={!user || busy}>{t("New prop")}</button>
+              <button type="button" onClick={createAppleTree} disabled={!user || busy}>{t("New apple tree")}</button>
+            </>
             : <>
               <button className="primary" type="button" onClick={() => fileInput.current?.click()} disabled={!user || busy}>Import an item</button>
               <button type="button" onClick={() => folderInput.current?.click()} disabled={!user || busy}>Import a folder</button>
