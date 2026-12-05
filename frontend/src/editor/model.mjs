@@ -77,7 +77,7 @@ const pickRoom = v => ROOM_TYPES.includes(v) ? v : "auto";
 const pickCurtain = v => CURTAIN_STYLES.includes(v) ? v : "default";
 const pickColor = v => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : "default";
 /** What the walls can be clad in: [id, name]. */
-const CLADDING = [["lockpanel","Board and batten (lockpanel)"],["horizontal","Horizontal boards"],["vertical","Vertical boards (stående plank)"],["plaster","Plaster"],["corrugated","Corrugated sheet metal (korrugerad plåt)"]];
+const CLADDING = [["lockpanel","Board and batten (lockpanel)"],["horizontal","Horizontal boards"],["vertical","Vertical boards (stående plank)"],["plaster","Plaster"],["corrugated","Corrugated sheet metal (korrugerad plåt)"],["log","Log wall (timmer)"]];
 /** The editor's tabs, one for each thing you do: [id, name]. Every section is in one of them (its tab). */
 // (the game's settings are the mod's: sections of the tab "game" are read by the mod's frame, and no building shows them)
 // (the id "building" is kept for the first tab, which is called Structure: it is what the editor remembers and what the tests click)
@@ -2876,7 +2876,7 @@ function baseSpec(p, m) {
   // (corrugated sheet: ribs every 10 cm on a roof, every 20 cm on a wall)
   if (kind === "corrugated") { const wall = v ? v.slot !== "roof" : m !== "roof"; return {kind, w: m === "doorSheet" ? 2.4 : wall ? 3.2 : 1.6, h: wall ? 2.4 : 2}; }
   if (kind === "lockpanel") { const n = Math.max(2, Math.round(1.2 / sp)); return {kind, n, bw: Math.min(0.8, p.battenWidth / sp), w: n*sp, h: n*sp}; }
-  if (kind === "vertical" || kind === "horizontal") { const n = Math.max(2, Math.round(1.2 / sp)); return {kind, n, w: n*sp, h: n*sp}; }
+  if (kind === "vertical" || kind === "horizontal" || kind === "log") { const n = Math.max(2, Math.round(1.2 / sp)); return {kind, n, w: n*sp, h: n*sp}; }
   if (kind === "tiles") return {kind, w: 1.2, h: 1.36};
   if (kind === "corrugated") return {kind, w: 1.6, h: 2};   // (16 ribs across: one every 10 cm)
   if (kind === "brick") return {kind, w: 1.0, h: 0.6};

@@ -42,7 +42,7 @@ export function agedColor(hex, years, mat) {
 
 /* ---------- Surfaces ---------- */
 /** The surface kinds weathering knows: the outside ones (surfaceSpec) and the inside ones (surfaces.mjs). */
-export const AGED_KINDS = ["lockpanel", "horizontal", "vertical", "paintedwood", "plaster", "tiles", "felt", "metal", "seamed", "corrugated", "brick", "concrete",
+export const AGED_KINDS = ["lockpanel", "horizontal", "vertical", "log", "paintedwood", "plaster", "tiles", "felt", "metal", "seamed", "corrugated", "brick", "concrete",
   "whitewash", "grime", "timber", "oldtimber", "oldboards", "boards", "wood", "galv", "steel", "plastic", "rubber", "straw", "litter", "paperPlain", "paperStripe", "paperFlower"];
 
 /**
@@ -61,10 +61,10 @@ export function weather({S, H, Mk, N}, kind, years, {outdoor = false} = {}) {
     let s = 1;
     // grime everywhere, in clouds and in streaks where the rain runs down
     s *= 1 - 0.1 * t * Math.max(0, dirt - 0.3) - 0.07 * t * streak;
-    if (kind === "lockpanel" || kind === "horizontal" || kind === "vertical" || kind === "paintedwood") {
+    if (kind === "lockpanel" || kind === "horizontal" || kind === "vertical" || kind === "log" || kind === "paintedwood") {
       // paint chalks unevenly; where it has worn through, the grey wood shows (more along the grain)
       s *= 1 + 0.05 * t * (fbm(x, y, N, 8, 504) - 0.5);
-      const peel = kind === "horizontal" ? noise(x, y, N, 6, 48, 505) * 0.6 + fbm(x, y, N, 32, 506) * 0.4 : noise(x, y, N, 48, 6, 505) * 0.6 + fbm(x, y, N, 32, 506) * 0.4;
+      const peel = kind === "horizontal" || kind === "log" ? noise(x, y, N, 6, 48, 505) * 0.6 + fbm(x, y, N, 32, 506) * 0.4 : noise(x, y, N, 48, 6, 505) * 0.6 + fbm(x, y, N, 32, 506) * 0.4;
       if (peel > 0.87 - 0.09 * t) { mark(i, BARE_WOOD); H2[i] -= 0.4; }
     } else if (kind === "plaster") {
       if (Math.abs(noise(x, y, N, 6, 6, 507) - 0.5) < 0.004 * t) s *= 0.6;                     // hairline cracks
