@@ -50,7 +50,7 @@ export function fitBase(kind, age = 0, outdoor = false) {
 export function genBase(s) {
   if (SURFACES[s.kind]) return fitBase(s.kind, s.age, true);
   let N = TEX, H = new Float32Array(N*N), S = new Float32Array(N*N), Mk = s.kind === "brick" ? new Uint8Array(N*N) : null;
-  const strength = {lockpanel:10, vertical:14, horizontal:40, plaster:1.5, felt:1.2, tiles:60, metal:4.5, seamed:5, corrugated:9, brick:3, paintedwood:0.6}[s.kind];
+  const strength = {lockpanel:10, vertical:14, horizontal:40, log:30, plaster:1.5, felt:1.2, tiles:60, metal:4.5, seamed:5, corrugated:9, brick:3, paintedwood:0.6}[s.kind];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     let h = 0, sh = 1;
     if (s.kind === "lockpanel") {
@@ -73,6 +73,14 @@ export function genBase(s) {
       h = ly / P;
       const grain = (vnoise(x/64, y/8, N/64, N/8, 3) - 0.5) * 0.12 + (vnoise(x/16, y/2, N/16, N/2, 5) - 0.5) * 0.06;
       sh = (0.97 + (hash(Math.floor(y / P), 3, 17) - 0.5) * 0.08 + grain) * (1 - 0.35 * Math.exp(-ly / 3));
+    } else if (s.kind === "log") {
+      // Round logs laid on each other: a rounded bulge across each log (lit on top, dark underneath) and a deep joint where two meet, each log its own shade,
+      // with grain along it and the odd drying crack.
+      const P = N / s.n, row = Math.floor(y / P), t = (y % P) / P, round = Math.pow(Math.sin(Math.PI * t), 0.7);
+      const grain = (vnoise(x/64, y/8, N/64, N/8, 3) - 0.5) * 0.12 + (vnoise(x/16, y/2, N/16, N/2, 5) - 0.5) * 0.06;
+      const crack = hash(row, 6, 47) < 0.5 && Math.abs(t - 0.35) < 0.012 && vnoise(x/128, row, N/128, s.n, 49) > 0.6;
+      h = round * (crack ? 0.8 : 1);
+      sh = (0.97 + (hash(row, 5, 41) - 0.5) * 0.2 + grain) * (0.4 + 0.6 * round) * (1.06 - 0.14 * t) * (crack ? 0.7 : 1);
     } else if (s.kind === "plaster" || s.kind === "felt") {
       const n1 = vnoise(x/4, y/4, N/4, N/4, 7), n2 = vnoise(x/32, y/32, N/32, N/32, 9);
       h = n1 * 0.6 + n2 * 0.4;
