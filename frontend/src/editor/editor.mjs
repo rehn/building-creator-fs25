@@ -1563,7 +1563,21 @@ function sectionCardHtml() {
     + (dv ? `<div class="field"><div class="fl"><label for="sp${wvPart}-${dv.id}">Starts at</label><output id="sp${wvPart}-${dv.id}-o">${dv.at.toFixed(2)} m</output></div><input type="range" id="sp${wvPart}-${dv.id}" data-split="${dv.id}" min="2" max="${Math.max(2, L - 2)}" step="0.05" value="${dv.at}"></div>`
         + sectionHtml(wvPart, dv, sc, base)
         + `<div class="addrow"><button type="button" data-gosplit="${dv.id}">Go to the wall it starts with</button><button type="button" class="danger" data-splitrm="${dv.id}">Remove this section</button></div>`
-      : `<p class="hint">The first section has the ${w ? "extension's" : "building's"} own floors: ${w ? "set them in the extension's card" : "set how many with Full floors, below"}.</p>`) + floorLookHtml(wvPart, wvSec) + `</div>`;
+      : `<p class="hint">The first section has the ${w ? "extension's" : "building's"} own floors: ${w ? "set them in the extension's card" : "set how many with Full floors, below"}.</p>`) + floorLookHtml(wvPart, wvSec) + `<h3 class="sub">Look of this section</h3><div id="secLookW">${sectionLookHtml(wvPart, wvSec)}</div></div>`;
+}
+/** The walls' panel, colour and split of one section (p.sectionLooks): what it sets goes over the building's (the part's), and a wall's own look goes over that. */
+const SECTION_LOOK_KEYS = ["wallCladding", "wallColor", "wallSplit", "splitHeight", "lowerCladding", "lowerColor"];
+function sectionLookHtml(wid, sec) {
+  const own = (p.sectionLooks || {})[wid + ":" + sec] || {};
+  return partLookHtml(own, {keys: SECTION_LOOK_KEYS, pid: wid, mine: {...partStyle(p, wid), ...own}, open: true, summary: name => `Walls: the same as ${name} unless set here`});
+}
+function bindSectionLook(host, wid, sec) {
+  const ed = host.querySelector("#secLookW");
+  if (!ed) return;
+  const key = wid + ":" + sec;
+  p.sectionLooks = {...(p.sectionLooks || {})};
+  const own = p.sectionLooks[key] = {...(p.sectionLooks[key] || {})};
+  bindPartLook(ed, own, () => { if (!Object.keys(own).length) delete p.sectionLooks[key]; persist(); rebuild(false); syncOutputs(); renderTreeUI(); }, wid);
 }
 /** The floor of part wid (0: the building) or of its section sec (null: the whole part): a choice (like the building, as the inside look, or a surface) and, for a surface, its colour. */
 function floorLookHtml(wid, sec) {
@@ -1701,15 +1715,18 @@ function renderTreeNav() {
   if (cur && box) { const t = cur.offsetTop - nav.offsetTop; if (t < nav.scrollTop) nav.scrollTop = Math.max(0, t - 4); else if (t + cur.offsetHeight > nav.scrollTop + nav.clientHeight) nav.scrollTop = t + cur.offsetHeight - nav.clientHeight + 4; }
   nav.onscroll = () => { treeScroll = nav.scrollTop; };
 }
-/** The Look tab's way to one wall's own look (which is set on the wall's card in the tree): a choice of wall and a button that opens its card. */
+/** The Look tab's way to an own look (set on the card of the section or wall in the tree, Structure tab): a link for each section (when there are dividers) and each wall. */
 function renderWallJump() {
   const ed = $("wallJumpEditor");
   if (!ed) return;
-  const keys = Object.keys(wallsOf(p)), was = $("wjWall") ? $("wjWall").value : "";
-  ed.innerHTML = `<div class="field"><div class="fl"><label for="wjWall">Wall</label></div><select id="wjWall">${keys.map(k => `<option value="${esc(k)}">${esc(wallLabel(p, k))}</option>`).join("")}</select></div>`
-    + `<button type="button" class="wide" id="wjGo">Edit the look of this wall</button>`;
-  if (keys.includes(was)) $("wjWall").value = was;
-  $("wjGo").onclick = () => selectNode("wall", $("wjWall").value);
+  const secs = [0, ...liveWings(p).map(w => w.id)].flatMap(wid => { const l = sectionsOf(p, wid); return l.length > 1 ? l.map((sc, i) => ({wid, i})) : []; });
+  const secName = x => `${x.wid ? partName(p, x.wid) + ", " : ""}${t("Section")} ${x.i + 1}`;
+  const list = (title, rows) => rows.length ? `<h4>${title}</h4><ul class="objlist">${rows.join("")}</ul>` : "";
+  ed.innerHTML = list("Sections", secs.map(x => `<li><button type="button" data-jsec="${x.wid}:${x.i}">${esc(secName(x))}</button></li>`))
+    + (secs.length ? "" : `<p class="hint">To give a part of the building its own look, divide it into sections first (Structure tab, Dividers).</p>`)
+    + list("Walls", Object.keys(wallsOf(p)).map(k => `<li><button type="button" data-jwall="${esc(k)}">${esc(wallLabel(p, k))}</button></li>`));
+  ed.querySelectorAll("[data-jsec]").forEach(b => b.onclick = () => { const [part, index] = b.dataset.jsec.split(":").map(Number); selectNode("section", {part, index}); });
+  ed.querySelectorAll("[data-jwall]").forEach(b => b.onclick = () => selectNode("wall", b.dataset.jwall));
 }
 function renderTreeUI() {
   const nav = $("treeNav");
@@ -1725,7 +1742,7 @@ function renderTreeUI() {
   if (treeKind === "main") {
     bindDividers(main, 0);
   }
-  if (treeKind === "section") { bindDividers(wall, wvPart); bindFloorLook(wall, wvPart, wvSec, renderTreeUI); }
+  if (treeKind === "section") { bindDividers(wall, wvPart); bindFloorLook(wall, wvPart, wvSec, renderTreeUI); bindSectionLook(wall, wvPart, wvSec); }
   if (treeKind === "wall" && isSplitWall(wvWall)) wall.querySelectorAll("[data-gosection]").forEach(b => b.onclick = () => selectNode("section", {part: wingIdOf(wvWall), index: +b.dataset.gosection}));
   if (treeKind === "wall") { renderPipesUI(); bindWallLook(wvWall); renderZonesUI("zonesEditorW", wvWall); renderPapersUI("papersEditorW", wvWall); }
   if (treeKind === "floor") bindFloorCard();
