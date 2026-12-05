@@ -1204,5 +1204,11 @@
   "Back to my props": "Tillbaka till mina rekvisita",
   "Loading your props…": "Laddar dina rekvisita…",
   "No props yet": "Inga rekvisita än",
-  "A prop is a free-form object made of boxes and cylinders: a sign, a bike stand ... Choose New prop to make one in the modeller.": "En rekvisita är ett fritt formgivet objekt av lådor och cylindrar: en skylt, ett cykelställ ... Välj Ny rekvisita för att göra en i modelleraren."
+  "A prop is a free-form object made of boxes and cylinders: a sign, a bike stand ... Choose New prop to make one in the modeller.": "En rekvisita är ett fritt formgivet objekt av lådor och cylindrar: en skylt, ett cykelställ ... Välj Ny rekvisita för att göra en i modelleraren.",
+  "Chosen part": "Vald del",
+  "The part’s colour": "Delens färg",
+  "Couldn’t save the item.": "Det gick inte att spara objektet.",
+  "Drag to orbit, scroll to zoom": "Dra för att rotera, scrolla för att zooma",
+  "Item to add": "Objekt att lägga till",
+  "Details of what is chosen in the tree or of the piece that is chosen inside": "Detaljer om det som är valt i trädet eller om delen som är vald inne i byggnaden"
 }
