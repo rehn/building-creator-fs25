@@ -136,7 +136,7 @@ const SHARED_SECTIONS = [
     {k:"foundationColor", label:"Base", type:"color"},
     {k:"chimneyColor", label:"Chimney", type:"color"},
     {k:"gutterColor", label:"Gutters", type:"color"}]},
-  {title:"Single wall", label:"One wall’s own look", tab:"look", custom:"walljump", hint:"A single wall can have its own panel, colour and split. Choose the wall and open its card in the Structure tab (you can also tap the wall in the preview).", fields:[]},
+  {title:"Single wall", label:"Own look: section or wall", tab:"look", custom:"walljump", hint:"A section of a long building, and a single wall, can have its own panel, colour and split. Choose one to open its card in the Structure tab (you can also tap a wall in the preview).", fields:[]},
   {title:"Floor", label:"Floor", tab:"inside", hint:"What the floor inside is made of: as the inside look gives it (a house has boards, a barn concrete or litter), or one you choose. An extension, and each section of a long building, can have a floor of its own: choose it in the tree (Structure tab).", fields:[
     {k:"floorSurface", label:"Floor", type:"select", options:FLOOR_SURFACES},
     {k:"floorColor", label:"Floor color", type:"color"}]},
@@ -495,10 +495,29 @@ function cleanWallStyles(z, p) {
   }
   return out;
 }
-/** Where the lower material ends on wall key (m above the wall's foot; 0: one material): the wall's own split, else the building's. */
-export function splitAtOf(p, key) {
-  const z = p.wallZones && p.wallZones[key], st = partStyle(p, wingIdOf(key)), mode = z ? z.split : st.wallSplit;
-  const fh = wingIdOf(key) ? ((liveWings(p).find(x => x.id === wingIdOf(key)) || {}).fh || p.floorHeight) : p.floorHeight;
+/** The walls' look of a section of a long building or part, kept where the section is there: {"<part id>:<section>": {wallCladding, wallColor, wallSplit, splitHeight, lowerCladding, lowerColor}} (part 0: the main building). */
+const SECTION_LOOK_KEYS = ["wallCladding", "wallColor", "wallSplit", "splitHeight", "lowerCladding", "lowerColor"];
+function cleanSectionLooks(z, p) {
+  const out = {};
+  if (!z || typeof z !== "object") return out;
+  const ids = new Set(liveWings(p).map(w => w.id));
+  for (const [k, v] of Object.entries(z)) {
+    const m = /^(\d+):(\d+)$/.exec(k);
+    if (!m || !v || typeof v !== "object" || (+m[1] && !ids.has(+m[1]))) continue;
+    const n = sectionsOf(p, +m[1]).length;
+    if (!(+m[2] < n && n > 1)) continue;
+    const own = cleanPartStyle(v), keep = {};
+    for (const key of SECTION_LOOK_KEYS) if (own[key] !== undefined) keep[key] = own[key];
+    if (Object.keys(keep).length) out[k] = keep;
+  }
+  return out;
+}
+/** What a section looks like on the outside: its part's style with the section's own settings over it. */
+export const sectionStyle = (p, wid, sec) => ({...partStyle(p, wid), ...((p.sectionLooks || {})[wid + ":" + sec] || {})});
+/** Where the lower material ends on wall key (m above the wall's foot; 0: one material): the wall's own split, else its section's (sec: the index of the section the stretch is in), else the building's. */
+export function splitAtOf(p, key, sec = null) {
+  const wid = wingIdOf(key), z = p.wallZones && p.wallZones[key], st = sec === null ? partStyle(p, wid) : sectionStyle(p, wid, sec), mode = z ? z.split : st.wallSplit;
+  const fh = wid ? ((liveWings(p).find(x => x.id === wid) || {}).fh || p.floorHeight) : p.floorHeight;
   return mode === "floor" ? fh : mode === "height" ? (z && z.height !== undefined ? z.height : st.splitHeight) : 0;
 }
 /* ---------- Materials per part ---------- */
@@ -534,7 +553,7 @@ export const slotOf = m => m.replace(/P\d+$/, "");
 export function matTable(p) {
   const flat = p.roofType === "flat", roofKind = m => flat && !["metal", "seamed", "corrugated"].includes(m) ? "felt" : m;   // (a flat roof is roofing felt, or sheet metal if chosen)
   const base = {walls: [p.wallCladding, p.wallColor], wallsLow: [p.lowerCladding, p.lowerColor], roof: [roofKind(p.roofMaterial), p.roofColor], trim: ["", p.trimColor]};
-  const key = (slot, kind, color) => `${slot}|${kind}|${String(color).toLowerCase()}`, variants = [], names = {}, count = {}, of = {}, ow = {};
+  const key = (slot, kind, color) => `${slot}|${kind}|${String(color).toLowerCase()}`, variants = [], names = {}, count = {}, of = {}, ow = {}, os = {};
   const pick = (slot, kind, color) => {
     const k = key(slot, kind, color);
     if (k === key(slot, ...base[slot])) return slot;
@@ -555,7 +574,12 @@ export function matTable(p) {
     if (own.lowerCladding !== undefined || own.lowerColor !== undefined) o.wallsLow = pick("wallsLow", st.lowerCladding, st.lowerColor);
     if (Object.keys(o).length) ow[wall] = o;
   }
-  return {variants, of, ow};   // (not kept: the editor changes p in place)
+  // a section with a look of its own: its walls and lower walls, as the part's with the section's settings over them
+  for (const [k, own] of Object.entries(p.sectionLooks || {})) {
+    const [wid, sec] = k.split(":").map(Number), st = sectionStyle(p, wid, sec);
+    os[k] = {walls: pick("walls", st.wallCladding, st.wallColor), wallsLow: pick("wallsLow", st.lowerCladding, st.lowerColor)};
+  }
+  return {variants, of, ow, os};   // (not kept: the editor changes p in place)
 }
 const variantOf = (p, m) => /P\d+$/.test(m) ? matTable(p).variants.find(v => v.name === m) : undefined;
 /** Every material the building uses: the shared ones, then the parts' own. */
@@ -848,6 +872,8 @@ export function sanitize(obj) {
   out.wallStyles = cleanWallStyles(obj.wallStyles, out);
   // floors with a look of their own: {"<part id>": {surface, color}} for a part, {"<part id>:<section>": ...} for a section of a part (part 0: the main building)
   out.floorLooks = cleanFloorLooks(obj.floorLooks, out);
+  // the walls' look of a section of a long building: {"<part id>:<section>": {wallCladding, wallColor, wallSplit, splitHeight, lowerCladding, lowerColor}}
+  out.sectionLooks = cleanSectionLooks(obj.sectionLooks, out);
   // where the player moved the game places (sleep point, feed pad ...), one entry per place of the kind
   // the game objects (sleep point, feed pad, pasture ...): the save's, or where the kind puts them to start with
   // (from the settings of before they were objects: the pasture's wall and depth, the sleep point on or off)
@@ -1210,6 +1236,8 @@ const hsOf = key => { const wid = wingIdOf(key), wg = wid && liveWings(p).find(x
 
 // the materials of the part being built (walls, wallsLow, roof, trim -> its own variants), or null for the building's own
 let partMats = null, MATLIST = MATS;
+// the materials of a stretch of a wall in a section with a look of its own (wall key, section index): {walls, wallsLow} over the wall's, or null
+let sectionMats = () => null;
 function poly(mat, pts, hint, uvf, grainDir = null) {
   pts = pts.filter((q,i) => { const r = pts[(i+1) % pts.length]; return Math.hypot(...sub(q,r)) > 1e-6; });
   if (pts.length < 3) return;
@@ -1661,8 +1689,13 @@ function buildStuds(w, ops, c) {
     }
   }
 }
-function buildWall(w, ops, H, gableRise, F, {topAt = () => H, dormer = null, inner = null, key = null, split = null, lean = null} = {}) {
+function buildWall(w, ops, H, gableRise, F, {topAt = () => H, dormer = null, inner = null, key = null, split = null, lean = null, splitIn = null} = {}) {
   const L = w.L, xs = [0, L, L/2], ts = [0, H, H + gableRise];
+  // (sections with a look of their own: the stretch of the wall in each, its split and its materials)
+  const allRuns = key && splitIn ? runsOf(key, L).filter(r => r.sec) : [], runs = allRuns.some(r => sectionMats(key, r.sec.index)) ? allRuns : [];
+  const runAt = s => runs.find(r => s >= r.a - 1e-6 && s < r.b + 1e-6) || null;
+  const splitOf = s => { const r = runAt(s); return r ? splitIn(r.sec.index) : split; };
+  for (const r of runs) { xs.push(r.a, r.b); const v = splitIn(r.sec.index); if (v) ts.push(v); }
   // (a lean: the top slopes from H + lean[0] at the wall's start to H + lean[1] at its end, under a tilted flat roof)
   const leanK = lean ? (lean[1] - lean[0]) / L : 0;
   if (lean) ts.push(H + lean[0], H + lean[1]);
@@ -1682,15 +1715,22 @@ function buildWall(w, ops, H, gableRise, F, {topAt = () => H, dormer = null, inn
         c = clipPoly(clipPoly(c, -k, 1, H), k, 1, H + 2 * gableRise);
       }
     }
-    if (c.length >= 3) poly(split && ct < split ? "wallsLow" : "walls", c.map(q => WP(w, q[0], q[1], 0)), w.n);
+    if (c.length >= 3) {
+      const run = runAt(cs), sp = splitOf(cs), saved = partMats, own = run && sectionMats(key, run.sec.index);
+      if (own) partMats = {...(saved || {walls: "walls", wallsLow: "wallsLow", roof: "roof", trim: "trim"}), ...own};
+      poly(sp && ct < sp ? "wallsLow" : "walls", c.map(q => WP(w, q[0], q[1], 0)), w.n);
+      partMats = saved;
+    }
   }
-  if (split) {
-    // the drip board along the join (vattbräda), broken where an opening (with its frame) crosses it
-    const bh = 0.1, cuts = ops.filter(o => o.t0 - 0.2 < split + bh && o.t1 + 0.15 > split).map(o => o.kind === "open" ? [o.s0 - 0.24, o.s1 + 0.24] : [o.s0 - 0.15, o.s1 + 0.15]).sort((a, b) => a[0] - b[0]);   // (a wing's passage: a bit more, so the board's end doesn't lie in the plane of the wing's corner)
+  // the drip board along the join (vattbräda), one stretch for each run with its own split
+  for (const [r0, r1, spl] of runs.length ? runs.map(r => [r.a, r.b, splitIn(r.sec.index)]) : [[0, L, split]]) if (spl) {
+    // (broken where an opening (with its frame) crosses it)
+    const bh = 0.1, cuts = ops.filter(o => o.t0 - 0.2 < spl + bh && o.t1 + 0.15 > spl).map(o => o.kind === "open" ? [o.s0 - 0.24, o.s1 + 0.24] : [o.s0 - 0.15, o.s1 + 0.15]).sort((a, b) => a[0] - b[0]);   // (a wing's passage: a bit more, so the board's end doesn't lie in the plane of the wing's corner)
     // (from 9 cm in from the wall's ends, under the corner boards: where two walls meet their ends would
     // cross in one plane and flicker)
-    let s = 0.09;
-    for (const [a, b] of [...cuts, [L - 0.09, L]]) { if (Math.min(a, L - 0.09) - s > 0.05) wbox("trim", w, s, Math.min(a, L - 0.09), split, split + bh, 0, 0.03); s = Math.max(s, b); }
+    const e0 = Math.max(0.09, r0), e1 = Math.min(L - 0.09, r1);
+    let s = e0;
+    for (const [a, b] of [...cuts, [e1, L]]) { if (Math.min(a, e1) - s > 0.05) wbox("trim", w, s, Math.min(a, e1), spl, spl + bh, 0, 0.03); s = Math.max(s, b); }
   }
   if (inner) for (const run of (ceilingC ? runsOf(key, w.L) : [{a: 0, b: w.L, sec: null}])) {
     // the kind's finish (a barn's by default); under a ceiling (kind.ceiling) only up to it, the floors above closed
@@ -2207,6 +2247,8 @@ function build() {
     if (!o) { usePart(id); return; }
     partMats = {...(id && MT.of[id] ? MT.of[id] : {walls: "walls", wallsLow: "wallsLow", roof: "roof", trim: "trim"}), ...o};
   };
+  // (a section's look goes under the wall's own: what the wall sets itself stays)
+  sectionMats = (key, sec) => { const o = MT.os[wingIdOf(key) + ":" + sec]; return o ? {...o, ...(MT.ow[key] || {})} : null; };
   G = {}; [...MATLIST, "collision"].forEach(m => G[m] = {p:[], n:[], uv:[], i:[]});
   G.curtain.c = []; G.fittings.c = []; G.fittings.s = []; fitSurf = undefined;
   const W = p.width, D = p.depth, F = p.foundation, hs = floorsOf(p), H = totalHeight(p), top = F + H;
@@ -2374,7 +2416,7 @@ function build() {
     }));
   };
   // (the walls' lower material ends at splitAt, if that is under the wall's top)
-  const splitFor = (Hh, key) => { const at = splitAtOf(p, key); return at > 0.05 && at < Hh - 0.05 ? at : null; };
+  const splitFor = (Hh, key, sec = null) => { const at = splitAtOf(p, key, sec); return at > 0.05 && at < Hh - 0.05 ? at : null; };
   const WS = wallFrames(W, D, F);
   // A flat roof can lean (roofTilt degrees, rising towards the wall tiltHigh): tiltR = how much higher its high edge is than its low one.
   const tiltN = (WS[p.tiltHigh] || WS.back).n, tiltSpan = Math.abs(tiltN[0]) ? W : D, tanT = Math.tan((p.roofTilt || 0) * Math.PI / 180);
@@ -2418,7 +2460,7 @@ function build() {
     // Eave walls' inside faces reach into the roof slab (which sits lower further in), staying below its top.
     const inner = hollow ? {lift: R > 0 || p.roofType === "flat" ? 0 : Math.min(WALL_T * tanP, th - 0.02)} : null;
     useWall(key);
-    buildWall(WS[key], ops, H, R, F, {topAt: topOf, inner, key, split: splitFor(H, key), lean});
+    buildWall(WS[key], ops, H, R, F, {topAt: topOf, inner, key, split: splitFor(H, key), splitIn: sec => splitFor(H, key, sec), lean});
     usePart(0);
     opsByWall[key] = {w: WS[key], ops};
     for (const dOp of ops) if (dOp.kind === "door" && dOp.porch.type !== "none") entrances.push({w: WS[key], o: dOp, key, gable});
@@ -2429,7 +2471,7 @@ function build() {
     const topAt = sv => H + R * Math.max(0, 1 - Math.abs(sv - Lw/2) / (Lw/2));
     const ops = layoutWall(key, Lw, hs, topAt);
     useWall(key);
-    buildWall(w, ops, H, R, F, {topAt, inner: hollow ? {lift: 0} : null, key, split: splitFor(H, key)});
+    buildWall(w, ops, H, R, F, {topAt, inner: hollow ? {lift: 0} : null, key, split: splitFor(H, key), splitIn: sec => splitFor(H, key, sec)});
     usePart(0);
     opsByWall[key] = {w, ops};
   }
@@ -2443,7 +2485,7 @@ function build() {
     const ops = layoutWall(key, Lw, wing.hs, topAt, wingCover(key), wingCap(key));
     // (inside faces in a walk-in building, with the same lift under the wing's roof slab as the house's eave walls)
     const inner = hollow ? {lift: R > 0 || p.roofType === "flat" ? 0 : Math.min(WALL_T * wing.tanW, th - 0.02)} : null;
-    buildWall(w, ops, Hw, R, F, {topAt, key, split: splitFor(Hw, key), inner});
+    buildWall(w, ops, Hw, R, F, {topAt, key, split: splitFor(Hw, key), splitIn: sec => splitFor(Hw, key, sec), inner});
     opsByWall[key] = {w, ops};
     for (const dOp of ops) if (dOp.kind === "door" && dOp.porch.type !== "none") entrances.push({w, o: dOp, key, gable: R > 0, H: Hw, nf: wing.floors});
   }
@@ -2456,7 +2498,7 @@ function build() {
     const topAt = sv => Hw + R * Math.max(0, 1 - Math.abs(sv - Lw/2) / (Lw/2));
     useWall(key);
     const ops = layoutWall(key, Lw, wing.hs, topAt);
-    buildWall(w, ops, Hw, R, F, {topAt, inner: hollow ? {lift: 0} : null, key, split: splitFor(Hw, key)});
+    buildWall(w, ops, Hw, R, F, {topAt, inner: hollow ? {lift: 0} : null, key, split: splitFor(Hw, key), splitIn: sec => splitFor(Hw, key, sec)});
     opsByWall[key] = {w, ops};
   }
   usePart(0);

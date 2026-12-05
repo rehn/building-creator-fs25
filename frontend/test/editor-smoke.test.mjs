@@ -86,13 +86,25 @@ test("Look has a way to one wall's own look: choose the wall, and its card opens
   root.innerHTML = "";
   const ed = createEditor(root, {initial: {kind: "house"}, onChange() {}});
   root.querySelector("#tab-look").click();
-  const sel = root.querySelector("#wjWall");
-  assert.ok(sel && sel.options.length >= 4, "the walls of the building are listed");
-  sel.value = sel.options[1].value;
-  root.querySelector("#wjGo").click();
+  const links = root.querySelectorAll("#wallJumpEditor [data-jwall]");
+  assert.ok(links.length >= 4, "the walls of the building are listed");
+  links[1].click();
   assert.equal(root.querySelector(".hx-editor").dataset.tab, "building", "the Structure tab");
   assert.match(root.querySelector("#wallCard").textContent, /Look of this wall/, "the wall's card, with its own look");
   assert.ok(root.querySelector('#tab-building').getAttribute("aria-selected") === "true");
+  ed.destroy();
+});
+
+test("Look lists the sections of a divided building, and a link opens the section's card", () => {
+  const root = w.document.getElementById("root");
+  root.innerHTML = "";
+  const ed = createEditor(root, {initial: {kind: "shed", width: 24, depth: 8, splits: [{at: 12}]}, onChange() {}});
+  root.querySelector("#tab-look").click();
+  const links = root.querySelectorAll("#wallJumpEditor [data-jsec]");
+  assert.equal(links.length, 2, "a link for each section");
+  links[1].click();
+  assert.equal(root.querySelector(".hx-editor").dataset.tab, "building", "the Structure tab");
+  assert.match(root.querySelector("#wallCard").textContent, /Look of this section/);
   ed.destroy();
 });
 
