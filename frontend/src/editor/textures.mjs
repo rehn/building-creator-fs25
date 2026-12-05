@@ -74,13 +74,13 @@ export function genBase(s) {
       const grain = (vnoise(x/64, y/8, N/64, N/8, 3) - 0.5) * 0.12 + (vnoise(x/16, y/2, N/16, N/2, 5) - 0.5) * 0.06;
       sh = (0.97 + (hash(Math.floor(y / P), 3, 17) - 0.5) * 0.08 + grain) * (1 - 0.35 * Math.exp(-ly / 3));
     } else if (s.kind === "log") {
-      // Round logs laid on each other: a rounded bulge across each log (lit on top, dark underneath) and a deep joint where two meet, each log its own shade,
+      // Logs laid on each other: a nearly flat face with rounded edges (a log wall is hewn, not a row of cylinders) and a deep joint where two meet, each log its own shade,
       // with grain along it and the odd drying crack.
-      const P = N / s.n, row = Math.floor(y / P), t = (y % P) / P, round = Math.pow(Math.sin(Math.PI * t), 0.7);
+      const P = N / s.n, row = Math.floor(y / P), t = (y % P) / P, e = Math.min(1, Math.min(t, 1 - t) / 0.3), edge = e * e * (3 - 2 * e);
       const grain = (vnoise(x/64, y/8, N/64, N/8, 3) - 0.5) * 0.12 + (vnoise(x/16, y/2, N/16, N/2, 5) - 0.5) * 0.06;
       const crack = hash(row, 6, 47) < 0.5 && Math.abs(t - 0.35) < 0.012 && vnoise(x/128, row, N/128, s.n, 49) > 0.6;
-      h = round * (crack ? 0.8 : 1);
-      sh = (0.97 + (hash(row, 5, 41) - 0.5) * 0.2 + grain) * (0.4 + 0.6 * round) * (1.06 - 0.14 * t) * (crack ? 0.7 : 1);
+      h = edge * (0.6 + 0.4 * Math.sin(Math.PI * t)) * (crack ? 0.8 : 1);
+      sh = (0.97 + (hash(row, 5, 41) - 0.5) * 0.2 + grain) * (0.45 + 0.55 * edge) * (1.04 - 0.1 * t) * (crack ? 0.7 : 1);
     } else if (s.kind === "plaster" || s.kind === "felt") {
       const n1 = vnoise(x/4, y/4, N/4, N/4, 7), n2 = vnoise(x/32, y/32, N/32, N/32, 9);
       h = n1 * 0.6 + n2 * 0.4;
