@@ -27,8 +27,9 @@ test("a cow yard with a straw area has the game's straw nodes and XML, in the or
   const {files} = await makeModPackage({name: "Kogården", posts, objects: withStraw(yard("cows")), animal: "cows", cows: 18});
   const xml = text(files.get("house.xml")), i3d = text(files.get("house.i3d"));
   for (const n of ["strawPlane", "exactFillRootNodeStraw", "storage"]) assert.ok(i3d.includes(`name="${n}"`), n + " is a node");
-  assert.match(xml, /<storage node="storage" fillTypes="STRAW" isExtension="false">\s*<capacity fillType="STRAW" capacity="\d+"\/>/);
-  assert.match(xml, /<unloadingStation [^>]*>\s*<unloadTrigger exactFillRootNode="exactFillRootNodeStraw" fillTypes="STRAW"\/>/);
+  // (as cowBarnMedium: the store holds STRAW and MANURE with room for none of it itself, a manure heap in reach is the room; the station has a trigger without a node that takes the manure the straw becomes)
+  assert.match(xml, /<storage node="storage" fillTypes="STRAW MANURE" isExtension="false">\s*<capacity fillType="STRAW" capacity="\d+"\/>\s*<capacity fillType="MANURE" capacity="0"\/>\s*<\/storage>/);
+  assert.match(xml, /<unloadingStation [^>]*>\s*<unloadTrigger exactFillRootNode="exactFillRootNodeStraw" fillTypes="STRAW"\/>\s*<unloadTrigger fillTypes="MANURE"\/>\s*<\/unloadingStation>/);
   assert.match(xml, /<straw>\s*<manure factor="1.5"\/>\s*<strawPlane node="strawPlane" minY="-?[\d.]+" maxY="-?[\d.]+" colorChange="false"\/>/);
   const at = s => xml.indexOf(s);
   assert.ok(at("<storage ") < at("<animals ") && at("<unloadingStation") < at("<animals "), "storage and unloading station before the animals, as in cowBarnMedium");
