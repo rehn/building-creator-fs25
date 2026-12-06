@@ -21,7 +21,7 @@ export const OBJECT_TYPES = {
   loading: {name: "Animal trailer spot", glyph: "animals", icon: true, size: [4, 4, 3],
     hint: "Where a livestock trailer loads and unloads the animals. The map's teleport point is 3 m further out from the building."},
   straw: {name: "Straw area", glyph: null, icon: false, indoors: true, size: [8, 4, 0.3],
-    hint: "A flat area on the floor where straw is spread as bedding for the cows: drive in and spread it with a straw blower or unload a bale shredder over it. Put it where the cows lie, in the barn, and set Y to the height of the floor. The straw shows over it as it fills and sinks under the floor as the animals use it up; its height is only for seeing it here, the spread surface is thin and flat."},
+    hint: "A flat area on the floor where straw is spread as bedding for the cows: drive in and spread it with a straw blower or unload a bale shredder over it. Put it where the cows lie, in the barn, and set Y to the height of the floor. The straw shows over it as a bed up to 18 cm thick as it fills, and sinks under the floor as the animals use it up; its height is only for seeing it here, the spread surface is thin and flat."},
   pallets: {name: "Egg pallets", glyph: "pallet", icon: false, size: [4, 3.2, 2.5],
     hint: "Where egg pallets appear (two rows inside it), with warning stripes in its corners."},
   feedTrough: {name: "Feed trough", glyph: null, icon: false, size: [3, 0.7, 0.75],

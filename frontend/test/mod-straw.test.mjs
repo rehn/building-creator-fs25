@@ -27,8 +27,9 @@ test("a cow yard with a straw area has the game's straw nodes and XML, in the or
   const {files} = await makeModPackage({name: "Kogården", posts, objects: withStraw(yard("cows")), animal: "cows", cows: 18});
   const xml = text(files.get("house.xml")), i3d = text(files.get("house.i3d"));
   for (const n of ["strawPlane", "exactFillRootNodeStraw", "storage"]) assert.ok(i3d.includes(`name="${n}"`), n + " is a node");
-  assert.match(xml, /<storage node="storage" fillTypes="STRAW" isExtension="false">\s*<capacity fillType="STRAW" capacity="\d+"\/>/);
-  assert.match(xml, /<unloadingStation [^>]*>\s*<unloadTrigger exactFillRootNode="exactFillRootNodeStraw" fillTypes="STRAW"\/>/);
+  // (as cowBarnMedium: the store holds STRAW and MANURE with room for none of it itself, a manure heap in reach is the room; the station has a trigger without a node that takes the manure the straw becomes)
+  assert.match(xml, /<storage node="storage" fillTypes="STRAW MANURE" isExtension="false">\s*<capacity fillType="STRAW" capacity="\d+"\/>\s*<capacity fillType="MANURE" capacity="0"\/>\s*<\/storage>/);
+  assert.match(xml, /<unloadingStation [^>]*>\s*<unloadTrigger exactFillRootNode="exactFillRootNodeStraw" fillTypes="STRAW"\/>\s*<unloadTrigger fillTypes="MANURE"\/>\s*<\/unloadingStation>/);
   assert.match(xml, /<straw>\s*<manure factor="1.5"\/>\s*<strawPlane node="strawPlane" minY="-?[\d.]+" maxY="-?[\d.]+" colorChange="false"\/>/);
   const at = s => xml.indexOf(s);
   assert.ok(at("<storage ") < at("<animals ") && at("<unloadingStation") < at("<animals "), "storage and unloading station before the animals, as in cowBarnMedium");
@@ -39,13 +40,16 @@ test("a cow yard with a straw area has the game's straw nodes and XML, in the or
   assert.ok(cap >= 18 * 300 && cap <= 18 * 600, `the straw store is about 425 l a cow (${cap})`);
 });
 
-test("the straw plane rises from under the floor to just above it, over the box", async () => {
+test("the straw plane is a bed that gets as thick as the base barn's (18.5 cm) and only an empty store hides it under the floor", async () => {
   const objs = withStraw(yard("cows"), {y: 0.3});
   const {files} = await makeModPackage({name: "Kogården", posts, objects: objs, animal: "cows", cows: 12});
   const xml = text(files.get("house.xml")), i3d = text(files.get("house.i3d"));
   const m = xml.match(/<strawPlane node="strawPlane" minY="(-?[\d.]+)" maxY="(-?[\d.]+)"/), lo = +m[1], hi = +m[2];
-  assert.ok(lo < hi && hi - lo > 0.1 && hi - lo < 0.3, `a layer of 10-30 cm (${lo}..${hi})`);
-  assert.ok(hi > 0.3 && hi < 0.45, `up to just above the box's floor at 0.3 (${hi})`);
+  assert.ok(Math.abs(hi - lo - 0.185) < 0.01, `a bed of 18.5 cm like the base barn's -0.185..0 (${lo}..${hi})`);
+  const floor = 0.3, at = f => lo + (hi - lo) * f;   // the plane's level when the store is f full
+  assert.ok(lo < floor && lo > floor - 0.05, `empty: just under the floor (${lo})`);
+  assert.ok(at(0.25) > floor + 0.015, `a quarter full is already over the floor: ${(at(0.25) - floor).toFixed(3)} m`);
+  assert.ok(at(0.78) > floor + 0.1, `a bale of 4000 l in 12 cows' 5100 l (78 %) is a hand high: ${(at(0.78) - floor).toFixed(3)} m`);
   const node = i3d.match(/<Shape name="strawPlane"[^>]*>/)[0];
   assert.match(node, new RegExp(`translation="[-\\d.]+ ${hi} [-\\d.]+"`), "the node stands at the highest level, as the food plane does");
   assert.match(i3d.match(/<Shape name="exactFillRootNodeStraw"[^>]*>/)[0], /collisionFilterGroup="0x40000000"[^>]*collisionFilterMask="0x20000000"|collisionFilterMask="0x20000000"[^>]*collisionFilterGroup="0x40000000"/, "solid for the unloading raycast, like the feed pad");
@@ -60,7 +64,7 @@ test("the spread surface is a thin flat box over the floor, as in the base barn 
   assert.ok(hi[0] - lo[0] > 9.9 && hi[0] - lo[0] < 10.1 && hi[2] - lo[2] > 5.9 && hi[2] - lo[2] < 6.1, "the box's width and depth");
   assert.ok(hi[1] - lo[1] > 0.05 && hi[1] - lo[1] < 0.15, `thin: ${(hi[1] - lo[1]).toFixed(3)} m, not the 2 m of the object`);
   const floor = 0.3, bottom = at[1] + lo[1];
-  assert.ok(bottom > floor + 0.05 && bottom < floor + 0.2, `a little over the straw's highest level (the floor ${floor}, the surface from ${bottom.toFixed(3)})`);
+  assert.ok(bottom > floor + 0.18 && bottom < floor + 0.3, `a few cm over the straw bed's highest level, floor + 0.165 (the floor ${floor}, the surface from ${bottom.toFixed(3)})`);
 });
 
 test("without a straw area nothing of it is written, so a mod made before is unchanged", async () => {
