@@ -71,8 +71,8 @@ export const MAX_COWS = 100;
 export const FOOD_PER_COW = 1700;
 /** The straw store per cow, in litres (the base game's cowBarnMedium: 21 375 l for 50 cows). */
 export const STRAW_PER_COW = 425;
-/** A straw area's plane: it rises from SUNK under the floor of its box to RAISE above it (the base game's: from -0.185 to 0 round the barn's own floor). */
-export const STRAW_PLANE = {sunk: 0.14, raise: 0.04};
+/** A straw area's plane is a bed that gets 18.5 cm thick (the base game's strawPlane: minY -0.185, maxY 0): from SUNK under the floor of its box when the store is empty to RAISE over it when it is full, so it shows as soon as there is straw. */
+export const STRAW_PLANE = {sunk: 0.02, raise: 0.165};
 /** The surface straw is spread onto (exactFillRootNodeStraw): a thin flat box a little over the plane's highest level, as the base game's (9 cm thick, 23 x 19 m, about 10 cm over the plane). */
 export const STRAW_FILL = {above: 0.06, thick: 0.08};
 /** Smallest starting pasture along the barn: cows need more room than hens. */
