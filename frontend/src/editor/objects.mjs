@@ -20,6 +20,8 @@ export const OBJECT_TYPES = {
     hint: "Drop bales here; the game unpacks them into the feed."},
   loading: {name: "Animal trailer spot", glyph: "animals", icon: true, size: [4, 4, 3],
     hint: "Where a livestock trailer loads and unloads the animals. The map's teleport point is 3 m further out from the building."},
+  straw: {name: "Straw area", glyph: null, icon: false, indoors: true, size: [8, 4, 2],
+    hint: "Where straw is unloaded and spread as bedding for the cows: drive in with a trailer or a loader and unload. Put it where the cows lie, in the barn, with room for the vehicle; the straw shows on the ground over it as the animals use it up."},
   pallets: {name: "Egg pallets", glyph: "pallet", icon: false, size: [4, 3.2, 2.5],
     hint: "Where egg pallets appear (two rows inside it), with warning stripes in its corners."},
   feedTrough: {name: "Feed trough", glyph: null, icon: false, size: [3, 0.7, 0.75],

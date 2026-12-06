@@ -69,6 +69,10 @@ export const M2_PER_COW = 6;
 export const MAX_COWS = 100;
 /** Food storage per cow, in litres (the base game's cow barns hold about 1600-1700 l per cow). */
 export const FOOD_PER_COW = 1700;
+/** The straw store per cow, in litres (the base game's cowBarnMedium: 21 375 l for 50 cows). */
+export const STRAW_PER_COW = 425;
+/** A straw area's plane: it rises from SUNK under the floor of its box to RAISE above it (the base game's: from -0.185 to 0 round the barn's own floor). */
+export const STRAW_PLANE = {sunk: 0.14, raise: 0.04};
 /** Smallest starting pasture along the barn: cows need more room than hens. */
 export const COW_MIN_WIDTH = 16;
 export const cowCap = p => Math.max(1, Math.min(MAX_COWS, Math.floor(p.width * p.depth / M2_PER_COW + 1e-9)));
@@ -219,6 +223,10 @@ export function cowScene(c, y, cfg, n, {rects, clear, ground, under, troughs = f
   const stripesMat = y.pallet && doc.material("warningStripes_mat", {}, ["diffuse", "normal", "specular"].map((k, i) =>
     [["Texture", "Normalmap", "Glossmap"][i], `$data/shared/warningStripes_${k}.png`])); // the game finds the .dds
   const forage = doc.material("forage_mat", {diffuseColor: "0.42 0.45 0.2 1"}), water = doc.material("water_mat", {diffuseColor: "0.22 0.36 0.45 1"});
+  // the straw area (optional): the plane over the floor of its box, between planeMin and planeMax (the turn is the object's, turnNodes)
+  const sb = y.straw, floor = sb ? sb.center[1] - sb.size[1] / 2 : 0;
+  const straw = sb && {plane: [sb.center[0], sb.center[2]], size: [sb.size[0], sb.size[2]], turn: 0, planeMin: +(floor - STRAW_PLANE.sunk).toFixed(3), planeMax: +(floor + STRAW_PLANE.raise).toFixed(3)};
+  const strawMat = sb && doc.material("straw_mat", {diffuseColor: "0.85 0.72 0.4 1"});
   const plane = (name, t, mat) => shape(name, {translation: [t.plane[0], t.planeMax, t.plane[1]], shapeId: doc.shape(name, planeQuad(...t.size, t.turn)), castsShadows: false, receiveShadows: true, materialIds: mat});
   const places = (group, name, list) => tg(group, [0, 0, 0], list.map((q, i) => tg(`${name}${i + 1}`, q.pos, [], {rotation: [0, q.rot, 0]})));
   const blocker = (b, i) => c.box(i ? `navmeshBlocker${i + 1}` : "navmeshBlocker", b, {static: true, collisionFilterGroup: "0x800000", collisionFilterMask: "0x1", buildNavMeshMask: "0xfe"});
@@ -234,6 +242,8 @@ export function cowScene(c, y, cfg, n, {rects, clear, ground, under, troughs = f
     ...(troughs ? [...y.feedTroughs.flatMap((t, k) => troughNodes(c, "feedTrough", k, t, false)), ...y.waterTroughs.flatMap((t, k) => troughNodes(c, "waterTrough", k, t, true))] : []),
     ...(y.feedTrough ? [plane("foodPlane", y.feedTrough, forage), places("foodPlaces", "foodPlace", y.foodPlaces)] : []),
     ...(y.waterTrough ? [plane("waterPlane", y.waterTrough, water), places("waterPlaces", "waterPlace", y.waterPlaces)] : []),
+    // The straw area, as the base game's cow barn has it: a store, the box that straw is unloaded into (solid, like the feed pad: unloading finds it with a raycast) and the plane that rises with the straw.
+    ...(sb ? [tg("storage", [0, 0, 0]), c.box("exactFillRootNodeStraw", sb, {static: true, collisionFilterGroup: "0x40000000", collisionFilterMask: "0x20000000"}), plane("strawPlane", straw, strawMat)] : []),
     // Like the base game's cow barn: the barn and troughs are cut out of the walking area made from the fence.
     // (animals that can go inside: a walking mesh of the whole area, like the base game's big barns; else the area made from the fence minus the blockers)
     tg("navigationRootNode", [0, 0, 0], y.nav
@@ -270,7 +280,13 @@ ${y.bales ? `        <triggerMarker node="markerBales" filename="$data/shared/as
     <infoTrigger triggerNode="infoTrigger"/>
 
     <husbandry saveId="Animals_${cfg.animal}" hasStatistics="false">
-        <!-- The walking area is made from the fence when the barn is placed; the barn and troughs are blocked out. -->
+${sb ? `        <storage node="storage" fillTypes="STRAW" isExtension="false">
+            <capacity fillType="STRAW" capacity="${n * STRAW_PER_COW}"/>
+        </storage>
+        <unloadingStation supportsExtension="true" storageRadius="50" hideFromPricesMenu="true">
+            <unloadTrigger exactFillRootNode="exactFillRootNodeStraw" fillTypes="STRAW"/>
+        </unloadingStation>
+` : ""}        <!-- The walking area is made from the fence when the barn is placed; the barn and troughs are blocked out. -->
         <animals type="${cfg.animal}" baseMaxNumAnimals="${n}" maxNumAnimals="${n}">
             ${y.nav ? '<navigation rootNode="navigationRootNode" shape="navigationMeshShape"/>' : '<navigation rootNode="navigationRootNode"/>'}
             <loadingTrigger node="loadingTrigger"/>
@@ -289,7 +305,11 @@ ${w ? `            <waterPlane node="waterPlane" minY="${w.planeMin}" maxY="${w.
 ${y.waterPlaces.map((_, i) => `                <waterPlace node="waterPlace${i + 1}"/>`).join("\n")}
             </waterPlaces>
 ` : ""}        </water>
-${y.pallet ? `        <pallets>
+${sb ? `        <straw>
+            <manure factor="1.5"/>
+            <strawPlane node="strawPlane" minY="${straw.planeMin}" maxY="${straw.planeMax}" colorChange="false"/>
+        </straw>
+` : ""}${y.pallet ? `        <pallets>
             <palletSpawner fillTypes="${cfg.pallets.fills}" maxNumPallets="${cfg.pallets.max}">
                 <palletTrigger node="palletTrigger"/>
                 <spawnPlaces>
