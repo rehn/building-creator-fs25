@@ -24,7 +24,7 @@ import { FolderSelect } from "@/components/FolderSelect";
 import { useFolders } from "@/lib/useFolders";
 import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState } from "@/lib/mods.mjs";
 import { History } from "@/editor/layout.mjs";
-import { PLACEABLE_TYPES, placeableOf, typeChange, groupsFree, addGroup, removeGroup, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, MIN_POSTS } from "@/lib/modObjects.mjs";
+import { PLACEABLE_TYPES, placeableOf, typeChange, groupsFree, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, MIN_POSTS } from "@/lib/modObjects.mjs";
 
 type Kind = { id: string; name: string };
 type Groups = ReturnType<typeof projectGroups>;
@@ -371,6 +371,18 @@ export default function ModPage() {
     if (added) setSel({ kind: "object", object: added.id });
   }
 
+  /** An optional object of the yard (the straw area): put in the barn that has the door, as the yard is, as big as it starts. */
+  function addOptionalObject(type: string) {
+    const door = entranceBuilding(draft.map(p => ({ kind: p.kind, rot: p.rot, data: datas.current.get(p.ref) })));
+    const a = door.index >= 0 ? around(draft[door.index].id) : around();
+    const next: ModObject[] = addOptional(objects, type, animal, a.at);
+    if (next === objects) return;
+    setObjects(next);
+    save({ objects: next });
+    const added = next.slice(-1)[0];
+    if (added) setSel({ kind: "object", object: added.id });
+  }
+
   /**
    * The type of placeable the mod is made into (the game's own types: PLACEABLE_TYPES): what the type needs is added and what belongs to another type is taken away (asked first; one save,
    * so Undo brings it back). The exporter makes the type of the mod's game objects, so this is the way to choose it.
@@ -540,10 +552,13 @@ export default function ModPage() {
             <section className="hx-card">
               <h3 className="hx-card-h">{t("Game objects")}</h3>
               <p className="hint">{t("What the game needs around the mod: where the player sleeps, shops or fills up. The game takes one of each in a mod, so each is added once. Drag them in the view to put them where they belong.")}</p>
-              {groupsFree(objects).length === 0 && <p className="hint">{t("The mod has all of them.")}</p>}
+              {groupsFree(objects).length === 0 && optionalFree(objects, animal).length === 0 && <p className="hint">{t("The mod has all of them.")}</p>}
               <div className="mtree-menu">
                 {groupsFree(objects).map((g: { id: string; name: string }) => (
                   <button type="button" key={g.id} onClick={() => addObjects(g.id)} disabled={busy}>{t("+ Add")} {t(g.name)}</button>
+                ))}
+                {(optionalFree(objects, animal) as string[]).map(type => (
+                  <button type="button" key={type} onClick={() => addOptionalObject(type)} disabled={busy}>{t("+ Add")} {typeName(type)}</button>
                 ))}
               </div>
             </section>
@@ -592,7 +607,7 @@ export default function ModPage() {
               {groupOf(object.type, animal) === animal && animal in ANIMALS && <RangeField label={t(animal === "hens" ? "Hens" : animal === "cows" ? "Cows" : "Sheep")} value={count} min={1} max={ANIMALS[animal as keyof typeof ANIMALS].max} step={1} unit="" onCommit={v => save({ count: Math.round(v) })} disabled={busy} />}
               <p className="hint">{t("Measured from the middle of the mod, the same ground the buildings stand on: X to the right, Y up and Z towards you, as the axes in the view show. Taking it away takes the objects that go with it too.")}</p>
               <div className="row">
-                <button type="button" className="danger" onClick={() => { setSel({ kind: "group" }); changeObjects(removeGroup(objects, object.id, animal)); }} disabled={busy}>Remove</button>
+                <button type="button" className="danger" onClick={() => { setSel({ kind: "group" }); changeObjects(isOptional(object.type, animal) ? removeOne(objects, object.id) : removeGroup(objects, object.id, animal)); }} disabled={busy}>Remove</button>
               </div>
             </section>
           )}
