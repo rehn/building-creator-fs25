@@ -3,7 +3,7 @@
 // {id, type, x, z, w, d, h, ix, iz}, as the editor keeps them, editor/objects.mjs). The shared groups only (kinds/gameobjects.mjs): they are never filtered by what the buildings are.
 // Pure functions; none of them changes the list it is given.
 import { SHARED } from "../editor/kinds/gameobjects.mjs";
-import { SHARED_GROUPS, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects } from "../editor/objects.mjs";
+import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects } from "../editor/objects.mjs";
 import { HEN_TYPES, COW_TYPES, SHEEP_TYPES } from "../editor/kinds/modframe.mjs";
 import { MAX_HENS, MAX_COWS, MAX_SHEEP, COW, SHEEP, defaultsOf, defaultObjects as henDefaultObjects } from "../editor/mod/yard.mjs";
 import { postsInside, edgesThrough } from "../editor/modPlan.mjs";
@@ -44,6 +44,20 @@ const has = (objects, group) => (group in ANIMALS ? objects.some(o => isAnimal(o
 export const groupsFree = objects => GROUPS.filter(g => !has(objects, g.id));
 
 const round = v => Math.round(v * 1000) / 1000;
+
+/** What a yard can have but does not start with, by animal: added one at a time (addOptional) and taken away on its own (removeOne), unlike the rest of the yard, which comes and goes as a whole. */
+export const OPTIONAL = {cows: ["straw"]};
+/** The optional objects the mod can add now: its yard is of that animal and it has none of the type yet. */
+export const optionalFree = (objects, animal) => (animal in ANIMALS && has(objects, animal) ? (OPTIONAL[animal] || []).filter(t => !objects.some(o => o.type === t)) : []);
+export const isOptional = (type, animal) => (OPTIONAL[animal] || []).includes(type);
+/** The objects with an optional one added (as big as its type starts, its middle at the point [x, z]); the same list if it can't be added. */
+export function addOptional(objects, type, animal, at = [0, 0]) {
+  if (!optionalFree(objects, animal).includes(type)) return objects;
+  const [w, d, h] = OBJECT_TYPES[type].size;
+  return [...objects, {id: objects.reduce((m, o) => Math.max(m, o.id), 0) + 1, type, x: round(at[0]), z: round(at[1]), w, d, h, ix: 0, iz: 0}];
+}
+/** The objects without the one with this id (and nothing else). */
+export const removeOne = (objects, id) => objects.filter(o => o.id !== id);
 
 /**
  * The objects with a group added where it goes to start with (ids after the highest): the defaults of settings p are around the origin, so they are moved by `at`

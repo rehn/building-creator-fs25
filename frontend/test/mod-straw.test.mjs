@@ -63,3 +63,33 @@ test("a straw area that is turned turns its nodes about its middle (gameobjects.
   assert.ok(!flat.includes("exactFillRootNodeStrawTurn") && !flat.includes("strawPlaneTurn"), "not turned: nothing added");
   for (const n of ["exactFillRootNodeStraw", "strawPlane"]) assert.match(turned, new RegExp(`<TransformGroup name="${n}Turn"[^>]*rotation="0 90 0"`), n + " turns");
 });
+
+// ---- adding and taking away the one object (the page offered only whole groups: nothing could add an optional object) ----
+import { OPTIONAL, optionalFree, isOptional, addOptional, removeOne, removeGroup, groupOf } from "../src/lib/modObjects.mjs";
+
+test("the straw area is offered to a mod with a cow yard that has none, and to nothing else", () => {
+  assert.deepEqual(OPTIONAL, {cows: ["straw"]});
+  assert.deepEqual(optionalFree(yard("cows"), "cows"), ["straw"]);
+  assert.deepEqual(optionalFree(withStraw(yard("cows")), "cows"), [], "one is enough");
+  assert.deepEqual(optionalFree(yard("sheep"), "sheep"), [], "not for sheep");
+  assert.deepEqual(optionalFree(yard("hens"), "hens"), [], "not for hens");
+  assert.deepEqual(optionalFree([], "cows"), [], "no cow yard, no straw area");
+  assert.ok(isOptional("straw", "cows") && !isOptional("food", "cows") && !isOptional("straw", "sheep"));
+});
+
+test("adding it puts a box of its own size at the point, and the mod is written with it", async () => {
+  const objs = addOptional(yard("cows"), "straw", "cows", [21.25, 11]), o = objs.find(q => q.type === "straw");
+  assert.ok(o && o.x === 21.25 && o.z === 11 && [o.w, o.d, o.h].join() === OBJECT_TYPES.straw.size.join(), JSON.stringify(o));
+  assert.equal(new Set(objs.map(q => q.id)).size, objs.length, "its own id");
+  assert.equal(addOptional(objs, "straw", "cows", [0, 0]), objs, "not twice");
+  assert.deepEqual(addOptional(yard("cows"), "food", "cows", [0, 0]), yard("cows"), "only the optional types can be added this way");
+  const {files} = await makeModPackage({name: "K", posts, objects: objs, animal: "cows", cows: 12});
+  assert.match(text(files.get("house.xml")), /<straw>/);
+});
+
+test("it is taken away on its own, but the whole yard goes with the cow yard", () => {
+  const objs = withStraw(yard("cows")), o = objs.find(q => q.type === "straw");
+  assert.deepEqual(removeOne(objs, o.id).map(q => q.type).sort(), yard("cows").map(q => q.type).sort());
+  assert.equal(groupOf("straw", "cows"), "cows");
+  assert.deepEqual(removeGroup(objs, objs.find(q => q.type === "food").id, "cows"), [], "removing the yard takes the straw area too");
+});
