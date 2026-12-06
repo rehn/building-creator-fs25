@@ -69,6 +69,10 @@ export const M2_PER_COW = 6;
 export const MAX_COWS = 100;
 /** Food storage per cow, in litres (the base game's cow barns hold about 1600-1700 l per cow). */
 export const FOOD_PER_COW = 1700;
+/** The straw bed the base game's cow barns use (their strawBed_mat; the game finds the .dds): ours is a plain material with the same three maps, not their colour-scale shader. */
+const STRAW_MAPS = ["diffuse", "normal", "specular"].map((k, i) => [["Texture", "Normalmap", "Glossmap"][i], `$data/placeables/rudolfHormann/shared/strawBed_${k}.png`]);
+/** A plane's uvs repeated every `tile` metres. */
+const tiled = (g, [sx, sz], tile) => ({...g, uv: g.uv.map((v, k) => v * (k % 2 ? sz : sx) / tile)});
 /** The straw store per cow, in litres (the base game's cowBarnMedium: 21 375 l for 50 cows). */
 export const STRAW_PER_COW = 425;
 /** A straw area's plane is a bed that gets 18.5 cm thick (the base game's strawPlane: minY -0.185, maxY 0): from SUNK under the floor of its box when the store is empty to RAISE over it when it is full, so it shows as soon as there is straw. */
@@ -228,8 +232,8 @@ export function cowScene(c, y, cfg, n, {rects, clear, ground, under, troughs = f
   // the straw area (optional): the plane over the floor of its box, between planeMin and planeMax (the turn is the object's, turnNodes)
   const sb = y.straw, floor = sb ? sb.center[1] - sb.size[1] / 2 : 0;
   const straw = sb && {plane: [sb.center[0], sb.center[2]], size: [sb.size[0], sb.size[2]], turn: 0, planeMin: +(floor - STRAW_PLANE.sunk).toFixed(3), planeMax: +(floor + STRAW_PLANE.raise).toFixed(3)};
-  const strawMat = sb && doc.material("straw_mat", {diffuseColor: "0.85 0.72 0.4 1"});
-  const plane = (name, t, mat) => shape(name, {translation: [t.plane[0], t.planeMax, t.plane[1]], shapeId: doc.shape(name, planeQuad(...t.size, t.turn)), castsShadows: false, receiveShadows: true, materialIds: mat});
+  const strawMat = sb && doc.material("straw_mat", {}, STRAW_MAPS);
+  const plane = (name, t, mat, tile = 0) => shape(name, {translation: [t.plane[0], t.planeMax, t.plane[1]], shapeId: doc.shape(name, tile ? tiled(planeQuad(...t.size, t.turn), t.size, tile) : planeQuad(...t.size, t.turn)), castsShadows: false, receiveShadows: true, materialIds: mat});
   const places = (group, name, list) => tg(group, [0, 0, 0], list.map((q, i) => tg(`${name}${i + 1}`, q.pos, [], {rotation: [0, q.rot, 0]})));
   const blocker = (b, i) => c.box(i ? `navmeshBlocker${i + 1}` : "navmeshBlocker", b, {static: true, collisionFilterGroup: "0x800000", collisionFilterMask: "0x1", buildNavMeshMask: "0xfe"});
   const nodes = [tg(cfg.animal === "COW" ? "cowFeatures" : "animalFeatures", [0, 0, 0], [
@@ -245,7 +249,7 @@ export function cowScene(c, y, cfg, n, {rects, clear, ground, under, troughs = f
     ...(y.feedTrough ? [plane("foodPlane", y.feedTrough, forage), places("foodPlaces", "foodPlace", y.foodPlaces)] : []),
     ...(y.waterTrough ? [plane("waterPlane", y.waterTrough, water), places("waterPlaces", "waterPlace", y.waterPlaces)] : []),
     // The straw area, as the base game's cow barn has it: a store, the box that straw is unloaded into (solid, like the feed pad: unloading finds it with a raycast) and the plane that rises with the straw.
-    ...(sb ? [tg("storage", [0, 0, 0]), c.box("exactFillRootNodeStraw", {center: [sb.center[0], straw.planeMax + STRAW_FILL.above + STRAW_FILL.thick / 2, sb.center[2]], size: [sb.size[0], STRAW_FILL.thick, sb.size[2]]}, {static: true, collisionFilterGroup: "0x40000000", collisionFilterMask: "0x20000000"}), plane("strawPlane", straw, strawMat)] : []),
+    ...(sb ? [tg("storage", [0, 0, 0]), c.box("exactFillRootNodeStraw", {center: [sb.center[0], straw.planeMax + STRAW_FILL.above + STRAW_FILL.thick / 2, sb.center[2]], size: [sb.size[0], STRAW_FILL.thick, sb.size[2]]}, {static: true, collisionFilterGroup: "0x40000000", collisionFilterMask: "0x20000000"}), plane("strawPlane", straw, strawMat, 1.5)] : []),
     // Like the base game's cow barn: the barn and troughs are cut out of the walking area made from the fence.
     // (animals that can go inside: a walking mesh of the whole area, like the base game's big barns; else the area made from the fence minus the blockers)
     tg("navigationRootNode", [0, 0, 0], y.nav

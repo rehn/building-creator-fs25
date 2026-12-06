@@ -144,3 +144,13 @@ test("a straw area and a shared object (a workshop) make one type of the mod's o
   assert.ok(d.includes('parent="cowHusbandryBarn"') && /workshop/i.test(d), d);
   assert.ok(type.includes("Workshop"), type);
 });
+
+// ---- the plane has the game's straw bed texture (Lars's screenshot, 2026-12-06: a flat pale yellow rectangle came up in the barn) ----
+test("the straw plane uses the game's own strawBed maps, tiled over the plane", async () => {
+  const {files} = await makeModPackage({name: "Kogården", posts, objects: withStraw(yard("cows"), {w: 10, d: 6}), animal: "cows", cows: 12});
+  const i3d = text(files.get("house.i3d"));
+  for (const k of ["diffuse", "normal", "specular"]) assert.ok(i3d.includes(`filename="$data/placeables/rudolfHormann/shared/strawBed_${k}.png"`), k);
+  const mat = i3d.match(/<Material name="straw_mat"[^>]*>[\s\S]*?<\/Material>/)[0];
+  assert.ok(/<Texture fileId/.test(mat) && /<Normalmap fileId/.test(mat) && /<Glossmap fileId/.test(mat), mat);
+  assert.equal([...files.keys()].some(k => /straw/i.test(k) && /dds$/.test(k)), false, "nothing of its own to ship");
+});
