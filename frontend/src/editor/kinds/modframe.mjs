@@ -30,6 +30,12 @@ export const countOf = p => {
   const a = animalOf(p);
   return a === "hens" ? hensOf(p) : Math.max(1, Math.min(YARDS[a].max, Math.round(+p[a]) || 1));
 };
+/**
+ * The cow pen has no straw of its own: with a straw area the game read `<straw>` and the unloading station of the XML and did nothing with them (the game log: no warning, no straw on the ground, none in
+ * the info box), so the mod's type gets the specialization that does it (a type the mod defines, kinds/gameobjects.mjs sharedPlaceable). The name is the game's (PlaceableHusbandryStraw): not checked.
+ */
+export const STRAW_SPECIALIZATION = "husbandryStraw";
+const withStrawSpecialization = (base, p) => (objectOf(p, "straw") ? {...base, extraSpecializations: [STRAW_SPECIALIZATION], extraName: "Straw"} : base);
 /** The smallest fence the game makes a walking area for (the hen house's own limit). */
 const PASTURE = {minWidth: 12, depth: [6, 40]};
 const hasYard = p => !!objectOf(p, "food") && !!objectOf(p, "pasture");
@@ -107,7 +113,7 @@ export default {
     {k: "animal", label: "Animals", type: "select", options: [["hens", "Hens"], ["cows", "Cows"], ["sheep", "Sheep"]]}, {k: "pastureGround", label: "Ground in the pasture", type: "select", options: PASTURE_GROUNDS}]}],
   // the shed's workshop, the shared objects and the yard of the animals
   objects: {types: ["workshop", ...new Set([...HEN_TYPES, ...COW_TYPES, ...SHEEP_TYPES])], required: [], pasture: PASTURE, defaults: p => sharedDefaults(p, "workshop")},
-  placeable: p => (!hasYard(p) ? shed.placeable(p) : animalOf(p) === "hens" ? HEN_PLACEABLE : YARDS[animalOf(p)].placeable),
+  placeable: p => (!hasYard(p) ? shed.placeable(p) : animalOf(p) === "hens" ? HEN_PLACEABLE : withStrawSpecialization(YARDS[animalOf(p)].placeable, p)),
   description: p => (hasYard(p) ? `A farm of buildings with a ${{hens: "hen", cows: "cow", sheep: "sheep"}[animalOf(p)]} yard for ${countOf(p)} ${animalOf(p)}, made with House to i3d.` : "A mod made with House to i3d."),
   /** The hen yard's nodes and XML, when the mod has one (c: the export context, with the host). */
   scene(c) {

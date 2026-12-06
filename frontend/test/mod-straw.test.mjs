@@ -108,3 +108,29 @@ test("it is taken away on its own, but the whole yard goes with the cow yard", (
   assert.equal(groupOf("straw", "cows"), "cows");
   assert.deepEqual(removeGroup(objs, objs.find(q => q.type === "food").id, "cows"), [], "removing the yard takes the straw area too");
 });
+
+// ---- the type (the game log of a mod with a straw area: no warning, the straw ignored: cowHusbandryPasture has no husbandryStraw) ----
+const desc = async (objects, extra = {}) => { const r = await makeModPackage({name: "Kogården", posts, objects, animal: "cows", cows: 12, ...extra}); return {xml: text(r.files.get("house.xml")), desc: text(r.files.get("modDesc.xml"))}; };
+
+test("a cow yard with a straw area is a type of the mod's own: the cow pen with the husbandryStraw specialization", async () => {
+  const {xml, desc: d} = await desc(withStraw(yard("cows")));
+  const type = xml.match(/<placeable type="([^"]+)"/)[1];
+  assert.match(type, /\.cowHusbandryPastureWithStraw$/, type);
+  assert.ok(d.includes(`<type name="${type.split(".").pop()}" parent="cowHusbandryPasture"`), "the modDesc defines it on the cow pen");
+  assert.match(d, /<specialization name="husbandryStraw"\/>/);
+});
+
+test("without a straw area the type is the game's cow pen and the modDesc defines nothing, as before", async () => {
+  const {xml, desc: d} = await desc(yard("cows"));
+  assert.match(xml, /<placeable type="cowHusbandryPasture">/);
+  assert.doesNotMatch(d, /<placeableTypes>|husbandryStraw/);
+});
+
+test("a straw area and a shared object (a workshop) make one type with both specializations", async () => {
+  const shared = addGroup(yard("cows"), "workshop", settingsFor({width: 14, depth: 8, foundation: 0.3}), [20, 10]);
+  const {xml, desc: d} = await desc(withStraw(shared));
+  const type = xml.match(/<placeable type="([^"]+)"/)[1];
+  assert.equal((d.match(/<type name=/g) || []).length, 1, "one type");
+  assert.ok(/husbandryStraw/.test(d) && /workshop/i.test(d), d);
+  assert.ok(type.includes("Straw") && type.includes("Workshop"), type);
+});
