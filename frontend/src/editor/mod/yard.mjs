@@ -73,6 +73,8 @@ export const FOOD_PER_COW = 1700;
 export const STRAW_PER_COW = 425;
 /** A straw area's plane: it rises from SUNK under the floor of its box to RAISE above it (the base game's: from -0.185 to 0 round the barn's own floor). */
 export const STRAW_PLANE = {sunk: 0.14, raise: 0.04};
+/** The surface straw is spread onto (exactFillRootNodeStraw): a thin flat box a little over the plane's highest level, as the base game's (9 cm thick, 23 x 19 m, about 10 cm over the plane). */
+export const STRAW_FILL = {above: 0.06, thick: 0.08};
 /** Smallest starting pasture along the barn: cows need more room than hens. */
 export const COW_MIN_WIDTH = 16;
 export const cowCap = p => Math.max(1, Math.min(MAX_COWS, Math.floor(p.width * p.depth / M2_PER_COW + 1e-9)));
@@ -243,7 +245,7 @@ export function cowScene(c, y, cfg, n, {rects, clear, ground, under, troughs = f
     ...(y.feedTrough ? [plane("foodPlane", y.feedTrough, forage), places("foodPlaces", "foodPlace", y.foodPlaces)] : []),
     ...(y.waterTrough ? [plane("waterPlane", y.waterTrough, water), places("waterPlaces", "waterPlace", y.waterPlaces)] : []),
     // The straw area, as the base game's cow barn has it: a store, the box that straw is unloaded into (solid, like the feed pad: unloading finds it with a raycast) and the plane that rises with the straw.
-    ...(sb ? [tg("storage", [0, 0, 0]), c.box("exactFillRootNodeStraw", sb, {static: true, collisionFilterGroup: "0x40000000", collisionFilterMask: "0x20000000"}), plane("strawPlane", straw, strawMat)] : []),
+    ...(sb ? [tg("storage", [0, 0, 0]), c.box("exactFillRootNodeStraw", {center: [sb.center[0], straw.planeMax + STRAW_FILL.above + STRAW_FILL.thick / 2, sb.center[2]], size: [sb.size[0], STRAW_FILL.thick, sb.size[2]]}, {static: true, collisionFilterGroup: "0x40000000", collisionFilterMask: "0x20000000"}), plane("strawPlane", straw, strawMat)] : []),
     // Like the base game's cow barn: the barn and troughs are cut out of the walking area made from the fence.
     // (animals that can go inside: a walking mesh of the whole area, like the base game's big barns; else the area made from the fence minus the blockers)
     tg("navigationRootNode", [0, 0, 0], y.nav

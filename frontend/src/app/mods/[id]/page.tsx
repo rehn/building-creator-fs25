@@ -375,7 +375,7 @@ export default function ModPage() {
   function addOptionalObject(type: string) {
     const door = entranceBuilding(draft.map(p => ({ kind: p.kind, rot: p.rot, data: datas.current.get(p.ref) })));
     const a = door.index >= 0 ? around(draft[door.index].id) : around();
-    const next: ModObject[] = addOptional(objects, type, animal, a.at);
+    const next: ModObject[] = addOptional(objects, type, animal, a.at, a.foundation);
     if (next === objects) return;
     setObjects(next);
     save({ objects: next });
