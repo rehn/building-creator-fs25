@@ -177,16 +177,16 @@ export function sharedScene(c) {
  * mod: the mod's name (the game puts it in front of a type the mod defines); left out, the type is named without it (the snippet).
  */
 export function sharedPlaceable(p, base, mod = "", kind = null) {
-  const has = sharedOf(p, kind);
-  if (!has.length) return {...base, modType: null};
+  const has = sharedOf(p, kind), extra = base.extraSpecializations || [];   // (extra: what the kind needs on top of its own type, with extraName in the name of the type)
+  if (!has.length && !extra.length) return {...base, modType: null};
   const fns = [...new Set([].concat(base.fn).filter(f => f !== "$l10n_function_decoration").concat(has.map(t => SHARED[t].fn)).filter(Boolean))];
   if (!fns.length) fns.push("$l10n_function_decoration");
   const notes = [base.note, ...has.map(t => SHARED[t].note)].filter(Boolean);
   if (has.length === 1 && base.type === "simplePlaceable" && SHARED[has[0]].gameType) return {...base, type: SHARED[has[0]].gameType, fn: fns, note: SHARED[has[0]].note, modType: null};
   const local = base.type.split(".").pop();   // (a type the kind defines for the mod is `<mod>.<name>`)
   const have = new Set(GAME_TYPES[base.type] || []);
-  const specializations = [...new Set(has.flatMap(t => SHARED[t].specializations))].filter(s => !have.has(s));
-  const name = local.replace(/[^A-Za-z0-9]/g, "") + "With" + has.map(t => SHARED[t].name).join("And");
+  const specializations = [...new Set([...extra, ...has.flatMap(t => SHARED[t].specializations)])].filter(s => !have.has(s));
+  const name = local.replace(/[^A-Za-z0-9]/g, "") + "With" + [base.extraName, ...has.map(t => SHARED[t].name)].filter(Boolean).join("And");
   const modType = {name, parent: base.type, specializations};
   return {...base, type: mod ? `${mod}.${name}` : name, fn: fns, note: notes.join(" "), modType};
 }
