@@ -28,8 +28,8 @@ test("a cow yard with a straw area has the game's straw nodes and XML, in the or
   const xml = text(files.get("house.xml")), i3d = text(files.get("house.i3d"));
   for (const n of ["strawPlane", "exactFillRootNodeStraw", "storage"]) assert.ok(i3d.includes(`name="${n}"`), n + " is a node");
   // (as cowBarnMedium: the store holds STRAW and MANURE with room for none of it itself, a manure heap in reach is the room; the station has a trigger without a node that takes the manure the straw becomes)
-  assert.match(xml, /<storage node="storage" fillTypes="STRAW MANURE" isExtension="false">\s*<capacity fillType="STRAW" capacity="\d+"\/>\s*<capacity fillType="MANURE" capacity="0"\/>\s*<\/storage>/);
-  assert.match(xml, /<unloadingStation [^>]*>\s*<unloadTrigger exactFillRootNode="exactFillRootNodeStraw" fillTypes="STRAW"\/>\s*<unloadTrigger fillTypes="MANURE"\/>\s*<\/unloadingStation>/);
+  assert.match(xml, /<storage node="storage" fillTypes="LIQUIDMANURE STRAW MANURE" isExtension="false">\s*<capacity fillType="STRAW" capacity="\d+"\/>\s*<capacity fillType="MANURE" capacity="0"\/>\s*<capacity fillType="LIQUIDMANURE" capacity="0"\/>\s*<\/storage>/);
+  assert.match(xml, /<unloadingStation [^>]*>\s*<unloadTrigger exactFillRootNode="exactFillRootNodeStraw" fillTypes="STRAW"\/>\s*<unloadTrigger fillTypes="MANURE LIQUIDMANURE"\/>\s*<\/unloadingStation>/);
   assert.match(xml, /<straw>\s*<manure factor="1.5"\/>\s*<strawPlane node="strawPlane" minY="-?[\d.]+" maxY="-?[\d.]+" colorChange="false"\/>/);
   const at = s => xml.indexOf(s);
   assert.ok(at("<storage ") < at("<animals ") && at("<unloadingStation") < at("<animals "), "storage and unloading station before the animals, as in cowBarnMedium");
@@ -116,12 +116,18 @@ test("it is taken away on its own, but the whole yard goes with the cow yard", (
 // ---- the type (the game log of a mod with a straw area: no warning, the straw ignored: cowHusbandryPasture has no husbandryStraw) ----
 const desc = async (objects, extra = {}) => { const r = await makeModPackage({name: "Kogården", posts, objects, animal: "cows", cows: 12, ...extra}); return {xml: text(r.files.get("house.xml")), desc: text(r.files.get("modDesc.xml"))}; };
 
-test("a cow yard with a straw area is a type of the mod's own: the cow pen with the husbandryStraw specialization", async () => {
+test("a cow yard with a straw area is the game's cow barn type (it has the straw), and the modDesc defines nothing", async () => {
   const {xml, desc: d} = await desc(withStraw(yard("cows")));
-  const type = xml.match(/<placeable type="([^"]+)"/)[1];
-  assert.match(type, /\.cowHusbandryPastureWithStraw$/, type);
-  assert.ok(d.includes(`<type name="${type.split(".").pop()}" parent="cowHusbandryPasture"`), "the modDesc defines it on the cow pen");
-  assert.match(d, /<specialization name="husbandryStraw"\/>/);
+  assert.match(xml, /<placeable type="cowHusbandryBarn">/);
+  assert.doesNotMatch(d, /<placeableTypes>|husbandryStraw/);
+});
+
+test("the store and station are the base cow barn's: liquid manure too, and a loading station for the straw", async () => {
+  const {xml} = await desc(withStraw(yard("cows")));
+  assert.match(xml, /<storage node="storage" fillTypes="LIQUIDMANURE STRAW MANURE"/);
+  assert.match(xml, /<capacity fillType="LIQUIDMANURE" capacity="0"\/>/);
+  assert.match(xml, /<unloadTrigger fillTypes="MANURE LIQUIDMANURE"\/>/);
+  assert.match(xml, /<loadingStation supportsExtension="true" storageRadius="50" fillTypes="STRAW"\/>/);
 });
 
 test("without a straw area the type is the game's cow pen and the modDesc defines nothing, as before", async () => {
@@ -130,11 +136,11 @@ test("without a straw area the type is the game's cow pen and the modDesc define
   assert.doesNotMatch(d, /<placeableTypes>|husbandryStraw/);
 });
 
-test("a straw area and a shared object (a workshop) make one type with both specializations", async () => {
+test("a straw area and a shared object (a workshop) make one type of the mod's own on the cow barn", async () => {
   const shared = addGroup(yard("cows"), "workshop", settingsFor({width: 14, depth: 8, foundation: 0.3}), [20, 10]);
   const {xml, desc: d} = await desc(withStraw(shared));
   const type = xml.match(/<placeable type="([^"]+)"/)[1];
   assert.equal((d.match(/<type name=/g) || []).length, 1, "one type");
-  assert.ok(/husbandryStraw/.test(d) && /workshop/i.test(d), d);
-  assert.ok(type.includes("Straw") && type.includes("Workshop"), type);
+  assert.ok(d.includes('parent="cowHusbandryBarn"') && /workshop/i.test(d), d);
+  assert.ok(type.includes("Workshop"), type);
 });
