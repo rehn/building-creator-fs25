@@ -282,14 +282,16 @@ ${y.bales ? `        <triggerMarker node="markerBales" filename="$data/shared/as
     <infoTrigger triggerNode="infoTrigger"/>
 
     <husbandry saveId="Animals_${cfg.animal}" hasStatistics="false">
-${sb ? `        <storage node="storage" fillTypes="STRAW MANURE" isExtension="false">
+${sb ? `        <storage node="storage" fillTypes="LIQUIDMANURE STRAW MANURE" isExtension="false">
             <capacity fillType="STRAW" capacity="${n * STRAW_PER_COW}"/>
             <capacity fillType="MANURE" capacity="0"/>
+            <capacity fillType="LIQUIDMANURE" capacity="0"/>
         </storage>
         <unloadingStation supportsExtension="true" storageRadius="50" hideFromPricesMenu="true">
             <unloadTrigger exactFillRootNode="exactFillRootNodeStraw" fillTypes="STRAW"/>
-            <unloadTrigger fillTypes="MANURE"/>
+            <unloadTrigger fillTypes="MANURE LIQUIDMANURE"/>
         </unloadingStation>
+        <loadingStation supportsExtension="true" storageRadius="50" fillTypes="STRAW"/>
 ` : ""}        <!-- The walking area is made from the fence when the barn is placed; the barn and troughs are blocked out. -->
         <animals type="${cfg.animal}" baseMaxNumAnimals="${n}" maxNumAnimals="${n}">
             ${y.nav ? '<navigation rootNode="navigationRootNode" shape="navigationMeshShape"/>' : '<navigation rootNode="navigationRootNode"/>'}
