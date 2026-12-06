@@ -50,11 +50,11 @@ export const OPTIONAL = {cows: ["straw"]};
 /** The optional objects the mod can add now: its yard is of that animal and it has none of the type yet. */
 export const optionalFree = (objects, animal) => (animal in ANIMALS && has(objects, animal) ? (OPTIONAL[animal] || []).filter(t => !objects.some(o => o.type === t)) : []);
 export const isOptional = (type, animal) => (OPTIONAL[animal] || []).includes(type);
-/** The objects with an optional one added (as big as its type starts, its middle at the point [x, z]); the same list if it can't be added. */
-export function addOptional(objects, type, animal, at = [0, 0]) {
+/** The objects with an optional one added (as big as its type starts, its middle at the point [x, z], its bottom y up: the floor of the building); the same list if it can't be added. */
+export function addOptional(objects, type, animal, at = [0, 0], y = 0) {
   if (!optionalFree(objects, animal).includes(type)) return objects;
   const [w, d, h] = OBJECT_TYPES[type].size;
-  return [...objects, {id: objects.reduce((m, o) => Math.max(m, o.id), 0) + 1, type, x: round(at[0]), z: round(at[1]), w, d, h, ix: 0, iz: 0}];
+  return [...objects, {id: objects.reduce((m, o) => Math.max(m, o.id), 0) + 1, type, x: round(at[0]), z: round(at[1]), ...(y > 0 ? {y: round(y)} : {}), w, d, h, ix: 0, iz: 0}];
 }
 /** The objects without the one with this id (and nothing else). */
 export const removeOne = (objects, id) => objects.filter(o => o.id !== id);

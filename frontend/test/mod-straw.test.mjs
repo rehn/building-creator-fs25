@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeModPackage } from "../src/editor/modExport.mjs";
+import { readShapes } from "../src/editor/shapes.mjs";
 import { addGroup, settingsFor, GROUPS } from "../src/lib/modObjects.mjs";
 import { OBJECT_TYPES, objectProblems } from "../src/editor/objects.mjs";
 import { COW_TYPES, SHEEP_TYPES, HEN_TYPES } from "../src/editor/kinds/modframe.mjs";
@@ -10,7 +11,7 @@ import { COW_TYPES, SHEEP_TYPES, HEN_TYPES } from "../src/editor/kinds/modframe.
 const text = bytes => (typeof bytes === "string" ? bytes : Buffer.from(bytes).toString("latin1"));
 const posts = [{id: "a", kind: "building", name: "Ladugården", x: 20, z: 10, y: 0, rot: 0, data: {kind: "shed", width: 14, depth: 8, foundation: 0.3, doorStyle: "hole"}}];
 const yard = group => addGroup([], group, settingsFor({width: 14, depth: 8, foundation: 0.3}), [20, 10]);
-const withStraw = (objects, extra = {}) => [...objects, {id: Math.max(...objects.map(o => o.id)) + 1, type: "straw", x: 20, z: 10, w: 8, d: 4, h: 2, ...extra}];
+const withStraw = (objects, extra = {}) => [...objects, {id: Math.max(...objects.map(o => o.id)) + 1, type: "straw", x: 20, z: 10, w: 8, d: 4, h: 0.3, ...extra}];
 const nodesOf = xml => [...xml.matchAll(/(?:node|triggerNode|exactFillRootNode|rootNode)="([A-Za-z0-9_]+)"/g)].map(m => m[1]).filter(n => n !== "0");
 
 test("the straw area is an optional object of the cows only, and the mod does not start with one", () => {
@@ -50,6 +51,18 @@ test("the straw plane rises from under the floor to just above it, over the box"
   assert.match(i3d.match(/<Shape name="exactFillRootNodeStraw"[^>]*>/)[0], /collisionFilterGroup="0x40000000"[^>]*collisionFilterMask="0x20000000"|collisionFilterMask="0x20000000"[^>]*collisionFilterGroup="0x40000000"/, "solid for the unloading raycast, like the feed pad");
 });
 
+test("the spread surface is a thin flat box over the floor, as in the base barn (23 x 19 m and 9 cm high), whatever height the object has", async () => {
+  const objs = withStraw(yard("cows"), {w: 10, d: 6, h: 2, y: 0.3});
+  const {files} = await makeModPackage({name: "Kogården", posts, objects: objs, animal: "cows", cows: 12});
+  const i3d = text(files.get("house.i3d")), shapes = readShapes(new Uint8Array(files.get("house.i3d.shapes")));
+  const node = i3d.match(/<Shape name="exactFillRootNodeStraw"[^>]*>/)[0], id = +node.match(/shapeId="(\d+)"/)[1], at = node.match(/translation="([^"]+)"/)[1].split(" ").map(Number);
+  const sh = shapes.find(q => q.id === id), lo = [0, 1, 2].map(a => Math.min(...sh.positions.filter((_, k) => k % 3 === a))), hi = [0, 1, 2].map(a => Math.max(...sh.positions.filter((_, k) => k % 3 === a)));
+  assert.ok(hi[0] - lo[0] > 9.9 && hi[0] - lo[0] < 10.1 && hi[2] - lo[2] > 5.9 && hi[2] - lo[2] < 6.1, "the box's width and depth");
+  assert.ok(hi[1] - lo[1] > 0.05 && hi[1] - lo[1] < 0.15, `thin: ${(hi[1] - lo[1]).toFixed(3)} m, not the 2 m of the object`);
+  const floor = 0.3, bottom = at[1] + lo[1];
+  assert.ok(bottom > floor + 0.05 && bottom < floor + 0.2, `a little over the straw's highest level (the floor ${floor}, the surface from ${bottom.toFixed(3)})`);
+});
+
 test("without a straw area nothing of it is written, so a mod made before is unchanged", async () => {
   const {files} = await makeModPackage({name: "Kogården", posts, objects: yard("cows"), animal: "cows", cows: 18});
   const xml = text(files.get("house.xml")), i3d = text(files.get("house.i3d"));
@@ -78,7 +91,9 @@ test("the straw area is offered to a mod with a cow yard that has none, and to n
 });
 
 test("adding it puts a box of its own size at the point, and the mod is written with it", async () => {
-  const objs = addOptional(yard("cows"), "straw", "cows", [21.25, 11]), o = objs.find(q => q.type === "straw");
+  const objs = addOptional(yard("cows"), "straw", "cows", [21.25, 11], 0.3), o = objs.find(q => q.type === "straw");
+  assert.equal(o.y, 0.3, "on the floor of the building (its foundation)");
+  assert.equal(addOptional(yard("cows"), "straw", "cows", [0, 0]).find(q => q.type === "straw").y, undefined, "on the ground when there is no foundation");
   assert.ok(o && o.x === 21.25 && o.z === 11 && [o.w, o.d, o.h].join() === OBJECT_TYPES.straw.size.join(), JSON.stringify(o));
   assert.equal(new Set(objs.map(q => q.id)).size, objs.length, "its own id");
   assert.equal(addOptional(objs, "straw", "cows", [0, 0]), objs, "not twice");
