@@ -13,6 +13,7 @@ import { usePanelSizes } from "@/components/usePanelSizes";
 import { t } from "@/i18n/index.mjs";
 import { KINDS, sanitize, modName } from "@/editor/model.mjs";
 import { OBJECT_TYPES, OBJECT_LIMITS } from "@/editor/objects.mjs";
+import { usableTypes, typeInfo, autoType, objectProblemsOf } from "@/editor/mod/husbandryTypes.mjs";
 import { createModView } from "@/editor/modView.mjs";
 import { projectGroups, boundsOf, footprint, turnedBy, mapKey, proceduralPicture, feetOf, buildingFeet, stretchCuts } from "@/editor/modPlan.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -106,14 +107,14 @@ export default function ModPage() {
   }, [mod]);
 
   /** Saves the buildings and props and/or the game objects (the answer has the ids and the names); a change made somewhere else is not overwritten but read again. */
-  async function save(patch: { items?: ModPost[]; objects?: ModObject[]; count?: number; animal?: string; inside?: string | null }) {
+  async function save(patch: { items?: ModPost[]; objects?: ModObject[]; count?: number; animal?: string; inside?: string | null; husbandryType?: string }) {
     const m = modRef.current;
     if (!m) return;
     setBusy(true); setError("");
     try {
       const made = await api.updateMod(m.id, {
         ...(patch.items ? { items: payload(patch.items) } : {}),
-        ...(patch.objects || patch.count || patch.animal || "inside" in patch ? { data: { ...(m.data ?? {}), ...(patch.objects ? { objects: patch.objects } : {}), ...(patch.animal ? { animal: patch.animal } : {}), ...(patch.count ? { [patch.animal ?? animalOfData(m.data)]: patch.count } : {}), ...("inside" in patch ? { inside: patch.inside } : {}) } } : {}),
+        ...(patch.objects || patch.count || patch.animal || "inside" in patch || "husbandryType" in patch ? { data: { ...(m.data ?? {}), ...(patch.objects ? { objects: patch.objects } : {}), ...(patch.animal ? { animal: patch.animal } : {}), ...(patch.count ? { [patch.animal ?? animalOfData(m.data)]: patch.count } : {}), ...("inside" in patch ? { inside: patch.inside } : {}), ...("husbandryType" in patch ? { husbandryType: patch.husbandryType } : {}) } } : {}),
         version: m.version,
       });
       setMod(made);
@@ -238,7 +239,7 @@ export default function ModPage() {
         posts.push({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, y: p.y ?? 0, rot: p.rot, data });
       }
       const pkg = await makeModPackage({
-        name: m.name, author: user?.name ?? "", posts, objects: objs, animal: mAnimal, ...mCounts, inside: mInside,
+        name: m.name, author: user?.name ?? "", posts, objects: objs, animal: mAnimal, husbandryType: typeof m.data?.husbandryType === "string" ? m.data.husbandryType : "", ...mCounts, inside: mInside,
         // the icon and the shop picture: a snapshot of the 3D view (the game does not load a mod without an icon)
         pictures: leaving ? leaving.pictures : view.current ? { icon: view.current.picture(256), store: view.current.picture(512) } : null,
         // the user's textures a prop is made of: their diffuse and normal maps from the server
@@ -500,6 +501,27 @@ export default function ModPage() {
                 {made && made.warnings.map(w => <p className="error" key={w}>{w}</p>)}
               </section>
               {animalsCard}
+              {hasYard && (() => {
+                const chosen = typeof mod.data?.husbandryType === "string" ? mod.data.husbandryType : "";
+                const usable = usableTypes(animal) as { name: string }[], valid = usable.some(x => x.name === chosen) ? chosen : "";
+                const auto = autoType(animal, objects) as string, shown = valid || auto, info = typeInfo(shown) as { functions: { label: string }[]; objects: string[] } | null;
+                const problems = objectProblemsOf(shown, objects) as string[];
+                return (
+                  <section className="hx-card">
+                    <h3 className="hx-card-h">{t("Husbandry type")}</h3>
+                    <label className="stack">{t("Type of the animal yard")}
+                      <select value={valid} onChange={e => save({ husbandryType: e.target.value })} disabled={busy}>
+                        <option value="">{t("Automatic")} ({auto})</option>
+                        {usable.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+                      </select>
+                    </label>
+                    {info && <p className="hint">{t("The type has")}: {info.functions.map(f => t(f.label)).join(", ")}.</p>}
+                    {info && <p className="hint">{t("The game reads these game objects for it")}: {info.objects.map(typeName).join(", ")}.</p>}
+                    {problems.map(o => <p className="error" key={o}>{t("{type} does not read the {object}: the game ignores it.", { type: shown, object: typeName(o) })}</p>)}
+                    <p className="hint">{t("Read from the game's list of placeable types. Not tried in the game.")}</p>
+                  </section>
+                );
+              })()}
               <section className="hx-card">
                 <h3 className="hx-card-h">{t("Add to the mod")}</h3>
                 <div className="starttabs sub" role="tablist" aria-label={t("What to add")}>

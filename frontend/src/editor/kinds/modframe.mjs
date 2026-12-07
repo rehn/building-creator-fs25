@@ -11,6 +11,7 @@ import { insideNav } from "./modinside.mjs";
 import { KEEP } from "../walkarea.mjs";
 import { objectOf, objectsOf, boxOf, iconOf, pastureOf } from "../objects.mjs";
 import { sharedDefaults, turnNodes } from "./gameobjects.mjs";
+import { HUSBANDRY_TYPES, usableTypes } from "../mod/husbandryTypes.mjs";
 
 /** The nodes (by name) of each object of the hen yard that turn with it: what belongs to its box (the fence does not turn; the troughs are turned in their own way, chicken.mjs drawTrough). */
 const HEN_PARTS = {food: ["exactFillRootNodeFood", "markerFood"], bales: ["baleTrigger", "markerBales"], loading: ["loadingTrigger", "markerAnimals", "teleportNode"], info: ["infoTrigger"],
@@ -36,6 +37,8 @@ export const countOf = p => {
  */
 export const STRAW_TYPE = "cowHusbandryBarn";   // (the game's cow barn without milk: read from its cowBarn; it has the straw, the cow pen does not)
 const withStrawType = (base, p) => (objectOf(p, "straw") ? {...base, type: STRAW_TYPE} : base);
+/** The type the person chose for the mod's yard when it is one of its animals' that the app writes all the parts of (husbandryTypes.mjs usableTypes), else null: the app chooses. */
+const chosenType = p => (p.husbandryType && usableTypes(p.animal).some(t => t.name === p.husbandryType) ? p.husbandryType : null);
 /** The smallest fence the game makes a walking area for (the hen house's own limit). */
 const PASTURE = {minWidth: 12, depth: [6, 40]};
 const hasYard = p => !!objectOf(p, "food") && !!objectOf(p, "pasture");
@@ -108,12 +111,16 @@ export default {
   plural: "Mods",
   presets: [],
   hosted: true,
-  defaults: {...shed.defaults, hens: 30, cows: 12, sheep: 20, animal: "hens", pastureGround: "grass"},
+  defaults: {...shed.defaults, hens: 30, cows: 12, sheep: 20, animal: "hens", husbandryType: "", pastureGround: "grass"},
   sections: [...shed.sections, {title: "Chickens", tab: "game", fields: [{k: "hens", label: "Hens", min: 1, max: MAX_HENS, step: 1}, {k: "cows", label: "Cows", min: 1, max: MAX_COWS, step: 1}, {k: "sheep", label: "Sheep", min: 1, max: MAX_SHEEP, step: 1},
-    {k: "animal", label: "Animals", type: "select", options: [["hens", "Hens"], ["cows", "Cows"], ["sheep", "Sheep"]]}, {k: "pastureGround", label: "Ground in the pasture", type: "select", options: PASTURE_GROUNDS}]}],
+    {k: "animal", label: "Animals", type: "select", options: [["hens", "Hens"], ["cows", "Cows"], ["sheep", "Sheep"]]}, {k: "husbandryType", label: "Type in the game (empty: the app chooses)", type: "select", options: [["", "Automatic"], ...Object.keys(HUSBANDRY_TYPES).map(n => [n, n])]}, {k: "pastureGround", label: "Ground in the pasture", type: "select", options: PASTURE_GROUNDS}]}],
   // the shed's workshop, the shared objects and the yard of the animals
   objects: {types: ["workshop", ...new Set([...HEN_TYPES, ...COW_TYPES, ...SHEEP_TYPES])], required: [], pasture: PASTURE, defaults: p => sharedDefaults(p, "workshop")},
-  placeable: p => (!hasYard(p) ? shed.placeable(p) : animalOf(p) === "hens" ? HEN_PLACEABLE : withStrawType(YARDS[animalOf(p)].placeable, p)),
+  placeable: p => {
+    if (!hasYard(p)) return shed.placeable(p);
+    const base = animalOf(p) === "hens" ? HEN_PLACEABLE : withStrawType(YARDS[animalOf(p)].placeable, p), chosen = chosenType(p);
+    return chosen ? {...base, type: chosen} : base;
+  },
   description: p => (hasYard(p) ? `A farm of buildings with a ${{hens: "hen", cows: "cow", sheep: "sheep"}[animalOf(p)]} yard for ${countOf(p)} ${animalOf(p)}, made with House to i3d.` : "A mod made with House to i3d."),
   /** The hen yard's nodes and XML, when the mod has one (c: the export context, with the host). */
   scene(c) {
