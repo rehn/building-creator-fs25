@@ -40,15 +40,16 @@ test("a cow yard with a straw area has the game's straw nodes and XML, in the or
   assert.ok(cap >= 18 * 300 && cap <= 18 * 600, `the straw store is about 425 l a cow (${cap})`);
 });
 
-test("the straw plane is a bed that gets as thick as the base barn's (18.5 cm) and only an empty store hides it under the floor", async () => {
+test("the straw plane shows from the first litres: it starts a hair under the floor and gets about 14 cm thick when full", async () => {
   const objs = withStraw(yard("cows"), {y: 0.3});
   const {files} = await makeModPackage({name: "Kogården", posts, objects: objs, animal: "cows", cows: 12});
   const xml = text(files.get("house.xml")), i3d = text(files.get("house.i3d"));
   const m = xml.match(/<strawPlane node="strawPlane" minY="(-?[\d.]+)" maxY="(-?[\d.]+)"/), lo = +m[1], hi = +m[2];
-  assert.ok(Math.abs(hi - lo - 0.185) < 0.01, `a bed of 18.5 cm like the base barn's -0.185..0 (${lo}..${hi})`);
   const floor = 0.3, at = f => lo + (hi - lo) * f;   // the plane's level when the store is f full
-  assert.ok(lo < floor && lo > floor - 0.05, `empty: just under the floor (${lo})`);
-  assert.ok(at(0.25) > floor + 0.015, `a quarter full is already over the floor: ${(at(0.25) - floor).toFixed(3)} m`);
+  assert.ok(hi - lo > 0.12 && hi - lo < 0.16, `a bed of about 14 cm (${lo}..${hi})`);
+  assert.ok(lo < floor && lo > floor - 0.01, `empty: a hair under the floor (${lo})`);
+  assert.ok(at(0.05) > floor, `5 % full is already over the floor: ${(at(0.05) - floor).toFixed(4)} m`);
+  assert.ok(at(0.25) > floor + 0.025, `a quarter full: ${(at(0.25) - floor).toFixed(3)} m`);
   assert.ok(at(0.78) > floor + 0.1, `a bale of 4000 l in 12 cows' 5100 l (78 %) is a hand high: ${(at(0.78) - floor).toFixed(3)} m`);
   const node = i3d.match(/<Shape name="strawPlane"[^>]*>/)[0];
   assert.match(node, new RegExp(`translation="[-\\d.]+ ${hi} [-\\d.]+"`), "the node stands at the highest level, as the food plane does");

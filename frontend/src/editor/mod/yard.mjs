@@ -75,8 +75,8 @@ const STRAW_MAPS = ["diffuse", "normal", "specular"].map((k, i) => [["Texture", 
 const tiled = (g, [sx, sz], tile) => ({...g, uv: g.uv.map((v, k) => v * (k % 2 ? sz : sx) / tile)});
 /** The straw store per cow, in litres (the base game's cowBarnMedium: 21 375 l for 50 cows). */
 export const STRAW_PER_COW = 425;
-/** A straw area's plane is a bed that gets 18.5 cm thick (the base game's strawPlane: minY -0.185, maxY 0): from SUNK under the floor of its box when the store is empty to RAISE over it when it is full, so it shows as soon as there is straw. */
-export const STRAW_PLANE = {sunk: 0.02, raise: 0.165};
+/** A straw area's plane is a bed that gets 14.3 cm thick: from SUNK (3 mm) under the floor of its box when the store is empty to RAISE over it when it is full. The level is linear in the fill, and the store is big (425 l a cow), so the bed starts a hair under the floor to show from the first litres (Lars, 2026-12-06: with 2 cm under it nothing showed until about 10 000 l). */
+export const STRAW_PLANE = {sunk: 0.003, raise: 0.14};
 /** The surface straw is spread onto (exactFillRootNodeStraw): a thin flat box a little over the plane's highest level, as the base game's (9 cm thick, 23 x 19 m, about 10 cm over the plane). */
 export const STRAW_FILL = {above: 0.06, thick: 0.08};
 /** Smallest starting pasture along the barn: cows need more room than hens. */
