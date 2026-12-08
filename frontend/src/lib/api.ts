@@ -59,6 +59,8 @@ export interface ModObject {
   iz: number;
   /** The turn round the Y axis in degrees, about the middle (a trough); left out when 0. */
   turn?: number;
+  /** A manure heap: the id of the post (a building or prop of the mod) it looks like; none is the built-in bunker. */
+  look?: string;
   /** A fence has posts [[x, z] ...] instead of a box (its x, z, w, d and h are not there). */
   points?: [number, number][];
 }

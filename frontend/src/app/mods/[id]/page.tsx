@@ -25,7 +25,7 @@ import { FolderSelect } from "@/components/FolderSelect";
 import { useFolders } from "@/lib/useFolders";
 import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState, isEmpty } from "@/lib/mods.mjs";
 import { History } from "@/editor/layout.mjs";
-import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, MIN_POSTS } from "@/lib/modObjects.mjs";
+import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
 
 type Kind = { id: string; name: string };
 type Groups = ReturnType<typeof projectGroups>;
@@ -631,6 +631,30 @@ export default function ModPage() {
                   min={OBJECT_LIMITS[k][0]} max={OBJECT_LIMITS[k][1]} step={k === "x" || k === "z" ? 0.25 : 0.05}
                   onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { [k]: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { [k]: v }))} disabled={busy} />
               ))}
+              {object.type === "heap" && (() => {
+                // the look of the heap: the built-in bunker, or a building or prop of the mod (the box is then put on it, and the mod draws no walls of its own)
+                const looks = draft.filter(q => !q.missing && shapes[q.ref] && shapes[q.ref] !== "error");
+                const lookPost = object.look ? looks.find(q => q.id === object.look) : undefined;
+                const fit = (q: ModPost) => changeObjects(fitToPost(objects, object.id, { id: q.id, x: q.x, z: q.z, y: q.y ?? 0, rot: q.rot, bounds: (shapes[q.ref] as Shape).bounds }));
+                return (
+                  <>
+                    <label className="stack">{t("Looks like")}
+                      <select value={object.look ?? ""} onChange={e => { const q = looks.find(x => x.id === e.target.value); if (q) fit(q); else changeObjects(setObjectOf(objects, object.id, { look: "" })); }} disabled={busy}>
+                        <option value="">{t("The built-in bunker")}</option>
+                        {object.look && !lookPost && <option value={object.look} disabled>{t("A post that is not in the mod")}</option>}
+                        {looks.map(q => <option key={q.id} value={q.id} translate="no">{q.name}</option>)}
+                      </select>
+                    </label>
+                    {object.look && !lookPost && <p className="error" role="alert">{t("The building or prop this heap looks like is not in the mod any more, so the heap has no walls. Choose another or the built-in bunker.")}</p>}
+                    {lookPost && (
+                      <div className="row">
+                        <button type="button" onClick={() => fit(lookPost)} disabled={busy}>{t("Fit to post")}</button>
+                      </div>
+                    )}
+                    {lookPost && <p className="hint">{t("The box is put on the post, turned as it is: the post's +x side is the open side. After moving or turning the post, press Fit to post again. The mod writes the tip floor and the triggers. The walls and their collision come from the post.")}</p>}
+                  </>
+                );
+              })()}
               {!object.points && (   // (every game object turns round the Y axis, about its middle; the fence has its posts)
                 <>
                   <RangeField label={t("Turn")} value={object.turn ?? 0} min={0} max={360} step={1} unit="°" hardMin={0} hardMax={360}

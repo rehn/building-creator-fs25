@@ -62,5 +62,6 @@ Följer PLAN_MALLAR och PLAN_MOD: byggnader och rekvisita har ingen spellogik, d
 - **Bunker först** (ingen synlig hög, ingen `SOLIDMANURE`); stacken får ligga i samma mod som andra byggnader (och som en djurgård, med en varning att det inte är provat); utseendet är en *post*, vilken som helst
   (en byggnad eller en rekvisita, de är likadana poster i moden), och moden skriver då bara tip-golvet och triggers, väggarnas kollision kommer från postens egen. "Fit to prop" heter "Fit to post".
 - **Gjort (steg 4 i PLAN_FUNKTIONER, inte provat i spelet):** funktionen `manureheap` i registret (kategori Storage), spelobjektet `heap`, bunkern med nodträd, kollision och XML, varningen vid djurgård, tester. Se ARCHITECTURE.md "Manure heap".
-- **Kvar:** "Fit to post" (en post som utseende i stället för den inbyggda bunkern), att provas i spelet, den synliga högen, och att ta bort `internal/ownheap/` i kartappen (eget jobb där).
+- **Gjort (2026-12-08, inte provat i spelet):** "Fit to post": stackens `look` är id:t på en post, boxen läggs på postens gränser (vriden som posten), och moden skriver då bara tip-golvet och triggers. Se ARCHITECTURE.md "Manure heap".
+- **Kvar:** att provas i spelet, den synliga högen, och att ta bort `internal/ownheap/` i kartappen (eget jobb där).
 

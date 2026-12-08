@@ -1,6 +1,7 @@
 // The manure heap as a game function (docs/PLAN_GODSELSTACK.md, docs/PLAN_FUNKTIONER.md step 4): a concrete bunker with a floor and three walls, open on the +x side of its box (the box turns with the
 // object, like every object of a mod), where the player tips manure from a trailer (the tip area) and loads it with a loader (the loading trigger on the open side). The look is the bunker itself, drawn
-// here; to use a building or a prop for it the mod page will get a Fit to post button (not built yet).
+// here; with a look (o.look: the id of a building or a prop of the mod, put there by the mod page's Fit to post button) the post is the look and has the walls' collision itself, so the bunker's floor, walls and
+// wall collision are left out and only the tip floor and the triggers are written (docs/PLAN_GODSELSTACK.md).
 // The nodes and the XML follow what the map app's own bunker (fs25map-creator internal/ownheap) took from the game's manureHeap template (data/placeables/brandless/manureHeap): <manureHeap> with a tip
 // area and its activation trigger, a clear area, a loading station with one load trigger for MANURE, a LOADING hotspot, a load marker and an info trigger; trigger filters 0x20000000 with mask 0x40000000
 // (loading) and 0x110000 (activation, info); wall collision 0x1034 / 0xfffffbff with the collisionHeight attribute; tipCollision and tipCollisionWall 0x8 / 0x1. The nodes are named, so the XML names them
@@ -41,15 +42,16 @@ export function heapScene(c) {
   const xi = cx - hw + WALL, xe = cx + hw, zi0 = cz - hd + WALL, zi1 = cz + hd - WALL;   // (the inside: from the back wall to the open side, between the side walls)
   const walls = [box(cx - hw, xi, y0, y0 + h, cz - hd, cz + hd), box(xi, xe, y0, y0 + h, cz - hd, zi0), box(xi, xe, y0, y0 + h, zi1, cz + hd)];   // (back, then the two sides)
   const [mx, my, mz] = iconOf(o), loadX = cx + hw + 4.9 / 2 - 1;
+  const own = !o.look;   // (the bunker is drawn here unless a post is its look)
   const concrete = "#9a9a94";
   const wallAttrs = {static: true, collisionFilterGroup: "0x1034", collisionFilterMask: "0xfffffbff", userAttributes: [["collisionHeight", "float", String(h)]]};
   const tipAttrs = {static: true, collisionFilterGroup: "0x8", collisionFilterMask: "0x1"};
   const nodes = [tg("manureHeap", [0, 0, 0], [
-    tg("heapVisuals", [0, 0, 0], [c.solid("heapFloor", box(cx - hw, xe, y0, y0 + FLOOR, cz - hd, cz + hd), concrete), ...walls.map((b, i) => c.solid(`heapWall${i + 1}`, b, concrete))]),
+    ...(own ? [tg("heapVisuals", [0, 0, 0], [c.solid("heapFloor", box(cx - hw, xe, y0, y0 + FLOOR, cz - hd, cz + hd), concrete), ...walls.map((b, i) => c.solid(`heapWall${i + 1}`, b, concrete))])] : []),
     tg("heapCollisions", [0, 0, 0], [
-      ...walls.map((b, i) => c.box(`heapWallCollision${i + 1}`, b, wallAttrs)),
+      ...(own ? walls.map((b, i) => c.box(`heapWallCollision${i + 1}`, b, wallAttrs)) : []),
       c.box("tipCollision", box(xi, xe, y0, y0 + 0.1, zi0, zi1), tipAttrs),
-      ...walls.map((b, i) => c.box(`tipCollisionWall${i + 1}`, b, tipAttrs)),
+      ...(own ? walls.map((b, i) => c.box(`tipCollisionWall${i + 1}`, b, tipAttrs)) : []),
     ]),
     tg("tipArea", [0, 0, 0], [rect("tipArea", xi, xe, y0 + FLOOR, zi0, zi1)]),
     c.box("activationTrigger", box(xi, xe, y0, y0 + h + 1, zi0, zi1), c.trigger("0x20000000", "0x110000")),

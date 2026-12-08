@@ -153,8 +153,19 @@ export function setObjectOf(objects, objectId, patch) {
     if (patch.turn !== undefined && Number.isFinite(+patch.turn)) next.turn = Math.round((((+patch.turn % 360) + 360) % 360) * 10) / 10 % 360;   // (round the Y axis, degrees, as a post turns)
     if (!next.turn) delete next.turn;
     if (!next.y) delete next.y;   // (0 is how an object on the ground is kept)
+    if (patch.look !== undefined) { if (patch.look) next.look = String(patch.look); else delete next.look; }   // (a heap: the id of the post it looks like; none is the built-in bunker)
     return next;
   });
+}
+
+/**
+ * The heap object put on a post (post: {id, x, z, y, rot, bounds}): the box is the post's bounds, turned as the post is, so the post's +x is the heap's open side; its look becomes the post.
+ * (The mod then draws no floor or walls of its own; the post has them.) Keeps the limits of a box, so a very big post is cut to them.
+ */
+export function fitToPost(objects, objectId, post) {
+  const {min, max} = post.bounds, rot = post.rot || 0, a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const mx = (min[0] + max[0]) / 2, mz = (min[2] + max[2]) / 2, w = max[0] - min[0], d = max[2] - min[2];
+  return setObjectOf(objects, objectId, {x: post.x + mx * c + mz * s, z: post.z - mx * s + mz * c, y: (post.y || 0) + min[1], w, d, h: max[1] - min[1], turn: rot, look: post.id, ix: w / 2 + 2, iz: 0});
 }
 
 /** The fewest posts a fence has (a fence round something). */
