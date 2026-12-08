@@ -1243,5 +1243,11 @@
   "Storage": "Lager",
   "A concrete bunker with a floor and three walls, open on its +x side (turn it with the Turn slider): tip manure into it from a trailer and load it with a loader from the open side, where the load icon floats. The box is the bunker. The capacity follows its volume: 4 000 000 l at the standard 9.6 x 14.6 x 3 m. Not tried in the game.": "En betongbunker med golv och tre väggar, öppen åt +x-sidan (vrid den med vridreglaget): tippa gödsel i den från en vagn och lasta med en lastare från den öppna sidan, där lastikonen svävar. Rutan är bunkern. Kapaciteten följer volymen: 4 000 000 l vid standardmåttet 9,6 x 14,6 x 3 m. Inte provat i spelet.",
   "Manure heap": "Torrgödselstack",
-  "The manure heap is in a mod with a yard for animals: how the game lets the two work together is not tried in the game.": "Torrgödselstacken ligger i en mod med en djurgård: hur spelet låter de två fungera ihop är inte provat i spelet."
+  "The manure heap is in a mod with a yard for animals: how the game lets the two work together is not tried in the game.": "Torrgödselstacken ligger i en mod med en djurgård: hur spelet låter de två fungera ihop är inte provat i spelet.",
+  "Fit to post": "Passa till posten",
+  "Looks like": "Ser ut som",
+  "The built-in bunker": "Den inbyggda bunkern",
+  "A post that is not in the mod": "En post som inte finns i moden",
+  "The building or prop this heap looks like is not in the mod any more, so the heap has no walls. Choose another or the built-in bunker.": "Byggnaden eller rekvisitan som stacken ser ut som finns inte i moden längre, så stacken har inga väggar. Välj en annan eller den inbyggda bunkern.",
+  "The box is put on the post, turned as it is: the post's +x side is the open side. After moving or turning the post, press Fit to post again. The mod writes the tip floor and the triggers. The walls and their collision come from the post.": "Rutan läggs på posten och vrids som den: postens +x-sida är den öppna sidan. När du har flyttat eller vridit posten trycker du på Passa till posten igen. Moden skriver tip-golvet och triggers. Väggarna och deras kollision kommer från posten."
 }
