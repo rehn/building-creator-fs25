@@ -7,6 +7,7 @@ import { tg, camera } from "../i3d.mjs";
 import { wallsOf, openingSpan } from "../layout.mjs";
 import { placeOnWall } from "../places.mjs";
 import { objectOf, boxOf, iconOf, boxFrom } from "../objects.mjs";
+import { functionOf } from "../functions/index.mjs";
 import { shopScene, shopDefaults } from "./vehicleshop.mjs";
 import { intakeScene, intakeDefaults } from "./grainintake.mjs";
 import { pumpScene, pumpDefaults } from "./fuelpump.mjs";
@@ -104,34 +105,34 @@ function workshopDefaults(p) {
 }
 
 /**
- * The shared objects, in the order their nodes are written. types: the object types it owns (objects.mjs SHARED_GROUPS has the same lists); has(p): the building has it;
+ * The shared objects, in the order their nodes are written. types: the object types it owns (editor/functions/index.mjs, where objects.mjs SHARED_GROUPS comes from too); has(p): the building has it;
  * scene(c): its nodes and XML; defaults(p): where new ones go; gameType: the game's placeable type that has what it needs (null: the game has none, the mod defines one),
  * with its specializations (the ones that type adds to simplePlaceable); fn: the shop function. A kind that uses the same object types for its own thing says so in
  * kind.handles, and the shared export leaves it alone.
  */
 export const SHARED = {
   // parts: for each object type the nodes of its box (by name) that turn with it (turnNodes): the sleep point's spawn point and camera come from the building, so they stay
-  sleep: {parts: {sleep: ["sleepingTrigger", "sleepTriggerMarker"]}, types: ["sleep"], has: p => !!objectOf(p, "sleep") || (p.items || []).some(it => it.type === "sleeppoint"), scene: sleepScene, defaults: sleepDefaults,
-    gameType: "farmhouse", specializations: GAME_TYPES.farmhouse, fn: "$l10n_function_farmHouse", name: "SleepPoint",
+  sleep: {parts: {sleep: ["sleepingTrigger", "sleepTriggerMarker"]}, types: functionOf("sleep").types, has: p => !!objectOf(p, "sleep") || (p.items || []).some(it => it.type === "sleeppoint"), scene: sleepScene, defaults: sleepDefaults,
+    gameType: functionOf("sleep").gameType, specializations: GAME_TYPES.farmhouse, fn: "$l10n_function_farmHouse", name: "SleepPoint",
     note: `Sleep point: use <placeable type="farmhouse" ...> so the player can sleep here, as in the base game's farmhouses.`},
-  workshop: {parts: {workshop: ["vehicleTrigger", "playerTrigger", "markerWrench"]}, types: ["workshop"], has: p => !!objectOf(p, "workshop"), scene: workshopScene, defaults: workshopDefaults,
-    gameType: "garageWorkshopSolarPanels", specializations: GAME_TYPES.garageWorkshopSolarPanels, fn: "$l10n_function_workshop", name: "Workshop",
+  workshop: {parts: {workshop: ["vehicleTrigger", "playerTrigger", "markerWrench"]}, types: functionOf("workshop").types, has: p => !!objectOf(p, "workshop"), scene: workshopScene, defaults: workshopDefaults,
+    gameType: functionOf("workshop").gameType, specializations: GAME_TYPES.garageWorkshopSolarPanels, fn: "$l10n_function_workshop", name: "Workshop",
     note: `Vehicle workshop: use <placeable type="garageWorkshopSolarPanels" ...>, as in the base game's garages with a workshop.`},
   // a shop counter and a delivery place: the player buys vehicles (kinds/vehicleshop.mjs); the game has no type for it, so the mod defines one
-  vehicleshop: {parts: {counter: ["shopTrigger", "markerShop"], spawn: ["vehicleSpawnStart01"]}, types: ["counter", "spawn"], has: p => !!objectOf(p, "counter") && !!objectOf(p, "spawn"), scene: shopScene, defaults: shopDefaults,
-    gameType: null, specializations: ["vehicleBuyingStation"], fn: null, name: "VehicleShop",
+  vehicleshop: {parts: {counter: ["shopTrigger", "markerShop"], spawn: ["vehicleSpawnStart01"]}, types: functionOf("vehicleshop").types, has: p => !!objectOf(p, "counter") && !!objectOf(p, "spawn"), scene: shopScene, defaults: shopDefaults,
+    gameType: functionOf("vehicleshop").gameType, specializations: ["vehicleBuyingStation"], fn: null, name: "VehicleShop",
     note: `Vehicle shop: add the placeable type to your modDesc.xml (<placeableTypes>, parent simplePlaceable, specialization vehicleBuyingStation).`},
   // the game's unload station and the selling station that buys the grain tipped in it (kinds/grainintake.mjs); the game's own type for it is sellingStation
-  intake: {parts: {intake: ["unloadStationTrailer"]}, types: ["intake"], has: p => !!objectOf(p, "intake"), scene: intakeScene, defaults: intakeDefaults,
-    gameType: "sellingStation", specializations: GAME_TYPES.sellingStation, fn: null, name: "Intake",
+  intake: {parts: {intake: ["unloadStationTrailer"]}, types: functionOf("intake").types, has: p => !!objectOf(p, "intake"), scene: intakeScene, defaults: intakeDefaults,
+    gameType: functionOf("intake").gameType, specializations: GAME_TYPES.sellingStation, fn: null, name: "Intake",
     note: `Grain intake: use <placeable type="sellingStation" ...> with canBeSold and showInStore false for a map to place, as the base game's selling points (mapUS/sellingPoints).`},
   // the fuel area: the game's own gas station is a buyingStation (kinds/fuelpump.mjs)
-  pump: {parts: {pump: ["gasStationTrigger", "mapPosition"]}, types: ["pump"], has: p => !!objectOf(p, "pump"), scene: pumpScene, defaults: pumpDefaults,
-    gameType: "buyingStation", specializations: GAME_TYPES.buyingStation, fn: null, name: "FuelPump",
+  pump: {parts: {pump: ["gasStationTrigger", "mapPosition"]}, types: functionOf("pump").types, has: p => !!objectOf(p, "pump"), scene: pumpScene, defaults: pumpDefaults,
+    gameType: functionOf("pump").gameType, specializations: GAME_TYPES.buyingStation, fn: null, name: "FuelPump",
     note: `Fuel area: use <placeable type="buyingStation" ...> with canBeSold and showInStore false for a map to place, as the base game's gasStation (mapUS/sellingPoints).`},
   // the pallet shop: the game's warehouse is a sellingStation with a palletBuyingStation (kinds/palletshop.mjs)
-  warehouse: {parts: {palletcounter: ["palletBuyingActivationTrigger", "palletBuyingActivationTriggerMarker"], palletspawn: ["palletSpawner"], unload: ["unloadTrigger", "unloadTriggerMarker", "unloadTriggerAINode", "palletTrigger"]}, types: ["palletcounter", "palletspawn", "unload"], has: p => !!objectOf(p, "palletcounter") && !!objectOf(p, "palletspawn") && !!objectOf(p, "unload"), scene: palletScene, defaults: palletDefaults,
-    gameType: "warehouse", specializations: GAME_TYPES.warehouse, fn: null, name: "PalletShop",
+  warehouse: {parts: {palletcounter: ["palletBuyingActivationTrigger", "palletBuyingActivationTriggerMarker"], palletspawn: ["palletSpawner"], unload: ["unloadTrigger", "unloadTriggerMarker", "unloadTriggerAINode", "palletTrigger"]}, types: functionOf("warehouse").types, has: p => !!objectOf(p, "palletcounter") && !!objectOf(p, "palletspawn") && !!objectOf(p, "unload"), scene: palletScene, defaults: palletDefaults,
+    gameType: functionOf("warehouse").gameType, specializations: GAME_TYPES.warehouse, fn: null, name: "PalletShop",
     note: `Pallet shop: use <placeable type="warehouse" ...>: a selling station with a pallet buying station, as the base game's warehouses (mapEU/warehouseEU, mapAS/warehouseAS).`},
 };
 /** The shared objects (ids) the building has, except those its kind uses the object types of for its own (kind.handles). */

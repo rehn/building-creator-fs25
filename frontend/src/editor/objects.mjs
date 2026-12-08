@@ -8,6 +8,7 @@
 // end: 0 is the far corner, so a pasture snapped to the corners stays there when the building changes
 // size; less than 0 runs past the corner), depth (m out from the wall)}.
 import { wallsOf, liveWings, openingSpan } from "./layout.mjs";
+import { GROUP_TYPES } from "./functions/index.mjs";
 /** The building's own four walls (a pasture goes on one of them). */
 const WALLS = ["front", "back", "left", "right"];
 
@@ -67,9 +68,9 @@ const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
 const round = v => +v.toFixed(3);
 const snap = v => Math.round(v / GRID) * GRID;
 
-/** The object types every kind of building can have, besides its own (kinds/gameobjects.mjs has their export; a test keeps the two lists equal). */
+/** The object types every kind of building can have, besides its own (editor/functions/index.mjs is the list; kinds/gameobjects.mjs has their export, and a test keeps the two together). */
 // (a group is the object types that go together: a shop counter needs its delivery place)
-export const SHARED_GROUPS = {sleep: ["sleep"], workshop: ["workshop"], vehicleshop: ["counter", "spawn"], intake: ["intake"], pump: ["pump"], warehouse: ["palletcounter", "palletspawn", "unload"]};
+export const SHARED_GROUPS = GROUP_TYPES;
 /** Whether the kind uses a group's object types for its own thing (kind.handles: the warehouse's and the map shop's counters), so the shared export leaves them alone. */
 const handled = (kind, types) => (kind.handles || []).some(t => types.includes(t));
 /** The kind's objects spec, or one with nothing. */

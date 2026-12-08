@@ -3,6 +3,7 @@
 // {id, type, x, z, w, d, h, ix, iz}, as the editor keeps them, editor/objects.mjs). The shared groups only (kinds/gameobjects.mjs): they are never filtered by what the buildings are.
 // Pure functions; none of them changes the list it is given.
 import { SHARED } from "../editor/kinds/gameobjects.mjs";
+import { FUNCTIONS } from "../editor/functions/index.mjs";
 import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects } from "../editor/objects.mjs";
 import { HEN_TYPES, COW_TYPES, SHEEP_TYPES } from "../editor/kinds/modframe.mjs";
 import { MAX_HENS, MAX_COWS, MAX_SHEEP, COW, SHEEP, defaultsOf, defaultObjects as henDefaultObjects } from "../editor/mod/yard.mjs";
@@ -13,7 +14,7 @@ import { sanitize } from "../editor/model.mjs";
 
 // The groups a mod can take: the shared ones (every one is a few boxes) and the yard of the animals (boxes and a fence of posts, kinds/modframe.mjs): the hens', the cows' or the sheep's. A mod has ONE of
 // them (Lars): their objects are of the same types, so the animals of the mod (mod.data.animal) say which yard the objects are.
-const NAMES = {sleep: "Sleep point", workshop: "Vehicle workshop", vehicleshop: "Vehicle shop", intake: "Grain intake", pump: "Fuel area", warehouse: "Pallet shop", hens: "Hen yard", cows: "Cow yard", sheep: "Sheep yard"};
+const NAMES = {...Object.fromEntries(FUNCTIONS.map(f => [f.id, f.name])), hens: "Hen yard", cows: "Cow yard", sheep: "Sheep yard"};
 const MOD_GROUPS = {...SHARED_GROUPS, hens: HEN_TYPES, cows: COW_TYPES, sheep: SHEEP_TYPES};
 /** The animals a mod can have, with the most of them, how many to start with, and what the count is called in the plan data. */
 export const ANIMALS = {hens: {max: MAX_HENS, start: 30}, cows: {max: MAX_COWS, start: 12}, sheep: {max: MAX_SHEEP, start: 20}};
@@ -211,12 +212,8 @@ export function fenceProblems(objects, rects) {
  */
 export const PLACEABLE_TYPES = [
   {id: "decoration", group: null, gameType: "simplePlaceable", name: "Decoration"},
-  {id: "sleep", group: "sleep", gameType: "farmhouse", name: "Farmhouse: the player can sleep"},
-  {id: "workshop", group: "workshop", gameType: "garageWorkshopSolarPanels", name: "Garage with a workshop"},
-  {id: "intake", group: "intake", gameType: "sellingStation", name: "Selling point: grain intake"},
-  {id: "pump", group: "pump", gameType: "buyingStation", name: "Buying station: fuel area"},
-  {id: "warehouse", group: "warehouse", gameType: "warehouse", name: "Warehouse: pallet shop"},
-  {id: "vehicleshop", group: "vehicleshop", gameType: null, name: "Vehicle shop: the mod defines its type"},
+  // (the game's own types first, then the one the mod defines)
+  ...[...FUNCTIONS].sort((a, b) => (a.gameType === null) - (b.gameType === null)).map(f => ({id: f.id, group: f.id, gameType: f.gameType, name: f.placeableName})),
   {id: "hens", group: "hens", gameType: "chickenHusbandryPasture", name: "Chicken pen"},
   {id: "cows", group: "cows", gameType: "cowHusbandryPasture", name: "Cow pen"},
   {id: "sheep", group: "sheep", gameType: "sheepHusbandry", name: "Sheep pen"},
