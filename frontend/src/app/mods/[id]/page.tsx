@@ -313,14 +313,14 @@ export default function ModPage() {
   // the page is left (the view's cleanup calls this before the view is taken down, so the icon can still be drawn)
   leaveRef.current = () => {
     const m = modRef.current;
-    if (!unsent.current || !m || draftRef.current.length === 0) return;
+    if (!unsent.current || !m || isEmpty(draftRef.current, objectsRef.current)) return;
     const pictures = view.current ? { icon: view.current.picture(256), store: view.current.picture(512) } : null;
     generate(false, { mod: m, draft: draftRef.current, objects: objectsRef.current, pictures });
   };
   const loading = draft.some(p => !p.missing && !shapes[p.ref]);
   // The preview of the mod in the list of mods: a picture of the view, made a little after the mod has changed and its buildings are drawn, and saved (it is not a change of the mod: its version stays).
   useEffect(() => {
-    if (!mod || loading || draft.length === 0) return;
+    if (!mod || loading || isEmpty(draft, objects)) return;
     const timer = setTimeout(async () => {
       const m = modRef.current, url = view.current?.thumbnail(320);
       if (!m || !url || url === m.thumbnail) return;

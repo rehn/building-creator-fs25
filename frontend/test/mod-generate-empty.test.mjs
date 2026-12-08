@@ -17,3 +17,9 @@ test("the buttons that generate the mod and send it to the map app follow isEmpt
   assert.match(page, /label: t\("Send to map app"\)[^\n]*disabled: busy \|\| !mod \|\| isEmpty\(draft, objects\)/);
   assert.match(page, /onClick=\{\(\) => generate\(\)\} disabled=\{busy \|\| !mod \|\| isEmpty\(draft, objects\)\}/);
 });
+
+test("leaving the page sends a mod of game objects alone to the server too, and its list picture is made", () => {
+  const page = readFileSync(new URL("../src/app/mods/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /if \(!unsent\.current \|\| !m \|\| isEmpty\(draftRef\.current, objectsRef\.current\)\) return;/);
+  assert.match(page, /if \(!mod \|\| loading \|\| isEmpty\(draft, objects\)\) return;/);
+});
