@@ -100,3 +100,7 @@ Hela planen gäller kod och struktur; spelets XML ändras inte i steg 1–3. Fun
 - **Specialiseringar för fabrik, silo, flytgödsel och djurhandlare** är okända och ska läsas ur `placeableTypes.xml` innan respektive modul skrivs.
 - **Ska djurgårdarna flyttas in i registret** (steg 5) eller ligga kvar som de är? De har en egen väg i `modframe.mjs` med djurantal och staket; planen antar att de ligger kvar tills vidare.
 - **Mapp eller katalog:** `editor/functions/` (nytt) eller i `editor/kinds/`? Planen antar en ny mapp, så att `kinds/` fortsätter betyda "inredningens utseende".
+
+## Läget
+
+- Gjort 2026-12-08: steg 1 (registret, #207), steg 2 (en exportmodul per funktion, #208), steg 3 (kategorierna som flikar med antal på modsidan; inte sedd i webbläsare). Kvar: steg 4 (stacken) och framåt.

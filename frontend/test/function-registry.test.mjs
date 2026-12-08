@@ -24,7 +24,7 @@ test("the lists the app uses are made from the registry: the groups of object ty
   for (const f of FUNCTIONS) {
     assert.deepEqual(SHARED[f.id].types, f.types, f.id);
     assert.equal(SHARED[f.id].gameType, f.gameType, f.id);
-    assert.deepEqual(GROUPS.find(g => g.id === f.id), {id: f.id, name: f.name, types: f.types}, f.id);
+    assert.deepEqual(GROUPS.find(g => g.id === f.id), {id: f.id, name: f.name, types: f.types, category: f.category}, f.id);
     assert.deepEqual(PLACEABLE_TYPES.find(t => t.id === f.id), {id: f.id, group: f.id, gameType: f.gameType, name: f.placeableName}, f.id);
   }
 });

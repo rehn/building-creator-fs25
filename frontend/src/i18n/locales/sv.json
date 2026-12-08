@@ -1235,5 +1235,10 @@
   "The type has": "Typen har",
   "The game reads these game objects for it": "Spelet läser de här spelobjekten för den",
   "{type} does not read the {object}: the game ignores it.": "{type} läser inte {object}: spelet ignorerar det.",
-  "Read from the game's list of placeable types. Not tried in the game.": "Läst ur spelets lista över placeable-typer. Inte provat i spelet."
+  "Read from the game's list of placeable types. Not tried in the game.": "Läst ur spelets lista över placeable-typer. Inte provat i spelet.",
+  "Buy and sell": "Köp och sälj",
+  "Categories": "Kategorier",
+  "Production": "Produktion",
+  "Services": "Tjänster",
+  "Storage": "Lager"
 }
