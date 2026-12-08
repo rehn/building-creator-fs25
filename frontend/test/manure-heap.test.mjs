@@ -1,0 +1,97 @@
+// The manure heap as a game function (docs/PLAN_GODSELSTACK.md, docs/PLAN_FUNKTIONER.md step 4): a concrete bunker with three walls, open on one side (+x, turned with the object), where the player tips
+// manure (the tip area) and loads it with a loader (the loading trigger). The nodes and the XML follow what the map app's own bunker found in the game's manureHeap template
+// (data/placeables/brandless/manureHeap). NOT tried in the game: all of it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { makeModPackage } from "../src/editor/modExport.mjs";
+import { addGroup, settingsFor, GROUPS, PLACEABLE_TYPES, groupsByCategory, placeableOf } from "../src/lib/modObjects.mjs";
+import { FUNCTIONS } from "../src/editor/functions/index.mjs";
+import { OBJECT_TYPES } from "../src/editor/objects.mjs";
+import { setObjectOf } from "../src/lib/modObjects.mjs";
+
+const text = bytes => (typeof bytes === "string" ? bytes : Buffer.from(bytes).toString("latin1"));
+const posts = [{id: "a", kind: "building", name: "Ladan", x: 20, z: 10, y: 0, rot: 0, data: {kind: "shed", width: 14, depth: 8, foundation: 0.3, doorStyle: "hole"}}];
+const p = settingsFor({width: 14, depth: 8, foundation: 0.3});
+const heap = (extra = []) => [...addGroup([], "manureheap", p, [20, 10]), ...extra];
+const make = async (objects, more = {}) => { const r = await makeModPackage({name: "Stack", posts, objects, ...more}); return {...r, xml: text(r.files.get("house.xml")), i3d: text(r.files.get("house.i3d"))}; };
+
+test("the heap is a function in the registry: Storage, the game's manureHeap, one object type", () => {
+  const f = FUNCTIONS.find(x => x.id === "manureheap");
+  assert.deepEqual({name: f.name, category: f.category, gameType: f.gameType, types: f.types}, {name: "Manure heap", category: "storage", gameType: "manureHeap", types: ["heap"]});
+  assert.ok(OBJECT_TYPES.heap.name && OBJECT_TYPES.heap.hint && OBJECT_TYPES.heap.size.length === 3);
+  assert.ok(GROUPS.some(g => g.id === "manureheap" && g.category === "storage"));
+  assert.ok(PLACEABLE_TYPES.some(t => t.id === "manureheap" && t.gameType === "manureHeap"));
+  assert.deepEqual(groupsByCategory([], "hens").find(c => c.id === "storage").groups.map(g => g.id), ["manureheap"]);
+});
+
+test("a new heap is as big as the map app's bunker: 9.6 x 14.6 m with 3 m walls", () => {
+  const [o] = addGroup([], "manureheap", p, [20, 10]);
+  assert.deepEqual([o.type, o.x, o.z, o.w, o.d, o.h], ["heap", 20, 10, 9.6, 14.6, 3]);
+  assert.equal(placeableOf([o], "hens"), "manureheap");
+});
+
+test("a mod with a heap is the game's manureHeap, with the heap's XML: tip area, clear area, loading station for manure, marker and hotspot", async () => {
+  const {xml, warnings} = await make(heap());
+  assert.match(xml, /<placeable type="manureHeap">/);
+  assert.match(xml, /<manureHeap node="manureHeap" capacity="4000000" isExtension="true" needsBarn="false">/);
+  assert.match(xml, /<area startNode="tipAreaStart" widthNode="tipAreaWidth" heightNode="tipAreaHeight" activationTriggerNode="activationTrigger"\/>/);
+  assert.match(xml, /<clearArea startNode="heapClearAreaStart" widthNode="heapClearAreaWidth" heightNode="heapClearAreaHeight"\/>/);
+  assert.match(xml, /<loadingStation storageRadius="10" supportsExtension="false">/);
+  assert.match(xml, /<loadTrigger triggerNode="loadingTrigger" aiNode="loadingTriggerAINode" fillTypes="MANURE" fillLitersPerSecond="2000"\/>/);
+  assert.match(xml, /<triggerMarker node="loadingTriggerMarker" filename="\$data\/shared\/assets\/marker\/markerIconLoad\.i3d"\/>/);
+  assert.match(xml, /<hotspot type="LOADING" linkNode="loadingTriggerMarker" teleportNode="loadingTriggerMarker"\/>/);
+  assert.match(xml, /<infoTrigger triggerNode="infoTrigger"\/>/);
+  assert.deepEqual(warnings, []);
+});
+
+test("every node the XML names is in the i3d and in the i3dMappings, and the triggers and collisions have the game's filters", async () => {
+  const {xml, i3d} = await make(heap());
+  const names = ["manureHeap", "tipAreaStart", "tipAreaWidth", "tipAreaHeight", "activationTrigger", "heapClearAreaStart", "heapClearAreaWidth", "heapClearAreaHeight", "loadingTrigger", "loadingTriggerAINode", "loadingTriggerMarker", "infoTrigger"];
+  for (const n of names) {
+    assert.ok(i3d.includes(`name="${n}"`), `the i3d has ${n}`);
+    assert.ok(xml.includes(`<i3dMapping id="${n}"`), `the mappings have ${n}`);
+  }
+  const attrs = name => i3d.match(new RegExp(`<Shape [^>]*name="${name}"[^>]*>`))[0];
+  assert.match(attrs("loadingTrigger"), /trigger="true"/);
+  assert.match(attrs("loadingTrigger"), /collisionFilterGroup="0x20000000"[^>]*collisionFilterMask="0x40000000"|collisionFilterMask="0x40000000"[^>]*collisionFilterGroup="0x20000000"/);
+  assert.match(attrs("activationTrigger"), /collisionFilterMask="0x110000"/);
+  assert.match(attrs("infoTrigger"), /collisionFilterMask="0x110000"/);
+  assert.match(attrs("heapWallCollision1"), /collisionFilterGroup="0x1034"[^>]*collisionFilterMask="0xfffffbff"|collisionFilterMask="0xfffffbff"[^>]*collisionFilterGroup="0x1034"/);
+  assert.match(attrs("tipCollision"), /collisionFilterGroup="0x8"[^>]*collisionFilterMask="0x1"|collisionFilterMask="0x1"[^>]*collisionFilterGroup="0x8"/);
+  assert.match(attrs("tipCollisionWall1"), /collisionFilterGroup="0x8"/);
+});
+
+test("the bunker is a floor and three walls, open on the +x side; the walls have the collision", async () => {
+  const {i3d} = await make(heap());
+  for (const n of ["heapFloor", "heapWall1", "heapWall2", "heapWall3", "heapWallCollision1", "heapWallCollision2", "heapWallCollision3", "tipCollision", "tipCollisionWall1", "tipCollisionWall2", "tipCollisionWall3"]) assert.ok(i3d.includes(`name="${n}"`), n);
+  assert.ok(!i3d.includes('name="heapWall4"'), "three walls");
+});
+
+test("the capacity follows the size: the same at 9.6 x 14.6 x 3, double for double the volume", async () => {
+  const o = heap()[0];
+  const big = setObjectOf([o], o.id, {h: 6});
+  const {xml} = await make(big);
+  assert.match(xml, /capacity="8000000"/);
+});
+
+test("the heap turns with its object: its nodes are put in a turned group", async () => {
+  const o = heap()[0];
+  const {i3d} = await make(setObjectOf([o], o.id, {turn: 90}));
+  assert.ok(i3d.includes('name="manureHeapTurn"'));
+});
+
+test("the heap makes the ground it needs on the loading side too (the clear and level areas reach past the box)", async () => {
+  const o = heap()[0], a = await make([o]);
+  const x1 = Number(a.i3d.match(/name="clearAreaHeight01"[^>]*translation="([^ "]+)/)?.[1]);
+  assert.ok(x1 > 0, "the clear area is as wide as the heap and its apron");
+});
+
+test("with a sleep point the mod's own type is the farmhouse with the heap's specialization added; with a cow yard there is a warning that it is not tried", async () => {
+  const sleep = addGroup([], "sleep", p, [20, 10]).map(o => ({...o, id: o.id + 100}));
+  const both = await make([...heap(), ...sleep]);
+  assert.match(both.xml, /<placeable type="[^"]*\.[A-Za-z]*ManureHeap[A-Za-z]*"/);
+  assert.match(text(both.files.get("modDesc.xml")), /specialization name="manureHeap"|manureHeap/);
+  const cows = addGroup([], "cows", p, [20, 10]).map(o => ({...o, id: o.id + 200}));
+  const withCows = await make([...heap(), ...cows], {animal: "cows"});
+  assert.ok(withCows.warnings.some(w => /manure heap/i.test(w) && /not tried/i.test(w)), JSON.stringify(withCows.warnings));
+});

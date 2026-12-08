@@ -20,10 +20,10 @@ test("every category has a name, every group is in one of them, and the animals'
 
 test("a mod with nothing offers every group, sorted: only the categories with something in them, in order", () => {
   const cats = groupsByCategory([], "hens");
-  assert.deepEqual(cats.map(c => c.id), ["animals", "trade", "services"]);
-  assert.deepEqual(cats.map(c => c.name), ["Animals", "Buy and sell", "Services"]);
-  assert.deepEqual(cats.map(c => c.groups.map(g => g.id)), [["hens", "cows", "sheep"], ["intake", "pump", "warehouse"], ["sleep", "workshop", "vehicleshop"]]);
-  assert.deepEqual(cats.map(c => c.optional), [[], [], []]);
+  assert.deepEqual(cats.map(c => c.id), ["animals", "trade", "services", "storage"]);
+  assert.deepEqual(cats.map(c => c.name), ["Animals", "Buy and sell", "Services", "Storage"]);
+  assert.deepEqual(cats.map(c => c.groups.map(g => g.id)), [["hens", "cows", "sheep"], ["intake", "pump", "warehouse"], ["sleep", "workshop", "vehicleshop"], ["manureheap"]]);
+  assert.deepEqual(cats.map(c => c.optional), [[], [], [], []]);
 });
 
 test("what the mod has is not offered, a category with nothing left goes away, and a yard's optional objects are in Animals", () => {

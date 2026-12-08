@@ -16,7 +16,7 @@ const workObj = {type: "workshop", x: 0, z: 0, w: 6, d: 4, h: 3, ix: 0, iz: 0};
 test("the shared types have a default place, for the editor's add button", () => {
   const p = sanitize(preset("ladugard"));
   for (const t of ["sleep", "workshop"]) { const d = sharedDefaults(p, t); assert.equal(d.length, 1, t); assert.equal(d[0].type, t); }
-  assert.deepEqual(Object.keys(SHARED).sort(), ["intake", "pump", "sleep", "vehicleshop", "warehouse", "workshop"]);
+  assert.deepEqual(Object.keys(SHARED).sort(), ["intake", "manureheap", "pump", "sleep", "vehicleshop", "warehouse", "workshop"]);
 });
 
 test("a mod with only a sleep point is a farmhouse; one with only a workshop is a garage with a workshop (as before)", () => {

@@ -8,7 +8,7 @@ import { SHARED } from "../src/editor/kinds/gameobjects.mjs";
 import { GROUPS, PLACEABLE_TYPES } from "../src/lib/modObjects.mjs";
 
 test("every function has an id, a name, a category from the list and the object types it owns, once each", () => {
-  assert.deepEqual(FUNCTIONS.map(f => f.id), ["sleep", "workshop", "vehicleshop", "intake", "pump", "warehouse"]);
+  assert.deepEqual(FUNCTIONS.map(f => f.id), ["sleep", "workshop", "vehicleshop", "intake", "pump", "warehouse", "manureheap"]);
   assert.equal(new Set(FUNCTIONS.map(f => f.id)).size, FUNCTIONS.length);
   const types = FUNCTIONS.flatMap(f => f.types);
   assert.equal(new Set(types).size, types.length, "an object type belongs to one function");
@@ -30,7 +30,7 @@ test("the lists the app uses are made from the registry: the groups of object ty
 });
 
 test("the types of placeable keep their order: the decoration, the game's own types, the one the mod defines, the animals", () => {
-  assert.deepEqual(PLACEABLE_TYPES.map(t => t.id), ["decoration", "sleep", "workshop", "intake", "pump", "warehouse", "vehicleshop", "hens", "cows", "sheep"]);
+  assert.deepEqual(PLACEABLE_TYPES.map(t => t.id), ["decoration", "sleep", "workshop", "intake", "pump", "warehouse", "manureheap", "vehicleshop", "hens", "cows", "sheep"]);
 });
 
 // Step 2: how a function is exported lives in a module of its own (editor/functions/<id>.mjs), and kinds/gameobjects.mjs SHARED is the registry's data and those modules put together.

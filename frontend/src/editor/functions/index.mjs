@@ -27,6 +27,7 @@ export const FUNCTIONS = [
   {id: "intake", name: "Grain intake", category: "trade", types: ["intake"], gameType: "sellingStation", placeableName: "Selling point: grain intake"},
   {id: "pump", name: "Fuel area", category: "trade", types: ["pump"], gameType: "buyingStation", placeableName: "Buying station: fuel area"},
   {id: "warehouse", name: "Pallet shop", category: "trade", types: ["palletcounter", "palletspawn", "unload"], gameType: "warehouse", placeableName: "Warehouse: pallet shop"},
+  {id: "manureheap", name: "Manure heap", category: "storage", types: ["heap"], gameType: "manureHeap", placeableName: "Manure heap"},
 ];
 
 /** The object types of each function, by id (objects.mjs SHARED_GROUPS). */

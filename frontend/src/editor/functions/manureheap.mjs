@@ -1,0 +1,86 @@
+// The manure heap as a game function (docs/PLAN_GODSELSTACK.md, docs/PLAN_FUNKTIONER.md step 4): a concrete bunker with a floor and three walls, open on the +x side of its box (the box turns with the
+// object, like every object of a mod), where the player tips manure from a trailer (the tip area) and loads it with a loader (the loading trigger on the open side). The look is the bunker itself, drawn
+// here; to use a building or a prop for it the mod page will get a Fit to post button (not built yet).
+// The nodes and the XML follow what the map app's own bunker (fs25map-creator internal/ownheap) took from the game's manureHeap template (data/placeables/brandless/manureHeap): <manureHeap> with a tip
+// area and its activation trigger, a clear area, a loading station with one load trigger for MANURE, a LOADING hotspot, a load marker and an info trigger; trigger filters 0x20000000 with mask 0x40000000
+// (loading) and 0x110000 (activation, info); wall collision 0x1034 / 0xfffffbff with the collisionHeight attribute; tipCollision and tipCollisionWall 0x8 / 0x1. The nodes are named, so the XML names them
+// (the i3dMappings are made from the names, not copied as index paths). NOT TRIED IN THE GAME: all of it. Chosen here, not read from the template: the open side, the sizes of the triggers, the AI
+// node's turn, the capacity scale, and that the loading marker and hotspot are linked as the grain intake's are.
+import { tg } from "../i3d.mjs";
+import { objectOf, boxOf, iconOf } from "../objects.mjs";
+import { GAME_TYPES } from "./gametypes.mjs";
+
+const MARKER = "$data/shared/assets/marker/markerIconLoad.i3d";
+const WALL = 0.3, FLOOR = 0.2, APRON = 5, MARGIN = 0.2;
+/** The size the map app's bunker has, and the capacity it has at that size (litres); a bigger or smaller volume has a capacity in proportion. */
+export const STANDARD = {w: 9.6, d: 14.6, h: 3, capacity: 4000000};
+export const capacityOf = o => Math.max(1000, Math.round(STANDARD.capacity * (o.w * o.d * o.h) / (STANDARD.w * STANDARD.d * STANDARD.h)));
+
+const round = v => Math.round(v * 1000) / 1000;
+const box = (x0, x1, y0, y1, z0, z1) => ({center: [round((x0 + x1) / 2), round((y0 + y1) / 2), round((z0 + z1) / 2)], size: [round(x1 - x0), round(y1 - y0), round(z1 - z0)]});
+/** A start node with a width node (along z) and a height node (along x) as children: a rectangle on the ground, as the game's areas are. */
+const rect = (name, x0, x1, y, z0, z1) => tg(`${name}Start`, [round(x0), round(y), round(z0)], [tg(`${name}Width`, [0, 0, round(z1 - z0)]), tg(`${name}Height`, [round(x1 - x0), 0, 0])]);
+
+/** The ground the heap needs, turned with it: its box and the apron on the loading side, as a rectangle round them. */
+function groundOf(o) {
+  const hw = o.w / 2, hd = o.d / 2, a = (o.turn || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const pts = [[-hw - MARGIN, -hd - MARGIN], [hw + APRON, -hd - MARGIN], [hw + APRON, hd + MARGIN], [-hw - MARGIN, hd + MARGIN]].map(([x, z]) => [o.x + x * c + z * s, o.z - x * s + z * c]);
+  return {x0: Math.min(...pts.map(q => q[0])), x1: Math.max(...pts.map(q => q[0])), z0: Math.min(...pts.map(q => q[1])), z1: Math.max(...pts.map(q => q[1]))};
+}
+
+/** Where a new heap goes: the map app's size, its load icon on the open side. */
+export function heapDefaults() {
+  return [{type: "heap", x: 0, z: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: STANDARD.w / 2 + 2, iz: 0}];
+}
+
+/** The nodes and the XML of the heap, when the mod has one (c: the export context). */
+export function heapScene(c) {
+  const {p} = c, o = objectOf(p, "heap");
+  if (!o) return {nodes: [], xml: "", areas: []};
+  const cx = o.x, cz = o.z, y0 = o.y || 0, hw = o.w / 2, hd = o.d / 2, h = o.h;
+  const xi = cx - hw + WALL, xe = cx + hw, zi0 = cz - hd + WALL, zi1 = cz + hd - WALL;   // (the inside: from the back wall to the open side, between the side walls)
+  const walls = [box(cx - hw, xi, y0, y0 + h, cz - hd, cz + hd), box(xi, xe, y0, y0 + h, cz - hd, zi0), box(xi, xe, y0, y0 + h, zi1, cz + hd)];   // (back, then the two sides)
+  const [mx, my, mz] = iconOf(o), loadX = cx + hw + 4.9 / 2 - 1;
+  const concrete = "#9a9a94";
+  const wallAttrs = {static: true, collisionFilterGroup: "0x1034", collisionFilterMask: "0xfffffbff", userAttributes: [["collisionHeight", "float", String(h)]]};
+  const tipAttrs = {static: true, collisionFilterGroup: "0x8", collisionFilterMask: "0x1"};
+  const nodes = [tg("manureHeap", [0, 0, 0], [
+    tg("heapVisuals", [0, 0, 0], [c.solid("heapFloor", box(cx - hw, xe, y0, y0 + FLOOR, cz - hd, cz + hd), concrete), ...walls.map((b, i) => c.solid(`heapWall${i + 1}`, b, concrete))]),
+    tg("heapCollisions", [0, 0, 0], [
+      ...walls.map((b, i) => c.box(`heapWallCollision${i + 1}`, b, wallAttrs)),
+      c.box("tipCollision", box(xi, xe, y0, y0 + 0.1, zi0, zi1), tipAttrs),
+      ...walls.map((b, i) => c.box(`tipCollisionWall${i + 1}`, b, tipAttrs)),
+    ]),
+    tg("tipArea", [0, 0, 0], [rect("tipArea", xi, xe, y0 + FLOOR, zi0, zi1)]),
+    c.box("activationTrigger", box(xi, xe, y0, y0 + h + 1, zi0, zi1), c.trigger("0x20000000", "0x110000")),
+    rect("heapClearArea", cx - hw - MARGIN, xe + APRON, y0, cz - hd - MARGIN, cz + hd + MARGIN),
+    c.box("loadingTrigger", {center: [round(loadX), round(y0 + 2.2), cz], size: [4.9, 4.4, round(Math.min(7, o.d - 2 * WALL))]}, c.trigger("0x20000000", "0x40000000")),
+    tg("loadingTriggerAINode", [round(cx + hw + 3), y0, cz], [], {rotation: [0, -90, 0]}),
+    tg("loadingTriggerMarker", [round(mx), round(my + 1), round(mz)]),
+    c.box("infoTrigger", {center: [cx, round(y0 + 5), cz], size: [round(o.w + 10), 10, round(o.d + 10)]}, c.trigger("0x20000000", "0x110000")),
+  ])];
+  const xml = `
+    <triggerMarkers>
+        <triggerMarker node="loadingTriggerMarker" filename="${MARKER}"/>
+    </triggerMarkers>
+
+    <hotspots>
+        <hotspot type="LOADING" linkNode="loadingTriggerMarker" teleportNode="loadingTriggerMarker"/>
+    </hotspots>
+
+    <infoTrigger triggerNode="infoTrigger"/>
+
+    <manureHeap node="manureHeap" capacity="${capacityOf(o)}" isExtension="true" needsBarn="false">
+        <area startNode="tipAreaStart" widthNode="tipAreaWidth" heightNode="tipAreaHeight" activationTriggerNode="activationTrigger"/>
+        <clearArea startNode="heapClearAreaStart" widthNode="heapClearAreaWidth" heightNode="heapClearAreaHeight"/>
+        <loadingStation storageRadius="10" supportsExtension="false">
+            <loadTrigger triggerNode="loadingTrigger" aiNode="loadingTriggerAINode" fillTypes="MANURE" fillLitersPerSecond="2000"/>
+        </loadingStation>
+    </manureHeap>
+`;
+  return {nodes, xml, areas: [groundOf(o)]};
+}
+
+export default {parts: {heap: ["manureHeap"]}, has: p => !!objectOf(p, "heap"), scene: heapScene, defaults: heapDefaults,
+  specializations: GAME_TYPES.manureHeap, fn: null, name: "ManureHeap",
+  note: `Manure heap: use <placeable type="manureHeap" ...>, as the base game's manure heaps (data/placeables/brandless/manureHeap). Not tried in the game.`};
