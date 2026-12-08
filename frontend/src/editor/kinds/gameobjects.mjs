@@ -3,15 +3,11 @@
 // type that has the right specializations. A kind that returns a plain placeable gets the game's own type (a farmhouse, a garage with a
 // workshop); one with its own type, or a building with several of these, gets a type of the mod's own built on it (sharedPlaceable).
 // Imports only the i3d writer and the layout helpers, never model.mjs; the core hands in the export context (see kinds/index.mjs).
-import { tg, camera } from "../i3d.mjs";
-import { wallsOf, openingSpan } from "../layout.mjs";
-import { placeOnWall } from "../places.mjs";
-import { objectOf, boxOf, iconOf, boxFrom } from "../objects.mjs";
-import { functionOf } from "../functions/index.mjs";
-import { shopScene, shopDefaults } from "./vehicleshop.mjs";
-import { intakeScene, intakeDefaults } from "./grainintake.mjs";
-import { pumpScene, pumpDefaults } from "./fuelpump.mjs";
-import { palletScene, palletDefaults } from "./palletshop.mjs";
+import { tg } from "../i3d.mjs";
+import { objectOf } from "../objects.mjs";
+import { FUNCTIONS } from "../functions/index.mjs";
+import { EXPORTS } from "../functions/exports.mjs";
+import { GAME_TYPES } from "../functions/gametypes.mjs";
 
 /**
  * The nodes with the given names (at any depth) turned round the Y axis, about the point [cx, cz], by deg degrees (as three.js turns: x' = x cos + z sin, z' = -x sin + z cos): each is put in a group at
@@ -26,115 +22,13 @@ export function turnNodes(nodes, names, [cx, cz], deg) {
   return walk(nodes);
 }
 
-/** The specializations each of the game's placeable types has of its own on top of simplePlaceable (sdk/xmlDoku/placeableTypes.xml). */
-const GAME_TYPES = {
-  farmhouse: ["farmhouse", "wardrobe", "cartridgePlayer", "npcSpot"],
-  garageWorkshopSolarPanels: ["workshop", "solarPanels", "incomePerHour"],
-  sellingStation: ["sellingStation"],
-  buyingStation: ["buyingStation"],
-  warehouse: ["sellingStation", "palletBuyingStation"],
-};
-
-/** Scene nodes and placeable XML for the sleep point (an object outside or the sleep point piece inside). c: {p, geo, box, trigger, sleepPoint}. */
-function sleepScene(c) {
-  const {p, geo} = c;
-  const sp = c.sleepPoint(geo, p);
-  if (!sp) return {nodes: [], xml: "", areas: []};
-  const nodes = [tg("farmhouseFeatures", [0, 0, 0], [
-    c.box("sleepingTrigger", sp.trigger, c.trigger("0x20000000", "0x100000")),
-    tg("sleepTriggerMarker", sp.marker),
-    tg("spawnPoint", sp.spawn.pos, [], {rotation: sp.spawn.rot}),
-    camera("sleepCamera", {translation: sp.camera.pos, rotation: sp.camera.rot, fov: "54.4322", nearClip: "0.1", farClip: "560"}),
-  ])];
-  const xml = `
-    <hotspots>
-        <hotspot type="FARM" linkNode="0>" teleportNode="spawnPoint"/>
-    </hotspots>
-
-    <triggerMarkers>
-        <triggerMarker node="sleepTriggerMarker" filename="$data/shared/assets/marker/markerIconSleep.i3d"/>
-    </triggerMarkers>
-
-    <farmhouse spawnNode="spawnPoint">
-        <sleeping triggerNode="sleepingTrigger" cameraNode="sleepCamera"/>
-    </farmhouse>
-`;
-  return {nodes, xml, areas: []};
-}
-
-/** Where the sleep point goes to start with: in front of the first door (the window list's first), 1.8 m square, 2.2 m high above the floor. */
-function sleepDefaults(p) {
-  if (p.sleepPoint === false) return [];
-  const walls = wallsOf(p), doors = (p.windows || []).filter(w => w.type === "door" && w.floor === 0 && walls[w.wall]).sort((a, b) => a.id - b.id);
-  const pl = placeOnWall(walls, doors.length ? doors[0].wall : "front", (w, key) => {
-    const d = doors.find(x => x.wall === key), s = d ? openingSpan(d, w.L).reduce((u, v) => (u + v) / 2) : w.L / 2;
-    return {s, d: 0.9, along: 1.8, out: 1.8, h: p.foundation + 2.2, icon: [s, 0.9]};
-  });
-  return [boxFrom("sleep", pl.box, pl.icon)];
-}
-
-/** Scene: the workshop's vehicle and player triggers and the wrench icon, when the building has a workshop object. */
-function workshopScene(c) {
-  const {p} = c, o = objectOf(p, "workshop");
-  if (!o) return {nodes: [], xml: "", areas: []};
-  const nodes = [tg("workShop", [0, 0, 0], [
-    c.box("vehicleTrigger", boxOf(o), c.trigger("0x20000000", "0x10000")),
-    c.box("playerTrigger", boxOf(o), c.trigger("0x20000000", "0x100000")),
-    tg("markerWrench", (([x, y, z]) => [x, p.foundation + y, z])(iconOf(o))),
-  ])];
-  const xml = `
-    <triggerMarkers>
-        <triggerMarker node="markerWrench" filename="$data/shared/assets/marker/markerIconWrench.i3d"/>
-    </triggerMarkers>
-
-    <hotspots>
-        <hotspot type="SHOP" linkNode="vehicleTrigger" teleportNode="playerTrigger"/>
-    </hotspots>
-
-    <workshop>
-        <sellingPoint playerTriggerNode="playerTrigger" iconNode="markerWrench" sellTriggerNode="vehicleTrigger" ownWorkshop="true" mobileWorkshop="false"/>
-    </workshop>
-`;
-  return {nodes, xml, areas: []};
-}
-
-/** Where a new vehicle workshop goes: a box over most of the floor, its wrench icon in the middle. */
-function workshopDefaults(p) {
-  const w = Math.max(2, Math.min(40, p.width - 1)), d = Math.max(2, Math.min(40, p.depth - 1));
-  return [{type: "workshop", x: 0, z: 0, w, d, h: p.foundation + Math.min(4, Math.max(2.5, p.floorHeight)), ix: 0, iz: 0}];
-}
-
 /**
  * The shared objects, in the order their nodes are written. types: the object types it owns (editor/functions/index.mjs, where objects.mjs SHARED_GROUPS comes from too); has(p): the building has it;
  * scene(c): its nodes and XML; defaults(p): where new ones go; gameType: the game's placeable type that has what it needs (null: the game has none, the mod defines one),
  * with its specializations (the ones that type adds to simplePlaceable); fn: the shop function. A kind that uses the same object types for its own thing says so in
  * kind.handles, and the shared export leaves it alone.
  */
-export const SHARED = {
-  // parts: for each object type the nodes of its box (by name) that turn with it (turnNodes): the sleep point's spawn point and camera come from the building, so they stay
-  sleep: {parts: {sleep: ["sleepingTrigger", "sleepTriggerMarker"]}, types: functionOf("sleep").types, has: p => !!objectOf(p, "sleep") || (p.items || []).some(it => it.type === "sleeppoint"), scene: sleepScene, defaults: sleepDefaults,
-    gameType: functionOf("sleep").gameType, specializations: GAME_TYPES.farmhouse, fn: "$l10n_function_farmHouse", name: "SleepPoint",
-    note: `Sleep point: use <placeable type="farmhouse" ...> so the player can sleep here, as in the base game's farmhouses.`},
-  workshop: {parts: {workshop: ["vehicleTrigger", "playerTrigger", "markerWrench"]}, types: functionOf("workshop").types, has: p => !!objectOf(p, "workshop"), scene: workshopScene, defaults: workshopDefaults,
-    gameType: functionOf("workshop").gameType, specializations: GAME_TYPES.garageWorkshopSolarPanels, fn: "$l10n_function_workshop", name: "Workshop",
-    note: `Vehicle workshop: use <placeable type="garageWorkshopSolarPanels" ...>, as in the base game's garages with a workshop.`},
-  // a shop counter and a delivery place: the player buys vehicles (kinds/vehicleshop.mjs); the game has no type for it, so the mod defines one
-  vehicleshop: {parts: {counter: ["shopTrigger", "markerShop"], spawn: ["vehicleSpawnStart01"]}, types: functionOf("vehicleshop").types, has: p => !!objectOf(p, "counter") && !!objectOf(p, "spawn"), scene: shopScene, defaults: shopDefaults,
-    gameType: functionOf("vehicleshop").gameType, specializations: ["vehicleBuyingStation"], fn: null, name: "VehicleShop",
-    note: `Vehicle shop: add the placeable type to your modDesc.xml (<placeableTypes>, parent simplePlaceable, specialization vehicleBuyingStation).`},
-  // the game's unload station and the selling station that buys the grain tipped in it (kinds/grainintake.mjs); the game's own type for it is sellingStation
-  intake: {parts: {intake: ["unloadStationTrailer"]}, types: functionOf("intake").types, has: p => !!objectOf(p, "intake"), scene: intakeScene, defaults: intakeDefaults,
-    gameType: functionOf("intake").gameType, specializations: GAME_TYPES.sellingStation, fn: null, name: "Intake",
-    note: `Grain intake: use <placeable type="sellingStation" ...> with canBeSold and showInStore false for a map to place, as the base game's selling points (mapUS/sellingPoints).`},
-  // the fuel area: the game's own gas station is a buyingStation (kinds/fuelpump.mjs)
-  pump: {parts: {pump: ["gasStationTrigger", "mapPosition"]}, types: functionOf("pump").types, has: p => !!objectOf(p, "pump"), scene: pumpScene, defaults: pumpDefaults,
-    gameType: functionOf("pump").gameType, specializations: GAME_TYPES.buyingStation, fn: null, name: "FuelPump",
-    note: `Fuel area: use <placeable type="buyingStation" ...> with canBeSold and showInStore false for a map to place, as the base game's gasStation (mapUS/sellingPoints).`},
-  // the pallet shop: the game's warehouse is a sellingStation with a palletBuyingStation (kinds/palletshop.mjs)
-  warehouse: {parts: {palletcounter: ["palletBuyingActivationTrigger", "palletBuyingActivationTriggerMarker"], palletspawn: ["palletSpawner"], unload: ["unloadTrigger", "unloadTriggerMarker", "unloadTriggerAINode", "palletTrigger"]}, types: functionOf("warehouse").types, has: p => !!objectOf(p, "palletcounter") && !!objectOf(p, "palletspawn") && !!objectOf(p, "unload"), scene: palletScene, defaults: palletDefaults,
-    gameType: functionOf("warehouse").gameType, specializations: GAME_TYPES.warehouse, fn: null, name: "PalletShop",
-    note: `Pallet shop: use <placeable type="warehouse" ...>: a selling station with a pallet buying station, as the base game's warehouses (mapEU/warehouseEU, mapAS/warehouseAS).`},
-};
+export const SHARED = Object.fromEntries(FUNCTIONS.map(f => [f.id, {...EXPORTS[f.id], types: f.types, gameType: f.gameType}]));
 /** The shared objects (ids) the building has, except those its kind uses the object types of for its own (kind.handles). */
 export const sharedOf = (p, kind = null) => Object.keys(SHARED).filter(id => !(kind && (kind.handles || []).some(t => SHARED[id].types.includes(t))) && SHARED[id].has(p));
 /** Where a new shared object of a type goes (a list with one box, or none). */

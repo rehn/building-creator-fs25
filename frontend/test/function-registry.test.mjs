@@ -32,3 +32,27 @@ test("the lists the app uses are made from the registry: the groups of object ty
 test("the types of placeable keep their order: the decoration, the game's own types, the one the mod defines, the animals", () => {
   assert.deepEqual(PLACEABLE_TYPES.map(t => t.id), ["decoration", "sleep", "workshop", "intake", "pump", "warehouse", "vehicleshop", "hens", "cows", "sheep"]);
 });
+
+// Step 2: how a function is exported lives in a module of its own (editor/functions/<id>.mjs), and kinds/gameobjects.mjs SHARED is the registry's data and those modules put together.
+import { EXPORTS } from "../src/editor/functions/exports.mjs";
+
+test("every function has an export module with its scene, its starting objects, what says a building has it and what the game needs", () => {
+  assert.deepEqual(Object.keys(EXPORTS), FUNCTIONS.map(f => f.id));
+  for (const f of FUNCTIONS) {
+    const e = EXPORTS[f.id];
+    assert.equal(typeof e.scene, "function", f.id);
+    assert.equal(typeof e.defaults, "function", f.id);
+    assert.equal(typeof e.has, "function", f.id);
+    assert.ok(e.parts && Array.isArray(e.specializations) && e.specializations.length && typeof e.name === "string" && e.name && typeof e.note === "string" && e.note, f.id);
+    assert.ok(e.fn === null || typeof e.fn === "string", f.id);
+  }
+});
+
+test("SHARED is the registry's data and the export modules put together, nothing else", () => {
+  for (const f of FUNCTIONS) {
+    const {types, gameType, ...rest} = SHARED[f.id];
+    assert.deepEqual(types, f.types);
+    assert.equal(gameType, f.gameType);
+    assert.deepEqual(rest, EXPORTS[f.id], f.id);
+  }
+});
