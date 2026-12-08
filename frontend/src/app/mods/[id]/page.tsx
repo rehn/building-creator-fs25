@@ -23,7 +23,7 @@ import { RangeField } from "@/components/RangeField";
 import { TreeRow } from "@/components/TreeRow";
 import { FolderSelect } from "@/components/FolderSelect";
 import { useFolders } from "@/lib/useFolders";
-import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState } from "@/lib/mods.mjs";
+import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState, isEmpty } from "@/lib/mods.mjs";
 import { History } from "@/editor/layout.mjs";
 import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, MIN_POSTS } from "@/lib/modObjects.mjs";
 
@@ -463,10 +463,10 @@ export default function ModPage() {
         <button type="button" onClick={() => step("redo")} disabled={busy || !hasHistory.redo} title={t("Redo (Ctrl+Y)")}>{t("Redo")}</button>
       </>}
       file={[
-        { label: t("Send to map app"), onClick: () => generate(false), disabled: busy || !mod || draft.length === 0, title: t("Sends the mod as it is now to the server, for the map app and other programs. Nothing is downloaded.") },
+        { label: t("Send to map app"), onClick: () => generate(false), disabled: busy || !mod || isEmpty(draft, objects), title: t("Sends the mod as it is now to the server, for the map app and other programs. Nothing is downloaded.") },
         { label: t("Delete"), onClick: remove, disabled: !mod || busy, danger: true },
       ]}
-      primary={<button type="button" className="primary" onClick={() => generate()} disabled={busy || !mod || draft.length === 0}>{t("Generate game mod")}</button>}
+      primary={<button type="button" className="primary" onClick={() => generate()} disabled={busy || !mod || isEmpty(draft, objects)}>{t("Generate game mod")}</button>}
     >
       <main className="modedit" ref={bench} style={panels.style}>
         <div id="rz1" {...panels.handle("panel", t("Resize the left panel"))} />

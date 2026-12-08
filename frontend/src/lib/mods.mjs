@@ -38,3 +38,7 @@ export const payload = items => items.map(({id, kind, ref, type, x, z, y = 0, ro
 export const modState = mod => ({items: payload((mod && mod.items) || []), data: (mod && mod.data) || {}});
 /** Whether two such states are the same (a save that changed nothing is not a step). */
 export const sameModState = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Whether the mod holds nothing: no building or prop and no game object (a mod of game objects alone can be generated). */
+export const isEmpty = (items, objects) => !(items && items.length) && !(objects && objects.length);
+
