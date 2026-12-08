@@ -9,7 +9,7 @@ import { SHARED, sharedDefaults } from "../src/editor/kinds/gameobjects.mjs";
 const GROUPS = Object.keys(SHARED);
 const MOD = "FS25_Combo";
 const count = (s, re) => (s.match(re) || []).length;
-const ATTRS = ["node", "triggerNode", "startNode", "endNode", "linkNode", "teleportNode", "exactFillRootNode", "aiNode", "spawnNode", "cameraNode", "playerTriggerNode", "iconNode", "sellTriggerNode"];
+const ATTRS = ["node", "triggerNode", "startNode", "endNode", "linkNode", "teleportNode", "exactFillRootNode", "aiNode", "spawnNode", "cameraNode", "playerTriggerNode", "iconNode", "sellTriggerNode", "activationTriggerNode", "widthNode", "heightNode", "triggerNode"];
 /** What the group needs to show in the XML: [a pattern, how many times]. */
 const NEEDS = {
   sleep: [[/<farmhouse spawnNode="spawnPoint">/, 1]],
@@ -18,8 +18,9 @@ const NEEDS = {
   intake: [[/<unloadTrigger exactFillRootNode="unloadNodeTrailer"/, 1]],
   pump: [[/<buyingStation node="gasStation"/, 1]],
   warehouse: [[/<palletBuyingStation /, 1], [/<palletTrigger /, 1]],
+  manureheap: [[/<manureHeap node="manureHeap"/, 1], [/<loadTrigger triggerNode="loadingTrigger"/, 1]],
 };
-const GAME_TYPE = {sleep: "farmhouse", workshop: "garageWorkshopSolarPanels", intake: "sellingStation", pump: "buyingStation", warehouse: "warehouse"};
+const GAME_TYPE = {sleep: "farmhouse", workshop: "garageWorkshopSolarPanels", intake: "sellingStation", pump: "buyingStation", warehouse: "warehouse", manureheap: "manureHeap"};
 
 const house = (groups) => {
   const base = sanitize({kind: "modframe", objects: []});
@@ -35,7 +36,7 @@ for (let mask = 0; mask < 1 << GROUPS.length; mask++) {
     const xml = placeableXml(p, "Combo", {mod: MOD}), i3d = buildI3d(p), desc = modDescXml(p, "Combo");
 
     // the game reads one of each
-    for (const tag of ["hotspots", "triggerMarkers", "sellingStation", "farmhouse", "workshop", "vehicleBuyingStation", "palletBuyingStation", "buyingStation", "indoorAreas", "animatedObjects"]) {
+    for (const tag of ["hotspots", "triggerMarkers", "sellingStation", "farmhouse", "workshop", "vehicleBuyingStation", "palletBuyingStation", "buyingStation", "manureHeap", "infoTrigger", "indoorAreas", "animatedObjects"]) {
       assert.ok(count(xml, new RegExp(`<${tag}[ >]`, "g")) <= 1, `${tag} at most once`);
     }
     for (const g of groups) for (const [re, n] of NEEDS[g]) assert.equal(count(xml, new RegExp(re.source, "g")), n, `${g}: ${re}`);

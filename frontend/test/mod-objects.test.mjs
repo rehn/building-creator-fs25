@@ -7,7 +7,7 @@ import { GROUPS, groupsFree, addGroup, removeGroup, setObjectOf, settingsFor, gr
 const house = settingsFor({width: 10, depth: 8, foundation: 0.4});
 
 test("the groups the mod can take are the shared ones and the yards of the animals, named for the player", () => {
-  assert.deepEqual(GROUPS.map(g => g.id), ["sleep", "workshop", "vehicleshop", "intake", "pump", "warehouse", "hens", "cows", "sheep"]);
+  assert.deepEqual(GROUPS.map(g => g.id), ["sleep", "workshop", "vehicleshop", "intake", "pump", "warehouse", "manureheap", "hens", "cows", "sheep"]);
   assert.ok(GROUPS.every(g => g.name && g.types.length));
   assert.equal(groupOf("spawn"), "vehicleshop");
   assert.equal(groupOf("pasture"), "hens", "the fence is part of the hen yard");

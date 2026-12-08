@@ -15,7 +15,7 @@ import { textureMapFor } from "./headless.mjs";
 import { I3dDoc, tg, prefixNames } from "./i3d.mjs";
 import { mergeContainers } from "./kinds/gameobjects.mjs";
 import { projectGroups, boundsOf, footprint, feetOf, buildingFeet, keepClear, fitPanels } from "./modPlan.mjs";
-import { fenceProblems } from "../lib/modObjects.mjs";
+import { fenceProblems, groupOf, ANIMALS } from "../lib/modObjects.mjs";
 import { exportI3dAtlas, atlasDdsFiles } from "../builder/atlas.mjs";
 import { sanitize as sanitizeProp } from "../builder/model.mjs";
 import { encodeDds } from "./dds.mjs";
@@ -118,6 +118,8 @@ export async function makeModPackage({name, author = "", description = "", posts
     "no-entrance-faces-fence": `No open doorway or open side of “${insideInfo.name}” faces the hens' fence, so the hens stay outside it: put the fence on the side of the way in.`,
     "no-fence": `The hens cannot walk inside “${insideInfo.name}”: the fence is too small.`,
   }[why] || `The hens cannot walk inside “${insideInfo.name}”.`);
+  // (the game links a manure heap to the animals' barn that stands by it; here the yard has its own manure storage, so how the two work together is not known)
+  if (objects.some(o => o.type === "heap") && objects.some(o => groupOf(o.type, animal) in ANIMALS)) warnings.push("The manure heap is in a mod with a yard for animals: how the game lets the two work together is not tried in the game.");
   if (!live.length) warnings.push("The mod holds no buildings or props yet.");
   if (who !== "hens") for (let i = 0; i < warnings.length; i++) warnings[i] = String(warnings[i]).replace(/\bhens\b/g, who);   // (the warnings are written about the hens)
   return {files, warnings, middle: [round(cx), round(cz)], mod: modName(name), model: withModel ? modelOf(files, warnings) : null};
