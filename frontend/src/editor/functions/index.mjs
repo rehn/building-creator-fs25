@@ -10,8 +10,14 @@
 //   gameType      the game's own placeable type for a mod with just this function; null when the game has none and the mod defines it
 //   placeableName what the choice of placeable type is called (the game's type is added after it by the page)
 
-/** How the functions are sorted on the mod page (the page does not use them yet; their names come with it, step 3 of the plan). */
-export const CATEGORIES = ["animals", "trade", "production", "services", "storage"].map(id => ({id}));
+/** How the functions are sorted on the mod page (tabs with a count; a category with nothing to add is not shown). */
+export const CATEGORIES = [
+  {id: "animals", name: "Animals"},
+  {id: "trade", name: "Buy and sell"},
+  {id: "production", name: "Production"},
+  {id: "services", name: "Services"},
+  {id: "storage", name: "Storage"},
+];
 
 /** The functions every mod can have, in the order the mod page lists them. */
 export const FUNCTIONS = [

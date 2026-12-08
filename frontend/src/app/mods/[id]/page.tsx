@@ -25,7 +25,7 @@ import { FolderSelect } from "@/components/FolderSelect";
 import { useFolders } from "@/lib/useFolders";
 import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState } from "@/lib/mods.mjs";
 import { History } from "@/editor/layout.mjs";
-import { PLACEABLE_TYPES, placeableOf, typeChange, groupsFree, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, MIN_POSTS } from "@/lib/modObjects.mjs";
+import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, MIN_POSTS } from "@/lib/modObjects.mjs";
 
 type Kind = { id: string; name: string };
 type Groups = ReturnType<typeof projectGroups>;
@@ -48,6 +48,7 @@ export default function ModPage() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [shapes, setShapes] = useState<Record<string, Shape | "error">>({});
   const [sel, setSel] = useState<Sel>({ kind: "root" });
+  const [category, setCategory] = useState("");   // the category of game objects the mod page shows what to add from (the first with something when none is chosen)
   const [adding, setAdding] = useState<"building" | "prop">("building");   // which list the mod's properties offer to add from
   const [closed, setClosed] = useState<Record<string, boolean>>({});   // the tree nodes folded up
   const [error, setError] = useState("");
@@ -570,21 +571,35 @@ export default function ModPage() {
             </section>
           )}
 
-          {mod && sel.kind === "group" && (
-            <section className="hx-card">
-              <h3 className="hx-card-h">{t("Game objects")}</h3>
-              <p className="hint">{t("What the game needs around the mod: where the player sleeps, shops or fills up. The game takes one of each in a mod, so each is added once. Drag them in the view to put them where they belong.")}</p>
-              {groupsFree(objects).length === 0 && optionalFree(objects, animal).length === 0 && <p className="hint">{t("The mod has all of them.")}</p>}
-              <div className="mtree-menu">
-                {groupsFree(objects).map((g: { id: string; name: string }) => (
-                  <button type="button" key={g.id} onClick={() => addObjects(g.id)} disabled={busy}>{t("+ Add")} {t(g.name)}</button>
-                ))}
-                {(optionalFree(objects, animal) as string[]).map(type => (
-                  <button type="button" key={type} onClick={() => addOptionalObject(type)} disabled={busy}>{t("+ Add")} {typeName(type)}</button>
-                ))}
-              </div>
-            </section>
-          )}
+          {mod && sel.kind === "group" && (() => {
+            // what the mod can still add, sorted into categories: tabs with counts when there is more than one (DESIGN.md 4.3)
+            const cats = groupsByCategory(objects, animal) as { id: string; name: string; groups: { id: string; name: string }[]; optional: string[] }[];
+            const now = cats.find(c => c.id === category) ?? cats[0];
+            return (
+              <section className="hx-card">
+                <h3 className="hx-card-h">{t("Game objects")}</h3>
+                <p className="hint">{t("What the game needs around the mod: where the player sleeps, shops or fills up. The game takes one of each in a mod, so each is added once. Drag them in the view to put them where they belong.")}</p>
+                {!now && <p className="hint">{t("The mod has all of them.")}</p>}
+                {cats.length > 1 && (
+                  <div className="starttabs sub" role="tablist" aria-label={t("Categories")}>
+                    {cats.map(c => (
+                      <button type="button" role="tab" key={c.id} className={"starttab" + (now?.id === c.id ? " on" : "")} aria-selected={now?.id === c.id} onClick={() => setCategory(c.id)}>{t(c.name)} <small>{c.groups.length + c.optional.length}</small></button>
+                    ))}
+                  </div>
+                )}
+                {now && (
+                  <div className="mtree-menu">
+                    {now.groups.map(g => (
+                      <button type="button" key={g.id} onClick={() => addObjects(g.id)} disabled={busy}>{t("+ Add")} {t(g.name)}</button>
+                    ))}
+                    {now.optional.map(type => (
+                      <button type="button" key={type} onClick={() => addOptionalObject(type)} disabled={busy}>{t("+ Add")} {typeName(type)}</button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
           {mod && sel.kind === "group" && animalsCard}
 
           {mod && object && (

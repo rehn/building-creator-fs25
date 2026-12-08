@@ -3,7 +3,7 @@
 // {id, type, x, z, w, d, h, ix, iz}, as the editor keeps them, editor/objects.mjs). The shared groups only (kinds/gameobjects.mjs): they are never filtered by what the buildings are.
 // Pure functions; none of them changes the list it is given.
 import { SHARED } from "../editor/kinds/gameobjects.mjs";
-import { FUNCTIONS } from "../editor/functions/index.mjs";
+import { FUNCTIONS, CATEGORIES } from "../editor/functions/index.mjs";
 import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects } from "../editor/objects.mjs";
 import { HEN_TYPES, COW_TYPES, SHEEP_TYPES } from "../editor/kinds/modframe.mjs";
 import { MAX_HENS, MAX_COWS, MAX_SHEEP, COW, SHEEP, defaultsOf, defaultObjects as henDefaultObjects } from "../editor/mod/yard.mjs";
@@ -16,13 +16,15 @@ import { sanitize } from "../editor/model.mjs";
 // them (Lars): their objects are of the same types, so the animals of the mod (mod.data.animal) say which yard the objects are.
 const NAMES = {...Object.fromEntries(FUNCTIONS.map(f => [f.id, f.name])), hens: "Hen yard", cows: "Cow yard", sheep: "Sheep yard"};
 const MOD_GROUPS = {...SHARED_GROUPS, hens: HEN_TYPES, cows: COW_TYPES, sheep: SHEEP_TYPES};
+// (the category of each group: the registry's for the shared functions, the animals' yards are Animals)
+const CATEGORY_OF = {...Object.fromEntries(FUNCTIONS.map(f => [f.id, f.category])), hens: "animals", cows: "animals", sheep: "animals"};
 /** The animals a mod can have, with the most of them, how many to start with, and what the count is called in the plan data. */
 export const ANIMALS = {hens: {max: MAX_HENS, start: 30}, cows: {max: MAX_COWS, start: 12}, sheep: {max: MAX_SHEEP, start: 20}};
 const ANIMAL_TYPES = [...new Set(Object.keys(ANIMALS).flatMap(id => MOD_GROUPS[id]))];
 const isAnimal = type => ANIMAL_TYPES.includes(type);
 
-/** The groups the mod can take: {id, name (for the player), types (the object types that go together)}. */
-export const GROUPS = Object.keys(MOD_GROUPS).map(id => ({id, name: NAMES[id], types: MOD_GROUPS[id]}));
+/** The groups the mod can take: {id, name (for the player), types (the object types that go together), category (editor/functions/index.mjs CATEGORIES)}. */
+export const GROUPS = Object.keys(MOD_GROUPS).map(id => ({id, name: NAMES[id], types: MOD_GROUPS[id], category: CATEGORY_OF[id]}));
 
 /** The group an object type belongs to, or null. An animal's object belongs to the yard of the mod's animals (hens when not said). */
 export const groupOf = (type, animal = "hens") => (isAnimal(type) ? (animal in ANIMALS ? animal : "hens") : Object.keys(MOD_GROUPS).find(id => !(id in ANIMALS) && MOD_GROUPS[id].includes(type)) || null);
@@ -45,6 +47,15 @@ const has = (objects, group) => (group in ANIMALS ? objects.some(o => isAnimal(o
 export const groupsFree = objects => GROUPS.filter(g => !has(objects, g.id));
 
 const round = v => Math.round(v * 1000) / 1000;
+
+/**
+ * What the mod can still add, sorted into the categories of the registry (the tabs of the mod page): [{id, name, groups: the groups it does not have, optional: a yard's optional objects (they are
+ * Animals)}], only the categories with something to add, in the registry's order. animal: the mod's animals (animalOfData).
+ */
+export const groupsByCategory = (objects, animal = "hens") => {
+  const free = groupsFree(objects), optional = optionalFree(objects, animal);
+  return CATEGORIES.map(c => ({id: c.id, name: c.name, groups: free.filter(g => g.category === c.id), optional: c.id === "animals" ? optional : []})).filter(c => c.groups.length || c.optional.length);
+};
 
 /** What a yard can have but does not start with, by animal: added one at a time (addOptional) and taken away on its own (removeOne), unlike the rest of the yard, which comes and goes as a whole. */
 export const OPTIONAL = {cows: ["straw"]};
