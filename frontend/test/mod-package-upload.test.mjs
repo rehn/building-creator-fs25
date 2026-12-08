@@ -33,6 +33,6 @@ test("leaving the page with unsent changes updates the mod", () => {
   assert.match(src, /unsent\.current = false/);
   // the cleanup of the view effect: the snapshot is made first, then the view is disposed
   assert.match(src, /leaveRef\.current\(\);\s*v\.dispose\(\)/);
-  assert.match(src, /if \(!unsent\.current[^)]*\) return;/);
+  assert.match(src, /if \(!unsent\.current[^\n]*\) return;/);
   assert.match(src, /generate\(false, \{[^}]*pictures/s);
 });
