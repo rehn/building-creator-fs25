@@ -3,6 +3,7 @@
 // right-drag or Shift+drag to pan, scroll to zoom. three.js only; what to draw and how to snap come from modPlan.mjs, and the page keeps the posts and the objects (this view only draws them).
 import * as THREE from "three";
 import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey } from "./modPlan.mjs";
+import { bunkerOf } from "./functions/manureheap.mjs";
 
 const ACCENT = 0xd4553f;
 /** The colour of a game object's box by its type (a type not listed gets the last one). */
@@ -16,7 +17,7 @@ const GRID = 0.25;
  * or a game object. onSelect(postId | null, objectId | null) is told what was pressed on (both null: the ground), onMove(id, {x, z}) while a post is dragged and onDrop(id, {x, z}) when it
  * is let go where it was moved to, and onObjectMove(objectId, {x, z}) and onObjectDrop(objectId, {x, z}) the same for a game object, onPointMove(objectId, i, {x, z}) and onPointDrop(objectId, i, {x, z}) for post i of a fence (an object
  * with points [[x, z] ...] and no box (a stretch the game would cut short and leave a hole in, modPlan.mjs stretchCuts, is drawn as an orange strip while it is dragged): drawn as a line round the posts, each post a thin pole to press on), onPointSelect(objectId, i) when a pole is pressed, and selectPoint(i) marks post i of the chosen fence (its pole is
- * bigger and in the accent colour, so it is clear which post the properties are about). A fence is drawn as the cow pasture's is: the first post green (where it starts), the last red (where it stops), and a pale dot
+ * bigger and in the accent colour, so it is clear which post the properties are about). setHeapFill(0 to 1) draws the manure heap's bunker that full (a preview). A fence is drawn as the cow pasture's is: the first post green (where it starts), the last red (where it stops), and a pale dot
  * between each two posts that is pressed and dragged out to a new post (onPointInsert(objectId, i, at): after post i). dispose() frees everything.
  * @param {HTMLCanvasElement} canvas
  * @param {{onSelect?: (postId: string | null, objectId: number | null) => void, onMove?: (id: string, at: {x: number, z: number}) => void, onDrop?: (id: string, at: {x: number, z: number}) => void, onObjectMove?: (objectId: number, at: {x: number, z: number}) => void, onObjectDrop?: (objectId: number, at: {x: number, z: number}) => void, onPointMove?: (objectId: number, i: number, at: {x: number, z: number}) => void, onPointDrop?: (objectId: number, i: number, at: {x: number, z: number}) => void, onPointSelect?: (objectId: number, i: number) => void, onPointInsert?: (objectId: number, i: number, at: {x: number, z: number}) => void}} [handlers]
@@ -64,7 +65,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   let showAxes = true;
   const things = new THREE.Group(); scene.add(things);   // the game objects: one group for each, with its box and its outline
   let thingList = [];
-  let selected = null, selectedObject = null, selectedPoint = -1, raf = 0, fitted = false;
+  let selected = null, selectedObject = null, selectedPoint = -1, raf = 0, fitted = false, heapFill = 0;
 
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   const aim = e => {
@@ -153,7 +154,24 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
     g.position.set(ob.x, (ob.y || 0) + ob.h / 2, ob.z);
     g.rotation.y = (ob.turn || 0) * Math.PI / 180;   // (round Y, about its middle, as a post turns)
     g.add(mesh, edge);
+    if (ob.type === "heap" && !ob.look) heapParts(ob).forEach(m => g.add(m));
     return g;
+  }
+  /**
+   * The heap's bunker as it is in the mod (the same boxes: manureheap.mjs bunkerOf), in plain concrete (the game's texture is not loaded here), and the manure in it as high as heapFill of the walls. The pile is a
+   * plain box: how the game shapes what is tipped (a slope, the height it stops at) is not known, so it only shows that the heap fills and where.
+   */
+  function heapParts(ob) {
+    const b = bunkerOf(ob), at = [ob.x, (ob.y || 0) + ob.h / 2, ob.z], out = [];
+    const part = (box, color) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(...box.size), new THREE.MeshLambertMaterial({color}));
+      m.position.set(box.center[0] - at[0], box.center[1] - at[1], box.center[2] - at[2]);
+      out.push(m);
+    };
+    part(b.floor, 0x9a9a94); b.walls.forEach(w => part(w, 0x9a9a94));
+    const i = b.inside, hh = Math.max(0, Math.min(1, heapFill)) * i.h;
+    if (hh > 0.01) part({center: [(i.x0 + i.x1) / 2, i.y0 + hh / 2, (i.z0 + i.z1) / 2], size: [i.x1 - i.x0, hh, i.z1 - i.z0]}, 0x5b4a32);
+    return out;
   }
   /** A fence: a line round its posts on the ground and a pole at each (a pole is what a press picks, and what is dragged). */
   function fenceOf(ob) {
@@ -248,6 +266,8 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   function select(postId, objectId = null) { selected = postId; selectedObject = objectId; redraw(); }
   /** Marks post i of the chosen fence (-1: none). */
   function selectPoint(i) { selectedPoint = i; redraw(); }
+  /** How full the manure heap is drawn (0 to 1 of its wall height; a preview, not saved). */
+  function setHeapFill(v) { v = +v || 0; if (v === heapFill) return; heapFill = v; if (thingList.some(q => q.type === "heap")) showObjects(thingList); }
 
   // pointer: a press on a building or a game object selects it and drags it over the ground; a press on the ground turns the view; right button or Shift pans
   let drag = null;
@@ -339,7 +359,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   if (ro) ro.observe(canvas);
 
   return {
-    show, showObjects, select, selectPoint, setMap, hasMap, picture, thumbnail, refit: () => { fit(); redraw(); },
+    show, showObjects, select, selectPoint, setMap, hasMap, picture, thumbnail, setHeapFill, refit: () => { fit(); redraw(); },
     dispose() {
       if (raf) cancelAnimationFrame(raf);
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up); canvas.removeEventListener("pointercancel", up);
