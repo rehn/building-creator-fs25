@@ -1,7 +1,7 @@
 // Building model: settings, validation, geometry and i3d export. The core every building shares;
 // what differs per kind of building (farmhouse, hen house ...) lives in kinds/.
 // Pure functions with no DOM or three.js, so they run (and are tested) in Node.
-import { I3dDoc, tg, shape, refNode, boxMesh, splitByColor, mappingsFor, num, v3 } from "./i3d.mjs";
+import { I3dDoc, tg, shape, refNode, boxMesh, tileBox, splitByColor, mappingsFor, num, v3 } from "./i3d.mjs";
 import { KINDS, KIND, kindOf } from "./kinds/index.mjs";
 import { SHOP_CATEGORIES } from "./kinds/shop.mjs";
 import { sharedScene, sharedPlaceable, mergeContainers, sharedDefaults } from "./kinds/gameobjects.mjs";
@@ -3092,7 +3092,10 @@ function exportParts(p, {withTex = false, scenery = false, host = null, inMod = 
     nonRenderable: true, castsShadows: false, receiveShadows: false, materialIds: cm}, children);
   const trigger = (group, mask) => ({static: true, trigger: true, collisionFilterGroup: group, collisionFilterMask: mask});
   // a box you can see, in one colour (a trough's planks): {center, size}, hex colour
-  const solid = (name, b, color) => shape(name, {translation: b.center, shapeId: doc.shape(name, boxMesh(b.size), {}), castsShadows: true, receiveShadows: true, materialIds: doc.material(`solid_${color.slice(1)}_mat`, {diffuseColor: rgb(color)})});
+  // (look: {name, maps: [[kind, path]], tile}, a material of the game's own textures laid out every `tile` metres, made once; without it the box is one colour)
+  const looks = new Map();
+  const solid = (name, b, color, look) => shape(name, {translation: b.center, shapeId: doc.shape(name, look ? tileBox(boxMesh(b.size), b.size, look.tile) : boxMesh(b.size), {}), castsShadows: true, receiveShadows: true,
+    materialIds: look ? (looks.get(look.name) ?? looks.set(look.name, doc.material(look.name, {}, look.maps)).get(look.name)) : doc.material(`solid_${color.slice(1)}_mat`, {diffuseColor: rgb(color)})});
   const ctx = {p, kind, geo, doc, box, solid, trigger, sleepPoint, host};
   const kindScene = kind.scene && (!host || kind.hosted) && !inMod ? kind.scene(ctx) : {nodes: [], xml: "", areas: []}, shared = inMod ? {nodes: [], xml: "", areas: []} : sharedScene(ctx);
   // (the kind's own nodes, then those of the objects every kind can have: a sleep point, a workshop)

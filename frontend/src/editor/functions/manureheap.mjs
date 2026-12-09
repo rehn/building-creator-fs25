@@ -13,6 +13,10 @@ import { GAME_TYPES } from "./gametypes.mjs";
 
 const MARKER = "$data/shared/assets/marker/markerIconLoad.i3d";
 const WALL = 0.3, FLOOR = 0.2, APRON = 5, MARGIN = 0.2;
+// The floor is level with the ground (its top 2 cm over it, so the two do not flicker) and goes down into it: what is tipped builds up from the ground, so a slab over the tip area hid the first litres (the game's own heap
+// has its mesh from y 0 up). The concrete is the game's (manureConcrete_mat of its manureHeap); like the straw bed it is a plain material with the same three maps, laid out every 4 m (a guess, not read from the game).
+const TOP = 0.02;
+const CONCRETE = {name: "manureConcrete_mat", tile: 4, maps: [["Texture", "diffuse"], ["Normalmap", "normal"], ["Glossmap", "specular"]].map(([kind, k]) => [kind, `$data/placeables/brandless/manureHeap/manureConcrete_${k}.png`])};
 /** The size the map app's bunker has, and the capacity it has at that size (litres); a bigger or smaller volume has a capacity in proportion. */
 export const STANDARD = {w: 9.6, d: 14.6, h: 3, capacity: 4000000};
 export const capacityOf = o => Math.max(1000, Math.round(STANDARD.capacity * (o.w * o.d * o.h) / (STANDARD.w * STANDARD.d * STANDARD.h)));
@@ -29,6 +33,17 @@ function groundOf(o) {
   return {x0: Math.min(...pts.map(q => q[0])), x1: Math.max(...pts.map(q => q[0])), z0: Math.min(...pts.map(q => q[1])), z1: Math.max(...pts.map(q => q[1]))};
 }
 
+/** The bunker of a heap object, before it is turned, from its box: the floor and the three walls (back, then the two sides) as boxes {center, size}, and the inside the manure lies in. The export and the 3D view both use it. */
+export function bunkerOf(o) {
+  const cx = o.x, cz = o.z, y0 = o.y || 0, hw = o.w / 2, hd = o.d / 2, h = o.h;
+  const xi = cx - hw + WALL, xe = cx + hw, zi0 = cz - hd + WALL, zi1 = cz + hd - WALL;   // (the inside: from the back wall to the open side, between the side walls)
+  return {
+    floor: box(cx - hw, xe, y0 + TOP - FLOOR, y0 + TOP, cz - hd, cz + hd),
+    walls: [box(cx - hw, xi, y0, y0 + h, cz - hd, cz + hd), box(xi, xe, y0, y0 + h, cz - hd, zi0), box(xi, xe, y0, y0 + h, zi1, cz + hd)],
+    inside: {x0: xi, x1: xe, z0: zi0, z1: zi1, y0, h},
+  };
+}
+
 /** Where a new heap goes: the map app's size, its load icon on the open side. */
 export function heapDefaults() {
   return [{type: "heap", x: 0, z: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: STANDARD.w / 2 + 2, iz: 0}];
@@ -39,21 +54,20 @@ export function heapScene(c) {
   const {p} = c, o = objectOf(p, "heap");
   if (!o) return {nodes: [], xml: "", areas: []};
   const cx = o.x, cz = o.z, y0 = o.y || 0, hw = o.w / 2, hd = o.d / 2, h = o.h;
-  const xi = cx - hw + WALL, xe = cx + hw, zi0 = cz - hd + WALL, zi1 = cz + hd - WALL;   // (the inside: from the back wall to the open side, between the side walls)
-  const walls = [box(cx - hw, xi, y0, y0 + h, cz - hd, cz + hd), box(xi, xe, y0, y0 + h, cz - hd, zi0), box(xi, xe, y0, y0 + h, zi1, cz + hd)];   // (back, then the two sides)
+  const {floor, walls, inside: {x0: xi, x1: xe, z0: zi0, z1: zi1}} = bunkerOf(o);
   const [mx, my, mz] = iconOf(o), loadX = cx + hw + 4.9 / 2 - 1;
   const own = !o.look;   // (the bunker is drawn here unless a post is its look)
   const concrete = "#9a9a94";
   const wallAttrs = {static: true, collisionFilterGroup: "0x1034", collisionFilterMask: "0xfffffbff", userAttributes: [["collisionHeight", "float", String(h)]]};
   const tipAttrs = {static: true, collisionFilterGroup: "0x8", collisionFilterMask: "0x1"};
   const nodes = [tg("manureHeap", [0, 0, 0], [
-    ...(own ? [tg("heapVisuals", [0, 0, 0], [c.solid("heapFloor", box(cx - hw, xe, y0, y0 + FLOOR, cz - hd, cz + hd), concrete), ...walls.map((b, i) => c.solid(`heapWall${i + 1}`, b, concrete))])] : []),
+    ...(own ? [tg("heapVisuals", [0, 0, 0], [c.solid("heapFloor", floor, concrete, CONCRETE), ...walls.map((b, i) => c.solid(`heapWall${i + 1}`, b, concrete, CONCRETE))])] : []),
     tg("heapCollisions", [0, 0, 0], [
       ...(own ? walls.map((b, i) => c.box(`heapWallCollision${i + 1}`, b, wallAttrs)) : []),
-      c.box("tipCollision", box(xi, xe, y0, y0 + 0.1, zi0, zi1), tipAttrs),
+      c.box("tipCollision", box(xi, xe, y0 - 0.1, y0 + TOP, zi0, zi1), tipAttrs),
       ...(own ? walls.map((b, i) => c.box(`tipCollisionWall${i + 1}`, b, tipAttrs)) : []),
     ]),
-    tg("tipArea", [0, 0, 0], [rect("tipArea", xi, xe, y0 + FLOOR, zi0, zi1)]),
+    tg("tipArea", [0, 0, 0], [rect("tipArea", xi, xe, y0, zi0, zi1)]),
     c.box("activationTrigger", box(xi, xe, y0, y0 + h + 1, zi0, zi1), c.trigger("0x20000000", "0x110000")),
     rect("heapClearArea", cx - hw - MARGIN, xe + APRON, y0, cz - hd - MARGIN, cz + hd + MARGIN),
     c.box("loadingTrigger", {center: [round(loadX), round(y0 + 2.2), cz], size: [4.9, 4.4, round(Math.min(7, o.d - 2 * WALL))]}, c.trigger("0x20000000", "0x40000000")),

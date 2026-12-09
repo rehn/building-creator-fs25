@@ -1249,5 +1249,7 @@
   "The built-in bunker": "Den inbyggda bunkern",
   "A post that is not in the mod": "En post som inte finns i moden",
   "The building or prop this heap looks like is not in the mod any more, so the heap has no walls. Choose another or the built-in bunker.": "Byggnaden eller rekvisitan som stacken ser ut som finns inte i moden längre, så stacken har inga väggar. Välj en annan eller den inbyggda bunkern.",
-  "The box is put on the post, turned as it is: the post's +x side is the open side. After moving or turning the post, press Fit to post again. The mod writes the tip floor and the triggers. The walls and their collision come from the post.": "Rutan läggs på posten och vrids som den: postens +x-sida är den öppna sidan. När du har flyttat eller vridit posten trycker du på Passa till posten igen. Moden skriver tip-golvet och triggers. Väggarna och deras kollision kommer från posten."
+  "The box is put on the post, turned as it is: the post's +x side is the open side. After moving or turning the post, press Fit to post again. The mod writes the tip floor and the triggers. The walls and their collision come from the post.": "Rutan läggs på posten och vrids som den: postens +x-sida är den öppna sidan. När du har flyttat eller vridit posten trycker du på Passa till posten igen. Moden skriver tip-golvet och triggers. Väggarna och deras kollision kommer från posten.",
+  "Fill level": "Fyllnivå",
+  "Only drawn here, to see how the bunker fills. It is not saved and not in the mod.": "Ritas bara här, för att se hur bunkern fylls. Den sparas inte och finns inte i moden."
 }

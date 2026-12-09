@@ -63,6 +63,7 @@ export default function ModPage() {
   const bench = useRef<HTMLElement>(null);
   const panels = usePanelSizes(bench);
   const view = useRef<View | null>(null);
+  const [fill, setFill] = useState(0);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const objectsRef = useRef(objects);
@@ -207,6 +208,7 @@ export default function ModPage() {
     view.current?.show(posts);
   }, [draft, shapes]);
   useEffect(() => { view.current?.showObjects(objects); }, [objects]);
+  useEffect(() => { view.current?.setHeapFill(fill / 100); }, [fill, objects]);   // (after the objects are drawn: how full the heap's bunker looks, a preview that is not saved)
   // the post of a fence the properties are about is marked in the view
   useEffect(() => { view.current?.selectPoint(sel.kind === "object" ? postIx : -1); }, [sel, postIx, objects]);
   useEffect(() => {
@@ -638,6 +640,8 @@ export default function ModPage() {
                 const fit = (q: ModPost) => changeObjects(fitToPost(objects, object.id, { id: q.id, x: q.x, z: q.z, y: q.y ?? 0, rot: q.rot, bounds: (shapes[q.ref] as Shape).bounds }));
                 return (
                   <>
+                    {!object.look && <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />}
+                    {!object.look && <p className="hint">{t("Only drawn here, to see how the bunker fills. It is not saved and not in the mod.")}</p>}
                     <label className="stack">{t("Looks like")}
                       <select value={object.look ?? ""} onChange={e => { const q = looks.find(x => x.id === e.target.value); if (q) fit(q); else changeObjects(setObjectOf(objects, object.id, { look: "" })); }} disabled={busy}>
                         <option value="">{t("The built-in bunker")}</option>

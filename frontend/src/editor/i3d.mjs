@@ -173,6 +173,16 @@ export function mappingsFor(root, xml) {
   return out;
 }
 
+/** The uvs of a box mesh (boxMesh of `size`) repeated every `tile` metres along each face's own two sides, for a texture that is laid out in metres. */
+export function tileBox(g, [sx, sy, sz], tile) {
+  const size = [sx, sy, sz], uv = [];
+  for (let f = 0; f < g.uv.length / 8; f++) {
+    const ax = Math.floor(f / 2);
+    for (let k = 0; k < 4; k++) uv.push(g.uv[f * 8 + k * 2] * size[(ax + 1) % 3] / tile, g.uv[f * 8 + k * 2 + 1] * size[(ax + 2) % 3] / tile);
+  }
+  return {...g, uv};
+}
+
 /* ---------- Document ---------- */
 /** Collects files, materials and shapes, giving each an id in the order it is added. */
 export class I3dDoc {
