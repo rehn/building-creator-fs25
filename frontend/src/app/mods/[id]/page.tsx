@@ -275,9 +275,13 @@ export default function ModPage() {
       const warnings = [...(pkg.warnings as string[])];
       let sent = true;
       try { await api.putModPackage(m.id, m.version, blob); if (pkg.model) await api.putModPackageModel(m.id, m.version, pkg.model); }
-      catch (e) { sent = false; warnings.push(t("The zip was not kept on the server (other programs can't fetch it): {why}", { why: (e as Error).message })); }
+      catch (e) {
+        sent = false;
+        // (in the status bar and not only on the mod's card: the map app keeps the old zip, and that must be seen wherever the page is)
+        if (!leaving) setError(t("The zip was not kept on the server (other programs can't fetch it): {why}", { why: (e as Error).message }));
+      }
       if (sent && modRef.current?.version === m.version) unsent.current = false;   // (saved again meanwhile: that change is still not on the server)
-      if (!leaving) setMade({ name: file, warnings, kept: !download && sent });
+      if (!leaving) setMade(!download && !sent ? null : { name: file, warnings, kept: !download && sent });   // (a failed send that downloads nothing has nothing to report on the card: the error is in the status bar)
     } catch (e) { if (!leaving) setError((e as Error).message); } finally { if (!leaving) setBusy(false); }
   }
   /** The mod's folder (the app's own, the same as the buildings'): a move alone does not change the mod, so its version stays. */
