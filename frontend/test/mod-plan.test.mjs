@@ -111,9 +111,15 @@ test("hiding the roof takes the ceiling inside with it, so the game objects can 
   const groups = projectGroups(sanitize({kind: "house", width: 9, depth: 7, ceiling: true}));
   const ceil = groups.filter(g => g.ceiling);
   assert.ok(ceil.length > 0, "the ceiling is a group of its own");
-  for (const g of ceil) for (let k = 0; k < g.positions.length; k += 9) {
-    const [a, b, c] = [0, 3, 6].map(o => g.positions.slice(k + o, k + o + 3));
-    assert.ok(a[1] > 1.5 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6, "flat and above head height");
+  // a barn without a ceiling shows the roof's underside as raw boards (sloped, in the fittings): they go with the roof too
+  for (const kind of ["cow", "sheep", "shed"]) {
+    const barn = projectGroups(sanitize({kind, width: 12, depth: 8, ceiling: false}));
+    const low = (gs, only) => gs.filter(g => only === !!g.ceiling).flatMap(g => { const out = []; for (let k = 0; k < g.positions.length; k += 9) {
+      const P = g.positions, ux = P[k+3]-P[k], uy = P[k+4]-P[k+1], uz = P[k+5]-P[k+2], vx = P[k+6]-P[k], vy = P[k+7]-P[k+1], vz = P[k+8]-P[k+2];
+      const ny = uz * vx - ux * vz, len = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx);
+      if (ny / (len || 1) < -0.3 && Math.min(P[k+1], P[k+4], P[k+7]) > 1.5 && g.name === "fittings") out.push(k); } return out; });
+    assert.equal(low(barn, false).length, 0, kind + ": no roof underside is left in the groups that stay");
+    assert.ok(low(barn, true).length > 0, kind + ": the underside is in the groups that go");
   }
   assert.ok(groups.every(g => hidesWithRoof(g) === (isRoofGroup(g) || !!g.ceiling)));
   assert.ok(groups.some(g => !hidesWithRoof(g)), "walls stay");
