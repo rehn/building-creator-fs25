@@ -96,15 +96,23 @@ test("with a sleep point the mod's own type is the farmhouse with the heap's spe
   assert.ok(withCows.warnings.some(w => /manure heap/i.test(w) && /not tried/i.test(w)), JSON.stringify(withCows.warnings));
 });
 
-test("the tip area and the clear area have their width along x and their height along z, as the game's own manureHeap has them (the manure came out beside the bunker with them the other way round)", async () => {
+test("the tip area and the clear area are the game's template turned to our open side (+x): they start at the back wall, the width runs across it (-z) and the height towards the opening (+x), with the template's winding", async () => {
+  // The template (open on +z): start at the back-left corner, width +x (across), height +z (towards the opening); w x h = +. Turned so that +z becomes +x ((x, z) -> (z, -x)): the start is at the back wall
+  // on its +z side, the width goes -z and the height +x. Before, the line along the back wall had the other winding (v0.22.3), and then the right winding along a side wall (v0.22.4 to 0.22.6): the manure
+  // came out in heaps along the edges, outside the walls.
   const {i3d} = await make(heap());
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
+  const o = heap()[0], [mx, , mz] = at("infoTrigger"), backX = mx - o.w / 2;   // (the i3d is in the mod's frame: the heap's middle is where its info trigger stands)
   for (const area of ["tipArea", "heapClearArea"]) {
-    const [wx, wy, wz] = at(area + "Width"), [hx, hy, hz] = at(area + "Height");
-    assert.ok(wx > 1 && wy === 0 && wz === 0, `${area}Width goes along +x: ${wx} ${wy} ${wz}`);
-    assert.ok(hx === 0 && hy === 0 && hz > 1, `${area}Height goes along +z: ${hx} ${hy} ${hz}`);
+    const [sx, , sz] = at(area + "Start"), [wx, wy, wz] = at(area + "Width"), [hx, hy, hz] = at(area + "Height");
+    assert.ok(wx === 0 && wy === 0 && wz < -1, `${area}Width goes along -z: ${wx} ${wy} ${wz}`);
+    assert.ok(hx > 1 && hy === 0 && hz === 0, `${area}Height goes along +x: ${hx} ${hy} ${hz}`);
+    assert.ok(wx * hz - wz * hx > 0, `${area}: the same winding as the game's (width x height positive)`);
+    assert.ok(Math.abs(sx - backX) < 0.8, `${area}Start is at the back wall (x ${sx}, the wall at ${backX})`);
+    assert.ok(sz > mz, `${area}Start is on the +z side (z ${sz}, the middle ${mz}), as the turned template's`);
   }
 });
+
 
 test("the tip collisions are the game's: a thin flat floor over the whole footprint (tipCollisionWall) and a thin flat apron outside the open side (tipCollision), whatever the look", async () => {
   const {STANDARD, heapScene} = await import("../src/editor/functions/manureheap.mjs");
