@@ -23,9 +23,14 @@ export const capacityOf = o => Math.max(1000, Math.round(STANDARD.capacity * (o.
 
 const round = v => Math.round(v * 1000) / 1000;
 const box = (x0, x1, y0, y1, z0, z1) => ({center: [round((x0 + x1) / 2), round((y0 + y1) / 2), round((z0 + z1) / 2)], size: [round(x1 - x0), round(y1 - y0), round(z1 - z0)]});
-/** A start node with a width node (along x) and a height node (along z) as children: a rectangle on the ground. The game's own manureHeap has its tip area and clear area this way round (tipAreaWidth 8.46 0 0,
- * tipAreaHeight 0 0 13.7); with them the other way round the manure was tipped beside the bunker in the game (Lars, 2026-12-10). */
-const rect = (name, x0, x1, y, z0, z1) => tg(`${name}Start`, [round(x0), round(y), round(z0)], [tg(`${name}Width`, [round(x1 - x0), 0, 0]), tg(`${name}Height`, [0, 0, round(z1 - z0)])]);
+/**
+ * A start node with a width node and a height node as children: a rectangle on the ground, laid out as the game's own manureHeap lays out its tip area and clear area, turned to our open side.
+ * The game's bunker is open on +z: tipAreaStart at the back wall's corner (-4.25, -6.73), tipAreaWidth along +x (across the back wall), tipAreaHeight along +z (towards the opening), width x height positive.
+ * Ours is open on +x, so the template is turned by (x, z) -> (z, -x): the start is at the back wall's +z corner, the width runs along -z (across the back wall) and the height along +x (towards the opening),
+ * the same winding. The game seems to tip along the line from the start along the width (the manure came out in heaps along the edges, outside the walls, with the line along a side wall or with the other
+ * winding; Lars, 2026-12-10), so the line has to be along the back wall, as in the template. NOT TRIED IN THE GAME.
+ */
+const rect = (name, x0, x1, y, z0, z1) => tg(`${name}Start`, [round(x0), round(y), round(z1)], [tg(`${name}Width`, [0, 0, round(z0 - z1)]), tg(`${name}Height`, [round(x1 - x0), 0, 0])]);
 
 /** The ground the heap needs, turned with it: its box and the apron on the loading side, as a rectangle round them. */
 function groundOf(o) {
