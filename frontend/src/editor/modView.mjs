@@ -368,7 +368,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   if (ro) ro.observe(canvas);
 
   return {
-    show, showObjects, setRoofsHidden, select, selectPoint, setMap, hasMap, picture, thumbnail, setHeapFill, refit: () => { fit(); redraw(); },
+    show, showObjects, select, selectPoint, setMap, hasMap, picture, thumbnail, setHeapFill, refit: () => { fit(); redraw(); }, setRoofsHidden,
     dispose() {
       if (raf) cancelAnimationFrame(raf);
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up); canvas.removeEventListener("pointercancel", up);
