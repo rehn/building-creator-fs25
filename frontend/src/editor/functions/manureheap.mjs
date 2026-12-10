@@ -15,7 +15,7 @@ const MARKER = "$data/shared/assets/marker/markerIconLoad.i3d";
 const WALL = 0.3, FLOOR = 0.2, APRON = 5, MARGIN = 0.2;
 // The floor is level with the ground (its top 2 cm over it, so the two do not flicker) and goes down into it: what is tipped builds up from the ground, so a slab over the tip area hid the first litres (the game's own heap
 // has its mesh from y 0 up). The concrete is the game's (manureConcrete_mat of its manureHeap); like the straw bed it is a plain material with the same three maps, laid out every 4 m (a guess, not read from the game).
-const TOP = 0.02;
+const TOP = 0.02, FLAT = 0.016;
 const CONCRETE = {name: "manureConcrete_mat", tile: 4, maps: [["Texture", "diffuse"], ["Normalmap", "normal"], ["Glossmap", "specular"]].map(([kind, k]) => [kind, `$data/placeables/brandless/manureHeap/manureConcrete_${k}.png`])};
 /** The size the map app's bunker has, and the capacity it has at that size (litres); a bigger or smaller volume has a capacity in proportion. */
 export const STANDARD = {w: 9.6, d: 14.6, h: 3, capacity: 4000000};
@@ -58,6 +58,10 @@ export function heapScene(c) {
   const {floor, walls, inside: {x0: xi, x1: xe, z0: zi0, z1: zi1}} = bunkerOf(o);
   const [mx, my, mz] = iconOf(o), loadX = cx + hw + 4.9 / 2 - 1;
   const own = !o.look;   // (the bunker is drawn here unless a post is its look)
+  // The game's own tip collisions (read from its manureHeap, and the map app's bunker copies them): both are thin FLAT surfaces at the ground, 1.6 cm thick: tipCollisionWall is the floor over the whole footprint
+  // (walls and all) and tipCollision a floor on the apron outside the open side (6 x 8.7 m, 0.2 m from the walls); not wall boxes, and not the floor inside. The same whatever the look.
+  const flat = (x0, x1, z0, z1) => box(x0, x1, y0 - FLAT / 2, y0 + FLAT / 2, z0, z1);
+  const footprint = flat(cx - hw, xe, cz - hd, cz + hd), apronW = Math.min(8.66, o.d - 2 * WALL), apron = flat(xe + 0.2, xe + 0.2 + Math.min(6, APRON - 0.2), cz - apronW / 2, cz + apronW / 2);
   const concrete = "#9a9a94";
   const wallAttrs = {static: true, collisionFilterGroup: "0x1034", collisionFilterMask: "0xfffffbff", userAttributes: [["collisionHeight", "float", String(h)]]};
   const tipAttrs = {static: true, collisionFilterGroup: "0x8", collisionFilterMask: "0x1"};
@@ -65,8 +69,8 @@ export function heapScene(c) {
     ...(own ? [tg("heapVisuals", [0, 0, 0], [c.solid("heapFloor", floor, concrete, CONCRETE), ...walls.map((b, i) => c.solid(`heapWall${i + 1}`, b, concrete, CONCRETE))])] : []),
     tg("heapCollisions", [0, 0, 0], [
       ...(own ? walls.map((b, i) => c.box(`heapWallCollision${i + 1}`, b, wallAttrs)) : []),
-      c.box("tipCollision", box(xi, xe, y0 - 0.1, y0 + TOP, zi0, zi1), tipAttrs),
-      ...(own ? walls.map((b, i) => c.box(`tipCollisionWall${i + 1}`, b, tipAttrs)) : []),
+      c.box("tipCollision", apron, tipAttrs),
+      c.box("tipCollisionWall", footprint, tipAttrs),
     ]),
     tg("tipArea", [0, 0, 0], [rect("tipArea", xi, xe, y0, zi0, zi1)]),
     c.box("activationTrigger", box(xi, xe, y0, y0 + h + 1, zi0, zi1), c.trigger("0x20000000", "0x110000")),

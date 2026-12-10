@@ -158,7 +158,20 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
     g.rotation.y = (ob.turn || 0) * Math.PI / 180;   // (round Y, about its middle, as a post turns)
     g.add(mesh, edge);
     if (ob.type === "heap" && !ob.look) heapParts(ob).forEach(m => g.add(m));
+    if (ob.type === "heap") g.add(openSideArrow(ob));
     return g;
+  }
+  /** An arrow on the ground out from the heap's open side (+x of its box, turned with it): the side the loader drives in from, where the load icon is. Meshes, so disposeTree frees them. */
+  function openSideArrow(ob) {
+    const mat = new THREE.MeshBasicMaterial({color: 0x2f8f6b, depthTest: false, transparent: true, opacity: 0.9}), a = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 2.2, 10), mat), head = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 14), mat);
+    shaft.rotation.z = head.rotation.z = -Math.PI / 2;   // (a cylinder and a cone stand along y: lay them along +x)
+    shaft.position.x = 1.1; head.position.x = 2.7;
+    shaft.renderOrder = head.renderOrder = 18;
+    a.add(shaft, head);
+    a.position.set(ob.w / 2 + 0.4, -ob.h / 2 + 0.2, 0);
+    a.userData.mark = true;   // (an editing mark: left out of the pictures, square())
+    return a;
   }
   /**
    * The heap's bunker as it is in the mod (the same boxes: manureheap.mjs bunkerOf), in plain concrete (the game's texture is not loaded here), and the manure in it as high as heapFill of the walls. The pile is a
@@ -229,8 +242,10 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   function square(size, out) {
     try {
       const keep = [selected, selectedObject], keepAxes = showAxes;
-      fit(); selected = null; selectedObject = null; showAxes = false;   // (a picture for the shop shows no axes)
+      const marks = []; things.traverse(m => { if (m.userData.mark && m.visible) { m.visible = false; marks.push(m); } });
+      fit(); selected = null; selectedObject = null; showAxes = false;   // (a picture for the shop shows no axes and no arrows)
       render();
+      for (const m of marks) m.visible = true;
       const c = document.createElement("canvas"); c.width = c.height = size;
       const side = Math.min(canvas.width, canvas.height), x = c.getContext("2d");
       x.fillStyle = "#e9ece4"; x.fillRect(0, 0, size, size);
