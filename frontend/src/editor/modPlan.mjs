@@ -5,7 +5,7 @@
 // of three numbers each, metres, y up) with the uvs of the corners (in repeats), and the picture it is drawn with, if it has one: map {spec, hex} (a surface texture the building's settings
 // give it, made by proceduralPicture) or {textureId} (one of the user's textures, read from the server by the page). A post's place is its origin (x, z) and its turn (rot, degrees about
 // y, as three.js turns: x' = x cos + z sin, z' = -x sin + z cos); the building's own origin is the middle of its footprint, a prop's the origin of its model.
-import { buildLook, sanitize } from "./model.mjs";
+import { buildLook, sanitize, slotOf } from "./model.mjs";
 import { footprints } from "./objects.mjs";
 import { sanitize as sanitizeProp, placedMesh, partUv, faceOfTriangle, faceMaterial, faceColor } from "../builder/model.mjs";
 import { baseFor, compose } from "./textures.mjs";
@@ -47,6 +47,9 @@ function propGroups(model) {
   }
   return [...byKey.values()].filter(g => g.positions.length);
 }
+
+/** Whether a group is a roof of a building (the main roof and each part's, as the building editor's Hide roof button takes them: model.mjs slotOf). */
+export const isRoofGroup = g => slotOf(g.name) === "roof";
 
 /** What a map is called (equal maps, equal keys). */
 export const mapKey = map => (map.textureId ? "t:" + map.textureId : "p:" + JSON.stringify(map.spec) + map.hex);

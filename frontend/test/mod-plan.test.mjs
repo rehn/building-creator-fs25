@@ -94,3 +94,14 @@ test("a turned post snaps by its turned footprint", () => {
   const wide = {x: 0, z: 0, rot: 90, bounds: {min: [-3, 0, -1], max: [3, 2, 1]}};   // 6 along x, turned to 2 along x and 6 along z
   assert.deepEqual(snapPost({...wide, x: 3.1, z: 0}, [A], {grid: 0.5, reach: 0.6}), {x: 3, z: 0});
 });
+
+test("the roof of a building is found among its groups (the main roof and its parts' roofs), a prop has none", async () => {
+  const { isRoofGroup } = await import("../src/editor/modPlan.mjs");
+  assert.equal(isRoofGroup({name: "roof"}), true);
+  assert.equal(isRoofGroup({name: "roofP2"}), true);
+  assert.equal(isRoofGroup({name: "walls"}), false);
+  assert.equal(isRoofGroup({name: "#9aa3a8"}), false);
+  const groups = projectGroups(sanitize({kind: "house", width: 9, depth: 7}));
+  assert.ok(groups.some(isRoofGroup) && groups.some(g => !isRoofGroup(g)), "a house has a roof and more");
+  assert.ok(!projectGroups(sanitizeProp({kind: "prop"})).some(isRoofGroup));
+});
