@@ -7,7 +7,7 @@ const GAP = 12;
 
 /** The list with a new post for the project `ref` (a plain one, further along the row); the same list if it is in the mod already. */
 export function addPost(items, kind, ref) {
-  if (items.some(p => p.ref === ref)) return items;
+  if (kind !== "prop" && items.some(p => p.ref === ref)) return items;   // (a building is once in a mod; a prop can be put out as many times as wanted)
   return [...items, {id: "", kind, ref, type: "", x: items.length * GAP, z: 0, y: 0, rot: 0}];
 }
 
@@ -25,10 +25,10 @@ export function countsOf(items) {
   return n;
 }
 
-/** The projects that can be added as `kind` ("building" or "prop"): those of that kind that the mod does not hold yet. */
+/** The projects that can be added as `kind` ("building" or "prop"): the buildings the mod does not hold yet, and every prop (the same prop can be added again). */
 export function choices(projects, items, kind) {
   const held = new Set(items.map(p => p.ref));
-  return projects.filter(h => ((h.kind || "house") === "prop") === (kind === "prop") && !held.has(h.id));
+  return projects.filter(h => ((h.kind || "house") === "prop") === (kind === "prop") && (kind === "prop" || !held.has(h.id)));
 }
 
 /** The list as the server takes it (it works out the names and what is missing itself). */
