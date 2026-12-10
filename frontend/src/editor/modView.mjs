@@ -2,7 +2,7 @@
 // ground (it snaps to the grid and to the edges of the others), drag a game object the same way (on the grid), Alt held switches snapping off, drag the ground to turn the view,
 // right-drag or Shift+drag to pan, scroll to zoom. three.js only; what to draw and how to snap come from modPlan.mjs, and the page keeps the posts and the objects (this view only draws them).
 import * as THREE from "three";
-import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey } from "./modPlan.mjs";
+import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey, isRoofGroup } from "./modPlan.mjs";
 import { bunkerOf } from "./functions/manureheap.mjs";
 
 const ACCENT = 0xd4553f;
@@ -17,7 +17,7 @@ const GRID = 0.25;
  * or a game object. onSelect(postId | null, objectId | null) is told what was pressed on (both null: the ground), onMove(id, {x, z}) while a post is dragged and onDrop(id, {x, z}) when it
  * is let go where it was moved to, and onObjectMove(objectId, {x, z}) and onObjectDrop(objectId, {x, z}) the same for a game object, onPointMove(objectId, i, {x, z}) and onPointDrop(objectId, i, {x, z}) for post i of a fence (an object
  * with points [[x, z] ...] and no box (a stretch the game would cut short and leave a hole in, modPlan.mjs stretchCuts, is drawn as an orange strip while it is dragged): drawn as a line round the posts, each post a thin pole to press on), onPointSelect(objectId, i) when a pole is pressed, and selectPoint(i) marks post i of the chosen fence (its pole is
- * bigger and in the accent colour, so it is clear which post the properties are about). setHeapFill(0 to 1) draws the manure heap's bunker that full (a preview). A fence is drawn as the cow pasture's is: the first post green (where it starts), the last red (where it stops), and a pale dot
+ * bigger and in the accent colour, so it is clear which post the properties are about). setRoofsHidden(postIds) leaves out the roof of those buildings. setHeapFill(0 to 1) draws the manure heap's bunker that full (a preview). A fence is drawn as the cow pasture's is: the first post green (where it starts), the last red (where it stops), and a pale dot
  * between each two posts that is pressed and dragged out to a new post (onPointInsert(objectId, i, at): after post i). dispose() frees everything.
  * @param {HTMLCanvasElement} canvas
  * @param {{onSelect?: (postId: string | null, objectId: number | null) => void, onMove?: (id: string, at: {x: number, z: number}) => void, onDrop?: (id: string, at: {x: number, z: number}) => void, onObjectMove?: (objectId: number, at: {x: number, z: number}) => void, onObjectDrop?: (objectId: number, at: {x: number, z: number}) => void, onPointMove?: (objectId: number, i: number, at: {x: number, z: number}) => void, onPointDrop?: (objectId: number, i: number, at: {x: number, z: number}) => void, onPointSelect?: (objectId: number, i: number) => void, onPointInsert?: (objectId: number, i: number, at: {x: number, z: number}) => void}} [handlers]
@@ -36,6 +36,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 2000);
   const look = {theta: 0.6, phi: 0.95, dist: 40, target: new THREE.Vector3()};
   const objs = new Map();   // post id -> {group, src (the groups array it was made from), post, box}
+  const roofsOff = new Set();   // ids of the buildings whose roof is hidden (a preview, not saved)
   const maps = new Map();   // map key -> THREE.DataTexture
   // the axes: X red (to the right), Y green (up), Z blue (towards the viewer, as the view starts) at the origin of the mod's ground, and a small orientation gizmo in the corner of the view
   const AXES = [["X", 0xd04040, [1, 0, 0]], ["Y", 0x3aa05a, [0, 1, 0]], ["Z", 0x3a6fd0, [0, 0, 1]]];
@@ -129,6 +130,8 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
         side: THREE.DoubleSide, transparent: g.alpha < 1, opacity: g.alpha, depthWrite: g.alpha >= 1});
       const mesh = new THREE.Mesh(geo, mat);
       mesh.userData.mapKey = key;
+      mesh.userData.roof = isRoofGroup(g);
+      mesh.visible = !(mesh.userData.roof && roofsOff.has(post.id));
       group.add(mesh);
     }
     scene.add(group);
@@ -262,6 +265,12 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
     if (thingList.some(q => Array.isArray(q.points))) showObjects(thingList);   // (the fence's orange strips depend on where the buildings stand)
     redraw();
   }
+  /** The buildings (post ids) whose roof is not drawn, to see into them (a preview, not saved). */
+  function setRoofsHidden(ids) {
+    roofsOff.clear(); for (const id of ids) roofsOff.add(id);
+    for (const [id, o] of objs) o.group.traverse(m => { if (m.userData.roof) m.visible = !roofsOff.has(id); });
+    redraw();
+  }
   /** @param {string | null} postId @param {number | null} [objectId] */
   function select(postId, objectId = null) { selected = postId; selectedObject = objectId; redraw(); }
   /** Marks post i of the chosen fence (-1: none). */
@@ -359,7 +368,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   if (ro) ro.observe(canvas);
 
   return {
-    show, showObjects, select, selectPoint, setMap, hasMap, picture, thumbnail, setHeapFill, refit: () => { fit(); redraw(); },
+    show, showObjects, setRoofsHidden, select, selectPoint, setMap, hasMap, picture, thumbnail, setHeapFill, refit: () => { fit(); redraw(); },
     dispose() {
       if (raf) cancelAnimationFrame(raf);
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up); canvas.removeEventListener("pointercancel", up);

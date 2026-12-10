@@ -5,7 +5,7 @@
 // each, in its plan data) and not to a building. Each change is saved at once, with the version, so a change made somewhere else is not overwritten.
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api, type Mod, type ModObject, type ModPost, type ProjectSummary } from "@/lib/api";
 import { useUser } from "@/lib/useUser";
 import { EditorShell } from "@/components/EditorShell";
@@ -51,6 +51,8 @@ export default function ModPage() {
   const [category, setCategory] = useState("");   // the category of game objects the mod page shows what to add from (the first with something when none is chosen)
   const [adding, setAdding] = useState<"building" | "prop">("building");   // which list the mod's properties offer to add from
   const [closed, setClosed] = useState<Record<string, boolean>>({});   // the tree nodes folded up
+  const [roofOff, setRoofOff] = useState<string[]>([]);   // the buildings whose roof is hidden in the view (a preview, not saved)
+  const [menu, setMenu] = useState<{ x: number; y: number; post: string } | null>(null);   // the right-click menu of a building in the tree
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // Undo and redo: a step is what the server holds of the mod (its posts and its plan data), added at each save; undo saves the earlier state as a new version.
@@ -208,6 +210,13 @@ export default function ModPage() {
     view.current?.show(posts);
   }, [draft, shapes]);
   useEffect(() => { view.current?.showObjects(objects); }, [objects]);
+  useEffect(() => { view.current?.setRoofsHidden(roofOff); }, [roofOff, draft, shapes]);   // (after show(): a building drawn anew keeps its roof hidden)
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null), key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("pointerdown", close); window.addEventListener("keydown", key); window.addEventListener("blur", close);
+    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", key); window.removeEventListener("blur", close); };
+  }, [menu]);
   useEffect(() => { view.current?.setHeapFill(fill / 100); }, [fill, objects]);   // (after the objects are drawn: how full the heap's bunker looks, a preview that is not saved)
   // the post of a fence the properties are about is marked in the view
   useEffect(() => { view.current?.selectPoint(sel.kind === "object" ? postIx : -1); }, [sel, postIx, objects]);
@@ -410,8 +419,8 @@ export default function ModPage() {
   }
 
   /** One row of the tree, as the building editor draws it: a caret (when it has children) and a button. */
-  const row = (key: string, depth: number, label: string, on: boolean, choose: () => void, opts: { kids?: boolean; hint?: string; strong?: boolean; add?: () => void; warn?: string } = {}) => (
-    <TreeRow key={key} depth={depth} label={label} on={on} onChoose={choose} hint={opts.hint} strong={opts.strong} warn={opts.warn}
+  const row = (key: string, depth: number, label: string, on: boolean, choose: () => void, opts: { kids?: boolean; hint?: string; strong?: boolean; add?: () => void; warn?: string; onMenu?: (e: MouseEvent<HTMLLIElement>) => void } = {}) => (
+    <TreeRow key={key} depth={depth} label={label} on={on} onChoose={choose} hint={opts.hint} strong={opts.strong} warn={opts.warn} onMenu={opts.onMenu}
       folded={!!closed[key]} onFold={opts.kids ? () => fold(key) : undefined} add={opts.add} addDisabled={busy} />
   );
 
@@ -431,7 +440,8 @@ export default function ModPage() {
       {row("root", 0, mod.name, sel.kind === "root", () => setSel({ kind: "root" }), { kids: true, strong: true, add: () => setSel({ kind: "root" }) })}
       {!closed.root && [
         ...draft.map(p => row(p.id, 1, p.missing ? t("Deleted") : p.name, sel.kind === "post" && sel.post === p.id, () => setSel({ kind: "post", post: p.id }),
-          { hint: p.kind === "prop" ? t("prop") : p.type ? TYPES.find(k => k.id === p.type)?.name : undefined })),
+          { hint: p.kind === "prop" ? t("prop") : p.type ? TYPES.find(k => k.id === p.type)?.name : undefined,
+            onMenu: p.kind === "prop" || p.missing ? undefined : e => { e.preventDefault(); setSel({ kind: "post", post: p.id }); setMenu({ x: e.clientX, y: e.clientY, post: p.id }); } })),
         row("objects", 1, t("Game objects"), sel.kind === "group", () => setSel({ kind: "group" }), { kids: objects.length > 0 }),
         // (the objects that belong together, such as the hen yard's, are under a node of their group; the nodes come in the order the objects were added in)
         ...(closed.objects ? [] : [...new Set(objects.map(o => groupOf(o.type, animal) ?? ""))].flatMap(g => {
@@ -476,6 +486,13 @@ export default function ModPage() {
         <aside className="hx-panel modedit-tree" aria-label={t("The mod")}>
           {!mod && !error && !userError && <p className="loading">Loading the mod…</p>}
           {tree}
+          {menu && (
+            <div className="hx-ctx" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={e => e.stopPropagation()}>
+              <button type="button" role="menuitem" autoFocus onClick={() => { setRoofOff(r => r.includes(menu.post) ? r.filter(x => x !== menu.post) : [...r, menu.post]); setMenu(null); }}>
+                <span>{roofOff.includes(menu.post) ? t("Show roof") : t("Hide roof")}</span>
+              </button>
+            </div>
+          )}
         </aside>
 
         <aside className="hx-details modedit-props" aria-label={t("Properties")}>
