@@ -95,3 +95,13 @@ test("with a sleep point the mod's own type is the farmhouse with the heap's spe
   const withCows = await make([...heap(), ...cows], {animal: "cows"});
   assert.ok(withCows.warnings.some(w => /manure heap/i.test(w) && /not tried/i.test(w)), JSON.stringify(withCows.warnings));
 });
+
+test("the tip area and the clear area have their width along x and their height along z, as the game's own manureHeap has them (the manure came out beside the bunker with them the other way round)", async () => {
+  const {i3d} = await make(heap());
+  const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
+  for (const area of ["tipArea", "heapClearArea"]) {
+    const [wx, wy, wz] = at(area + "Width"), [hx, hy, hz] = at(area + "Height");
+    assert.ok(wx > 1 && wy === 0 && wz === 0, `${area}Width goes along +x: ${wx} ${wy} ${wz}`);
+    assert.ok(hx === 0 && hy === 0 && hz > 1, `${area}Height goes along +z: ${hx} ${hy} ${hz}`);
+  }
+});

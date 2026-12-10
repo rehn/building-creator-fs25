@@ -23,8 +23,9 @@ export const capacityOf = o => Math.max(1000, Math.round(STANDARD.capacity * (o.
 
 const round = v => Math.round(v * 1000) / 1000;
 const box = (x0, x1, y0, y1, z0, z1) => ({center: [round((x0 + x1) / 2), round((y0 + y1) / 2), round((z0 + z1) / 2)], size: [round(x1 - x0), round(y1 - y0), round(z1 - z0)]});
-/** A start node with a width node (along z) and a height node (along x) as children: a rectangle on the ground, as the game's areas are. */
-const rect = (name, x0, x1, y, z0, z1) => tg(`${name}Start`, [round(x0), round(y), round(z0)], [tg(`${name}Width`, [0, 0, round(z1 - z0)]), tg(`${name}Height`, [round(x1 - x0), 0, 0])]);
+/** A start node with a width node (along x) and a height node (along z) as children: a rectangle on the ground. The game's own manureHeap has its tip area and clear area this way round (tipAreaWidth 8.46 0 0,
+ * tipAreaHeight 0 0 13.7); with them the other way round the manure was tipped beside the bunker in the game (Lars, 2026-12-10). */
+const rect = (name, x0, x1, y, z0, z1) => tg(`${name}Start`, [round(x0), round(y), round(z0)], [tg(`${name}Width`, [round(x1 - x0), 0, 0]), tg(`${name}Height`, [0, 0, round(z1 - z0)])]);
 
 /** The ground the heap needs, turned with it: its box and the apron on the loading side, as a rectangle round them. */
 function groundOf(o) {
