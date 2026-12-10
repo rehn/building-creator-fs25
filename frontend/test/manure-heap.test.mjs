@@ -110,9 +110,13 @@ test("the tip collisions are the game's: a thin flat floor over the whole footpr
   const {STANDARD, heapScene} = await import("../src/editor/functions/manureheap.mjs");
   for (const look of [undefined, "post"]) {
     const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0, ...(look ? {look} : {})}, seen = {};
-    const c = {p: {objects: [o]}, solid: (n, b) => { seen[n] = b; return {name: n}; }, box: (n, b) => { seen[n] = b; return {name: n}; }, trigger: () => ({})};
+    const attrs = {};
+    const c = {p: {objects: [o]}, solid: (n, b) => { seen[n] = b; return {name: n}; }, box: (n, b, a) => { seen[n] = b; attrs[n] = a; return {name: n}; }, trigger: () => ({})};
     heapScene(c);
     const wall = seen.tipCollisionWall, tip = seen.tipCollision;
+    // (the game's tipCollisionWall has collisionHeight = the walls' height in its i3d, as its collision has: with it the flat footprint holds the manure in)
+    assert.deepEqual(attrs.tipCollisionWall.userAttributes, [["collisionHeight", "float", String(STANDARD.h)]], "the tip wall has the walls' height");
+    assert.ok(!attrs.tipCollision.userAttributes, "the apron has none");
     assert.ok(wall && tip, "both are there");
     assert.ok(wall.size[1] <= 0.03 && tip.size[1] <= 0.03, "flat: the game's are 1.6 cm thick");
     assert.deepEqual([wall.center[0], wall.center[2], wall.size[0], wall.size[2]], [20, 10, STANDARD.w, STANDARD.d], "the floor is the whole footprint");
