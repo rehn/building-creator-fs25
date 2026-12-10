@@ -2,7 +2,7 @@
 // ground (it snaps to the grid and to the edges of the others), drag a game object the same way (on the grid), Alt held switches snapping off, drag the ground to turn the view,
 // right-drag or Shift+drag to pan, scroll to zoom. three.js only; what to draw and how to snap come from modPlan.mjs, and the page keeps the posts and the objects (this view only draws them).
 import * as THREE from "three";
-import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey, isRoofGroup } from "./modPlan.mjs";
+import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey, hidesWithRoof } from "./modPlan.mjs";
 import { bunkerOf } from "./functions/manureheap.mjs";
 
 const ACCENT = 0xd4553f;
@@ -130,7 +130,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
         side: THREE.DoubleSide, transparent: g.alpha < 1, opacity: g.alpha, depthWrite: g.alpha >= 1});
       const mesh = new THREE.Mesh(geo, mat);
       mesh.userData.mapKey = key;
-      mesh.userData.roof = isRoofGroup(g);
+      mesh.userData.roof = hidesWithRoof(g);
       mesh.visible = !(mesh.userData.roof && roofsOff.has(post.id));
       group.add(mesh);
     }
