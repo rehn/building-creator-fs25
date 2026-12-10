@@ -1045,7 +1045,7 @@
   "Buildings and props: {count}": "Byggnader och rekvisita: {count}",
   "Delete the mod “{name}”? The buildings and props in it stay.": "Ta bort modden ”{name}”? Byggnaderna och rekvisitan i den finns kvar.",
   "Every building you have is in this mod already, or you have none yet.": "Alla dina byggnader finns redan i den här modden, eller så har du inga än.",
-  "Every prop you have is in this mod already, or you have none yet. Props are made in the modeller, from My buildings.": "All din rekvisita finns redan i den här modden, eller så har du ingen än. Rekvisita görs i modelleraren, från Mina byggnader.",
+  "You have no props yet. Props are made in the modeller, from My buildings.": "Du har ingen rekvisita än. Rekvisita görs i modelleraren, från Mina byggnader.",
   "Loading the mod…": "Läser in modden …",
   "Loading your mods…": "Läser in dina moddar …",
   "Make a mod, then add the buildings and props that belong together.": "Skapa en mod och lägg sedan till de byggnader och den rekvisita som hör ihop.",

@@ -554,7 +554,7 @@ export default function ModPage() {
                   ))}
                 </div>
                 {options.length === 0
-                  ? <p className="hint">{adding === "prop" ? t("Every prop you have is in this mod already, or you have none yet. Props are made in the modeller, from My buildings.") : t("Every building you have is in this mod already, or you have none yet.")}</p>
+                  ? <p className="hint">{adding === "prop" ? t("You have no props yet. Props are made in the modeller, from My buildings.") : t("Every building you have is in this mod already, or you have none yet.")}</p>
                   : <ul className="item-list compact">{options.map(h => (
                     <li key={h.id}><div><b translate="no">{h.name}</b></div><div className="actions"><button type="button" onClick={() => change(addPost(draft, adding, h.id))} disabled={busy}>Add</button></div></li>
                   ))}</ul>}
