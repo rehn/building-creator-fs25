@@ -70,7 +70,7 @@ export function heapScene(c) {
     tg("heapCollisions", [0, 0, 0], [
       ...(own ? walls.map((b, i) => c.box(`heapWallCollision${i + 1}`, b, wallAttrs)) : []),
       c.box("tipCollision", apron, tipAttrs),
-      c.box("tipCollisionWall", footprint, tipAttrs),
+      c.box("tipCollisionWall", footprint, {...tipAttrs, userAttributes: [["collisionHeight", "float", String(h)]]}),   // (as the game's: the flat footprint is given the walls' height, which is what holds the manure in)
     ]),
     tg("tipArea", [0, 0, 0], [rect("tipArea", xi, xe, y0, zi0, zi1)]),
     c.box("activationTrigger", box(xi, xe, y0, y0 + h + 1, zi0, zi1), c.trigger("0x20000000", "0x110000")),
