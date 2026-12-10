@@ -24,8 +24,26 @@ export function boundsOf(groups) {
 /** The groups of a saved project's data: a building as the editor draws it (buildLook), or a prop's parts with the material each face has. */
 export function projectGroups(data) {
   if (data && data.kind === "prop") return propGroups(sanitizeProp(data));
-  return buildLook(sanitize(data || {}));
+  return buildLook(sanitize(data || {})).flatMap(splitCeiling);
 }
+
+/**
+ * The ceiling inside a building shares its material with other fittings, so it is told apart by its shape: flat triangles facing down, above head height. They become a group of their own
+ * ({...g, ceiling: true}) so the view can leave them out with the roof (the walls and the floor stay). Nothing else about the groups changes.
+ */
+function splitCeiling(g) {
+  const P = g.positions, rest = [], ceil = [];
+  for (let k = 0; k < P.length; k += 9) {
+    const ay = P[k + 1], by = P[k + 4], cy = P[k + 7];
+    const ux = P[k + 3] - P[k], uz = P[k + 5] - P[k + 2], vx = P[k + 6] - P[k], vz = P[k + 8] - P[k + 2];
+    (ay > 1.5 && Math.abs(ay - by) < 1e-6 && Math.abs(ay - cy) < 1e-6 && uz * vx - ux * vz < 0 ? ceil : rest).push(k);   // (the sign: the triangle's normal points down)
+  }
+  if (!ceil.length) return [g];
+  const pick = (arr, per, list) => (arr ? list.flatMap(k => arr.slice(k / 9 * per, k / 9 * per + per)) : arr);
+  const part = list => ({...g, positions: pick(P, 9, list), uvs: pick(g.uvs, 6, list), colors: pick(g.colors, 9, list)});
+  return [...(rest.length ? [part(rest)] : []), {...part(ceil), ceiling: true}];
+}
+
 
 /** A prop's parts as groups: each face in its colour or with its texture (one group for each colour and for each texture). */
 function propGroups(model) {
@@ -50,6 +68,9 @@ function propGroups(model) {
 
 /** Whether a group is a roof of a building (the main roof and each part's, as the building editor's Hide roof button takes them: model.mjs slotOf). */
 export const isRoofGroup = g => slotOf(g.name) === "roof";
+
+/** Whether a group goes when the roof is hidden: the roof, and the ceiling inside (it would be in the way of the game objects). */
+export const hidesWithRoof = g => isRoofGroup(g) || !!g.ceiling;
 
 /** What a map is called (equal maps, equal keys). */
 export const mapKey = map => (map.textureId ? "t:" + map.textureId : "p:" + JSON.stringify(map.spec) + map.hex);

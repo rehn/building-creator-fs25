@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { boundsOf, projectGroups, footprint, snapPost, turnedBy, mapKey, proceduralPicture } from "../src/editor/modPlan.mjs";
 import { sanitize as sanitizeProp } from "../src/builder/model.mjs";
-import { sanitize } from "../src/editor/model.mjs";
+import { sanitize, buildLook as buildLookRaw } from "../src/editor/model.mjs";
 
 test("the box round some groups, and a box of nothing at the origin when there are none", () => {
   const groups = [{positions: [0, 0, 0, 4, 0, 0, 4, 3, 0]}, {positions: [0, 3, 0, 4, 3, 0, 2, 5, 2]}];
@@ -104,4 +104,21 @@ test("the roof of a building is found among its groups (the main roof and its pa
   const groups = projectGroups(sanitize({kind: "house", width: 9, depth: 7}));
   assert.ok(groups.some(isRoofGroup) && groups.some(g => !isRoofGroup(g)), "a house has a roof and more");
   assert.ok(!projectGroups(sanitizeProp({kind: "prop"})).some(isRoofGroup));
+});
+
+test("hiding the roof takes the ceiling inside with it, so the game objects can be seen; the walls and floor stay", async () => {
+  const { isRoofGroup, hidesWithRoof } = await import("../src/editor/modPlan.mjs");
+  const groups = projectGroups(sanitize({kind: "house", width: 9, depth: 7, ceiling: true}));
+  const ceil = groups.filter(g => g.ceiling);
+  assert.ok(ceil.length > 0, "the ceiling is a group of its own");
+  for (const g of ceil) for (let k = 0; k < g.positions.length; k += 9) {
+    const [a, b, c] = [0, 3, 6].map(o => g.positions.slice(k + o, k + o + 3));
+    assert.ok(a[1] > 1.5 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6, "flat and above head height");
+  }
+  assert.ok(groups.every(g => hidesWithRoof(g) === (isRoofGroup(g) || !!g.ceiling)));
+  assert.ok(groups.some(g => !hidesWithRoof(g)), "walls stay");
+  // nothing is lost: the same triangles in all
+  const count = gs => gs.reduce((n, g) => n + g.positions.length, 0);
+  assert.equal(count(groups), count(buildLookRaw(sanitize({kind: "house", width: 9, depth: 7, ceiling: true}))));
+  for (const g of groups) if (g.uvs) assert.equal(g.uvs.length / 2, g.positions.length / 3);
 });
