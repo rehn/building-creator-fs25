@@ -24,9 +24,9 @@ test("the heap is a function in the registry: Storage, the game's manureHeap, on
   assert.deepEqual(groupsByCategory([], "hens").find(c => c.id === "storage").groups.map(g => g.id), ["manureheap"]);
 });
 
-test("a new heap is as big as the map app's bunker: 9.6 x 14.6 m with 3 m walls", () => {
+test("a new heap is as big as the game's bunker: 9.6 x 14.6 m with 3.2 m walls", () => {
   const [o] = addGroup([], "manureheap", p, [20, 10]);
-  assert.deepEqual([o.type, o.x, o.z, o.w, o.d, o.h], ["heap", 20, 10, 9.6, 14.6, 3]);
+  assert.deepEqual([o.type, o.x, o.z, o.w, o.d, o.h], ["heap", 20, 10, 9.6, 14.6, 3.2]);
   assert.equal(placeableOf([o], "hens"), "manureheap");
 });
 
@@ -39,7 +39,7 @@ test("a mod with a heap is the game's manureHeap, with the heap's XML: tip area,
   assert.match(xml, /<loadingStation storageRadius="10" supportsExtension="false">/);
   assert.match(xml, /<loadTrigger triggerNode="heapLoadingTrigger" aiNode="heapLoadingTriggerAINode" fillTypes="MANURE" fillLitersPerSecond="2000"\/>/);
   assert.match(xml, /<triggerMarker node="heapLoadingTriggerMarker" filename="\$data\/shared\/assets\/marker\/markerIconLoad\.i3d"\/>/);
-  assert.match(xml, /<hotspot type="LOADING" linkNode="heapLoadingTriggerMarker" teleportNode="heapLoadingTriggerMarker"\/>/);
+  assert.match(xml, /<hotspot type="LOADING" teleportNode="heapLoadingTriggerMarker"\/>/);
   assert.match(xml, /<infoTrigger triggerNode="heapInfoTrigger"\/>/);
   assert.deepEqual(warnings, []);
 });
@@ -67,9 +67,9 @@ test("the bunker is a floor and three walls, open on the +x side; the walls have
   assert.ok(!i3d.includes('name="heapWall4"'), "three walls");
 });
 
-test("the capacity follows the size: the same at 9.6 x 14.6 x 3, double for double the volume", async () => {
+test("the capacity follows the size: the same at 9.6 x 14.6 x 3.2, double for double the volume", async () => {
   const o = heap()[0];
-  const big = setObjectOf([o], o.id, {h: 6});
+  const big = setObjectOf([o], o.id, {h: 6.4});
   const {xml} = await make(big);
   assert.match(xml, /capacity="8000000"/);
 });
@@ -149,9 +149,9 @@ test("the activation trigger (where tipping is allowed) is the game's: a little 
   heapScene(c);
   const t = seen.activationTrigger, openEdge = 20 + STANDARD.w / 2;
   assert.ok(t.center[0] + t.size[0] / 2 >= openEdge + 3, `reaches 3 m past the opening: ${t.center[0] + t.size[0] / 2} vs ${openEdge}`);
-  assert.ok(t.center[0] - t.size[0] / 2 <= 20 - STANDARD.w / 2 + 0.3 - 0.25, "covers the inside up to the back wall");
+  assert.ok(t.center[0] - t.size[0] / 2 <= 20 - STANDARD.w / 2 + 0.6 - 0.3 + 1e-6, "covers the inside up to the back wall");
   assert.ok(t.size[1] >= 6, "6 m high");
-  assert.ok(t.size[2] >= STANDARD.d - 2 * 0.3, "as wide as the inside");
+  assert.ok(t.size[2] >= STANDARD.d - 2 * 0.6, "as wide as the inside");
 });
 
 test("triggersOf gives the two boxes the export uses and the mod view draws: tipping (activation) and start filling (loading)", async () => {
@@ -162,4 +162,18 @@ test("triggersOf gives the two boxes the export uses and the mod view draws: tip
   const t = triggersOf(o);
   assert.deepEqual(seen.activationTrigger, t.activation);
   assert.deepEqual(seen.heapLoadingTrigger, t.loading);
+});
+
+test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a tip area that starts 3 cm behind the inside of the back wall, is 6 cm wider than the inside and stops 0.4 m before the opening, and a hotspot without linkNode", async () => {
+  const {STANDARD, bunkerOf} = await import("../src/editor/functions/manureheap.mjs");
+  const o = {type: "heap", x: 0, z: 0, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, b = bunkerOf(o);
+  assert.equal(b.walls[0].size[0], 0.6, "the back wall is 0.6 thick");
+  assert.equal(b.walls[1].size[2], 0.6, "so are the side walls");
+  assert.equal(b.walls[0].size[1], 3.2);
+  const {i3d, xml} = await make(heap());
+  const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
+  const [wx, , wz] = at("tipAreaWidth"), [hx] = at("tipAreaHeight");
+  assert.ok(Math.abs(Math.abs(wz) - (STANDARD.d - 1.2 + 0.06)) < 0.01, `the tip area is 6 cm wider than the inside: ${wz}`);
+  assert.ok(Math.abs(hx - (STANDARD.w - 0.6 - 0.4 + 0.03)) < 0.01, `and stops 0.4 m before the opening: ${hx}`);
+  assert.match(xml, /<hotspot type="LOADING" teleportNode="heapLoadingTriggerMarker"\/>/);
 });
