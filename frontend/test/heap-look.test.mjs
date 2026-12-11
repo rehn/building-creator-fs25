@@ -21,13 +21,11 @@ test("the bunker's boxes are made of the game's manureConcrete material: diffuse
   assert.equal((i3d.match(/<Material name="manureConcrete_mat"/g) || []).length, 1, "one material for all the boxes");
 });
 
-test("the floor is level with the ground: its top is at most 5 cm over it, and the tip area starts there", () => {
+test("the bunker has NO floor (the game's own has none: a slab over the ground hid the manure, which is laid from the ground up), and the tip collision is not over the ground", () => {
   const seen = {};
   const c = {p: {objects}, solid: (name, b) => { seen[name] = b; return {name}; }, box: (name, b) => { seen[name] = b; return {name}; }, trigger: () => ({})};
   const [o] = objects, {nodes} = heapScene(c);
-  const f = seen.heapFloor, top = f.center[1] + f.size[1] / 2, bottom = f.center[1] - f.size[1] / 2;
-  assert.ok(top > 0 && top <= (o.y || 0) + 0.05, `the floor's top is ${top}`);
-  assert.ok(bottom < 0, "the slab goes down into the ground");
+  assert.ok(!seen.heapFloor, "no floor slab");
   const tc = seen.tipCollision;
   assert.ok(tc.center[1] + tc.size[1] / 2 <= (o.y || 0) + 0.05, "the tip collision is not over the ground either");
   assert.ok(nodes.length);
@@ -50,8 +48,7 @@ test("bunkerOf gives the floor, the three walls and the inside of a heap's box: 
   assert.equal(b.walls.length, 3);
   assert.deepEqual(b.walls[0], {center: [5.5, 2.5, 20], size: [0.6, 3, 14.6]}, "the back wall, 0.6 m thick (the game's), the box's whole depth");
   assert.deepEqual(b.inside, {x0: 10 - 4.8 + 0.6, x1: 10 + 4.8, z0: 20 - 7.3 + 0.6, z1: 20 + 7.3 - 0.6, y0: 1, h: 3});
-  const f = b.floor;
-  assert.ok(f.center[1] + f.size[1] / 2 <= 1 + 0.05, "the floor is level with the ground");
+  assert.equal(b.floor, undefined, "no floor: the manure is laid from the ground up");
 });
 
 test("the mod page draws the bunker and has a fill level slider for the heap, a preview that is not saved", () => {

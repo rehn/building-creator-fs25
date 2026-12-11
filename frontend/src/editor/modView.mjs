@@ -195,7 +195,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
       m.position.set(box.center[0] - at[0], box.center[1] - at[1], box.center[2] - at[2]);
       out.push(m);
     };
-    part(b.floor, 0x9a9a94); b.walls.forEach(w => part(w, 0x9a9a94));
+    b.walls.forEach(w => part(w, 0x9a9a94));
     const i = b.inside, hh = Math.max(0, Math.min(1, heapFill)) * i.h;
     if (hh > 0.01) part({center: [(i.x0 + i.x1) / 2, i.y0 + hh / 2, (i.z0 + i.z1) / 2], size: [i.x1 - i.x0, hh, i.z1 - i.z0]}, 0x5b4a32);
     return out;
