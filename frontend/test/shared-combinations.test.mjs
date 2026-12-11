@@ -18,7 +18,7 @@ const NEEDS = {
   intake: [[/<unloadTrigger exactFillRootNode="unloadNodeTrailer"/, 1]],
   pump: [[/<buyingStation node="gasStation"/, 1]],
   warehouse: [[/<palletBuyingStation /, 1], [/<palletTrigger /, 1]],
-  manureheap: [[/<manureHeap node="manureHeap"/, 1], [/<loadTrigger triggerNode="loadingTrigger"/, 1]],
+  manureheap: [[/<manureHeap node="manureHeap"/, 1], [/<loadTrigger triggerNode="heapLoadingTrigger"/, 1]],
 };
 const GAME_TYPE = {sleep: "farmhouse", workshop: "garageWorkshopSolarPanels", intake: "sellingStation", pump: "buyingStation", warehouse: "warehouse", manureheap: "manureHeap"};
 
