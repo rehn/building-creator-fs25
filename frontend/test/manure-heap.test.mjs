@@ -153,3 +153,13 @@ test("the activation trigger (where tipping is allowed) is the game's: a little 
   assert.ok(t.size[1] >= 6, "6 m high");
   assert.ok(t.size[2] >= STANDARD.d - 2 * 0.3, "as wide as the inside");
 });
+
+test("triggersOf gives the two boxes the export uses and the mod view draws: tipping (activation) and start filling (loading)", async () => {
+  const {STANDARD, heapScene, triggersOf} = await import("../src/editor/functions/manureheap.mjs");
+  const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, seen = {};
+  const c = {p: {objects: [o]}, solid: (n, b) => ({name: n}), box: (n, b) => { seen[n] = b; return {name: n}; }, trigger: () => ({})};
+  heapScene(c);
+  const t = triggersOf(o);
+  assert.deepEqual(seen.activationTrigger, t.activation);
+  assert.deepEqual(seen.heapLoadingTrigger, t.loading);
+});

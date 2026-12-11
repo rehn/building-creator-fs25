@@ -3,7 +3,7 @@
 // right-drag or Shift+drag to pan, scroll to zoom. three.js only; what to draw and how to snap come from modPlan.mjs, and the page keeps the posts and the objects (this view only draws them).
 import * as THREE from "three";
 import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey, hidesWithRoof } from "./modPlan.mjs";
-import { bunkerOf } from "./functions/manureheap.mjs";
+import { bunkerOf, triggersOf } from "./functions/manureheap.mjs";
 
 const ACCENT = 0xd4553f;
 /** The colour of a game object's box by its type (a type not listed gets the last one). */
@@ -158,8 +158,19 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
     g.rotation.y = (ob.turn || 0) * Math.PI / 180;   // (round Y, about its middle, as a post turns)
     g.add(mesh, edge);
     if (ob.type === "heap" && !ob.look) heapParts(ob).forEach(m => g.add(m));
-    if (ob.type === "heap") g.add(openSideArrow(ob));
+    if (ob.type === "heap") { g.add(openSideArrow(ob)); triggerBoxes(ob).forEach(m => g.add(m)); }
     return g;
+  }
+  /** The heap's two trigger boxes as see-through boxes (orange: where tipping works, blue: where "start filling" is), the same boxes the export makes (manureheap.mjs triggersOf). Editing marks, left out of the pictures. */
+  function triggerBoxes(ob) {
+    const t = triggersOf(ob), at = [ob.x, (ob.y || 0) + ob.h / 2, ob.z];
+    return [[t.activation, 0xe08a1e], [t.loading, 0x2f6fd5]].map(([box, color]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(...box.size), new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.18, depthWrite: false}));
+      m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({color})));
+      m.position.set(box.center[0] - at[0], box.center[1] - at[1], box.center[2] - at[2]);
+      m.userData.mark = true;
+      return m;
+    });
   }
   /** An arrow on the ground out from the heap's open side (+x of its box, turned with it): the side the loader drives in from, where the load icon is. Meshes, so disposeTree frees them. */
   function openSideArrow(ob) {
