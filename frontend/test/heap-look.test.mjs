@@ -48,8 +48,8 @@ test("bunkerOf gives the floor, the three walls and the inside of a heap's box: 
   const o = {x: 10, z: 20, y: 1, w: 9.6, d: 14.6, h: 3};
   const b = bunkerOf(o);
   assert.equal(b.walls.length, 3);
-  assert.deepEqual(b.walls[0], {center: [5.35, 2.5, 20], size: [0.3, 3, 14.6]}, "the back wall, 0.3 m thick, the box's whole depth");
-  assert.deepEqual(b.inside, {x0: 10 - 4.8 + 0.3, x1: 10 + 4.8, z0: 20 - 7.3 + 0.3, z1: 20 + 7.3 - 0.3, y0: 1, h: 3});
+  assert.deepEqual(b.walls[0], {center: [5.5, 2.5, 20], size: [0.6, 3, 14.6]}, "the back wall, 0.6 m thick (the game's), the box's whole depth");
+  assert.deepEqual(b.inside, {x0: 10 - 4.8 + 0.6, x1: 10 + 4.8, z0: 20 - 7.3 + 0.6, z1: 20 + 7.3 - 0.6, y0: 1, h: 3});
   const f = b.floor;
   assert.ok(f.center[1] + f.size[1] / 2 <= 1 + 0.05, "the floor is level with the ground");
 });
