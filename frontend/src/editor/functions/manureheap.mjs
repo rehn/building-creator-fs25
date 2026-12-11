@@ -50,6 +50,15 @@ export function bunkerOf(o) {
   };
 }
 
+/** The two trigger boxes a player works with, in the mod's frame before the heap's turn: where tipping is allowed (the activation trigger) and where "start filling" is (the loading trigger). The export and the mod view both use these. */
+export function triggersOf(o) {
+  const cx = o.x, cz = o.z, y0 = o.y || 0, hw = o.w / 2, {inside: {x0: xi, x1: xe, z0: zi0, z1: zi1}} = bunkerOf(o);
+  return {
+    activation: box(xi - 0.25, xe + 3.1, y0, y0 + 6, zi0 - 0.25, zi1 + 0.25),
+    loading: {center: [round(cx + hw + 4.9 / 2 - 1), round(y0 + 2.2), cz], size: [4.9, 4.4, round(Math.min(7, o.d - 2 * WALL))]},
+  };
+}
+
 /** Where a new heap goes: the map app's size, its load icon on the open side. */
 export function heapDefaults() {
   return [{type: "heap", x: 0, z: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: STANDARD.w / 2 + 2, iz: 0}];
@@ -61,7 +70,7 @@ export function heapScene(c) {
   if (!o) return {nodes: [], xml: "", areas: []};
   const cx = o.x, cz = o.z, y0 = o.y || 0, hw = o.w / 2, hd = o.d / 2, h = o.h;
   const {floor, walls, inside: {x0: xi, x1: xe, z0: zi0, z1: zi1}} = bunkerOf(o);
-  const [mx, my, mz] = iconOf(o), loadX = cx + hw + 4.9 / 2 - 1;
+  const [mx, my, mz] = iconOf(o), triggers = triggersOf(o);
   const own = !o.look;   // (the bunker is drawn here unless a post is its look)
   // The game's own tip collisions (read from its manureHeap, and the map app's bunker copies them): both are thin FLAT surfaces at the ground, 1.6 cm thick: tipCollisionWall is the floor over the whole footprint
   // (walls and all) and tipCollision a floor on the apron outside the open side (6 x 8.7 m, 0.2 m from the walls); not wall boxes, and not the floor inside. The same whatever the look.
@@ -78,9 +87,9 @@ export function heapScene(c) {
       c.box("tipCollisionWall", footprint, {...tipAttrs, userAttributes: [["collisionHeight", "float", String(h)]]}),   // (as the game's: the flat footprint is given the walls' height, which is what holds the manure in)
     ]),
     tg("tipArea", [0, 0, 0], [rect("tipArea", xi, xe, y0, zi0, zi1)]),
-    c.box("activationTrigger", box(xi - 0.25, xe + 3.1, y0, y0 + 6, zi0 - 0.25, zi1 + 0.25), c.trigger("0x20000000", "0x110000")),
+    c.box("activationTrigger", triggers.activation, c.trigger("0x20000000", "0x110000")),
     rect("heapClearArea", cx - hw - MARGIN, xe + APRON, y0, cz - hd - MARGIN, cz + hd + MARGIN),
-    c.box("heapLoadingTrigger", {center: [round(loadX), round(y0 + 2.2), cz], size: [4.9, 4.4, round(Math.min(7, o.d - 2 * WALL))]}, c.trigger("0x20000000", "0x40000000")),
+    c.box("heapLoadingTrigger", triggers.loading, c.trigger("0x20000000", "0x40000000")),
     tg("heapLoadingTriggerAINode", [round(cx + hw + 3), y0, cz], [], {rotation: [0, -90, 0]}),
     tg("heapLoadingTriggerMarker", [round(mx), round(my + 1), round(mz)]),
     c.box("heapInfoTrigger", {center: [cx, round(y0 + 5), cz], size: [round(o.w + 10), 10, round(o.d + 10)]}, c.trigger("0x20000000", "0x110000")),

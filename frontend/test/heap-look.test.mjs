@@ -56,7 +56,7 @@ test("bunkerOf gives the floor, the three walls and the inside of a heap's box: 
 
 test("the mod page draws the bunker and has a fill level slider for the heap, a preview that is not saved", () => {
   const view = readFileSync(new URL("../src/editor/modView.mjs", import.meta.url), "utf8");
-  assert.match(view, /import \{ bunkerOf \} from "\.\/functions\/manureheap\.mjs"/);
+  assert.match(view, /import \{ bunkerOf, triggersOf \} from "\.\/functions\/manureheap\.mjs"/);
   assert.match(view, /setHeapFill/);
   const page = readFileSync(new URL("../src/app/mods/[id]/page.tsx", import.meta.url), "utf8");
   assert.match(page, /t\("Fill level"\)/);
