@@ -61,10 +61,11 @@ test("every node the XML names is in the i3d and in the i3dMappings, and the tri
   assert.match(attrs("tipCollisionWall"), /collisionFilterGroup="0x8"/);
 });
 
-test("the bunker is a floor and three walls, open on the +x side; the walls have the collision", async () => {
+test("the bunker is three walls and no floor, open on the +x side; the walls have the collision", async () => {
   const {i3d} = await make(heap());
-  for (const n of ["heapFloor", "heapWall1", "heapWall2", "heapWall3", "heapWallCollision1", "heapWallCollision2", "heapWallCollision3", "tipCollision", "tipCollisionWall"]) assert.ok(i3d.includes(`name="${n}"`), n);
+  for (const n of ["heapWall1", "heapWall2", "heapWall3", "heapWallCollision1", "heapWallCollision2", "heapWallCollision3", "tipCollision", "tipCollisionWall"]) assert.ok(i3d.includes(`name="${n}"`), n);
   assert.ok(!i3d.includes('name="heapWall4"'), "three walls");
+  assert.ok(!i3d.includes('name="heapFloor"'), "no floor: the game's own has none, and a slab over the ground hid the manure");
 });
 
 test("the capacity follows the size: the same at 9.6 x 14.6 x 3.2, double for double the volume", async () => {
