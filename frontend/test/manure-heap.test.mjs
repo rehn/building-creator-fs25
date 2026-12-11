@@ -141,3 +141,15 @@ test("the heap's nodes have names of their own: a barn in the same mod has a loa
   assert.match(xml, /<loadTrigger triggerNode="heapLoadingTrigger"/);
   assert.match(xml, /<infoTrigger triggerNode="heapInfoTrigger"\/>/);
 });
+
+test("the activation trigger (where tipping is allowed) is the game's: a little wider than the inside, 3 m past the opening and 6 m high, so a trailer tipping from outside is in it", async () => {
+  const {STANDARD, heapScene} = await import("../src/editor/functions/manureheap.mjs");
+  const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, seen = {};
+  const c = {p: {objects: [o]}, solid: (n, b) => { seen[n] = b; return {name: n}; }, box: (n, b) => { seen[n] = b; return {name: n}; }, trigger: () => ({})};
+  heapScene(c);
+  const t = seen.activationTrigger, openEdge = 20 + STANDARD.w / 2;
+  assert.ok(t.center[0] + t.size[0] / 2 >= openEdge + 3, `reaches 3 m past the opening: ${t.center[0] + t.size[0] / 2} vs ${openEdge}`);
+  assert.ok(t.center[0] - t.size[0] / 2 <= 20 - STANDARD.w / 2 + 0.3 - 0.25, "covers the inside up to the back wall");
+  assert.ok(t.size[1] >= 6, "6 m high");
+  assert.ok(t.size[2] >= STANDARD.d - 2 * 0.3, "as wide as the inside");
+});
