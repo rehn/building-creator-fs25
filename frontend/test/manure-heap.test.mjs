@@ -37,25 +37,25 @@ test("a mod with a heap is the game's manureHeap, with the heap's XML: tip area,
   assert.match(xml, /<area startNode="tipAreaStart" widthNode="tipAreaWidth" heightNode="tipAreaHeight" activationTriggerNode="activationTrigger"\/>/);
   assert.match(xml, /<clearArea startNode="heapClearAreaStart" widthNode="heapClearAreaWidth" heightNode="heapClearAreaHeight"\/>/);
   assert.match(xml, /<loadingStation storageRadius="10" supportsExtension="false">/);
-  assert.match(xml, /<loadTrigger triggerNode="loadingTrigger" aiNode="loadingTriggerAINode" fillTypes="MANURE" fillLitersPerSecond="2000"\/>/);
-  assert.match(xml, /<triggerMarker node="loadingTriggerMarker" filename="\$data\/shared\/assets\/marker\/markerIconLoad\.i3d"\/>/);
-  assert.match(xml, /<hotspot type="LOADING" linkNode="loadingTriggerMarker" teleportNode="loadingTriggerMarker"\/>/);
-  assert.match(xml, /<infoTrigger triggerNode="infoTrigger"\/>/);
+  assert.match(xml, /<loadTrigger triggerNode="heapLoadingTrigger" aiNode="heapLoadingTriggerAINode" fillTypes="MANURE" fillLitersPerSecond="2000"\/>/);
+  assert.match(xml, /<triggerMarker node="heapLoadingTriggerMarker" filename="\$data\/shared\/assets\/marker\/markerIconLoad\.i3d"\/>/);
+  assert.match(xml, /<hotspot type="LOADING" linkNode="heapLoadingTriggerMarker" teleportNode="heapLoadingTriggerMarker"\/>/);
+  assert.match(xml, /<infoTrigger triggerNode="heapInfoTrigger"\/>/);
   assert.deepEqual(warnings, []);
 });
 
 test("every node the XML names is in the i3d and in the i3dMappings, and the triggers and collisions have the game's filters", async () => {
   const {xml, i3d} = await make(heap());
-  const names = ["manureHeap", "tipAreaStart", "tipAreaWidth", "tipAreaHeight", "activationTrigger", "heapClearAreaStart", "heapClearAreaWidth", "heapClearAreaHeight", "loadingTrigger", "loadingTriggerAINode", "loadingTriggerMarker", "infoTrigger"];
+  const names = ["manureHeap", "tipAreaStart", "tipAreaWidth", "tipAreaHeight", "activationTrigger", "heapClearAreaStart", "heapClearAreaWidth", "heapClearAreaHeight", "heapLoadingTrigger", "heapLoadingTriggerAINode", "heapLoadingTriggerMarker", "heapInfoTrigger"];
   for (const n of names) {
     assert.ok(i3d.includes(`name="${n}"`), `the i3d has ${n}`);
     assert.ok(xml.includes(`<i3dMapping id="${n}"`), `the mappings have ${n}`);
   }
   const attrs = name => i3d.match(new RegExp(`<Shape [^>]*name="${name}"[^>]*>`))[0];
-  assert.match(attrs("loadingTrigger"), /trigger="true"/);
-  assert.match(attrs("loadingTrigger"), /collisionFilterGroup="0x20000000"[^>]*collisionFilterMask="0x40000000"|collisionFilterMask="0x40000000"[^>]*collisionFilterGroup="0x20000000"/);
+  assert.match(attrs("heapLoadingTrigger"), /trigger="true"/);
+  assert.match(attrs("heapLoadingTrigger"), /collisionFilterGroup="0x20000000"[^>]*collisionFilterMask="0x40000000"|collisionFilterMask="0x40000000"[^>]*collisionFilterGroup="0x20000000"/);
   assert.match(attrs("activationTrigger"), /collisionFilterMask="0x110000"/);
-  assert.match(attrs("infoTrigger"), /collisionFilterMask="0x110000"/);
+  assert.match(attrs("heapInfoTrigger"), /collisionFilterMask="0x110000"/);
   assert.match(attrs("heapWallCollision1"), /collisionFilterGroup="0x1034"[^>]*collisionFilterMask="0xfffffbff"|collisionFilterMask="0xfffffbff"[^>]*collisionFilterGroup="0x1034"/);
   assert.match(attrs("tipCollision"), /collisionFilterGroup="0x8"[^>]*collisionFilterMask="0x1"|collisionFilterMask="0x1"[^>]*collisionFilterGroup="0x8"/);
   assert.match(attrs("tipCollisionWall"), /collisionFilterGroup="0x8"/);
@@ -102,7 +102,7 @@ test("the tip area and the clear area are the game's template turned to our open
   // came out in heaps along the edges, outside the walls.
   const {i3d} = await make(heap());
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
-  const o = heap()[0], [mx, , mz] = at("infoTrigger"), backX = mx - o.w / 2;   // (the i3d is in the mod's frame: the heap's middle is where its info trigger stands)
+  const o = heap()[0], [mx, , mz] = at("heapInfoTrigger"), backX = mx - o.w / 2;   // (the i3d is in the mod's frame: the heap's middle is where its info trigger stands)
   for (const area of ["tipArea", "heapClearArea"]) {
     const [sx, , sz] = at(area + "Start"), [wx, wy, wz] = at(area + "Width"), [hx, hy, hz] = at(area + "Height");
     assert.ok(wx === 0 && wy === 0 && wz < -1, `${area}Width goes along -z: ${wx} ${wy} ${wz}`);
@@ -131,4 +131,13 @@ test("the tip collisions are the game's: a thin flat floor over the whole footpr
     assert.ok(tip.center[0] - tip.size[0] / 2 > 20 + STANDARD.w / 2, "the apron starts beyond the open side");
     assert.ok(Math.abs(tip.center[1]) < 0.05 && Math.abs(wall.center[1]) < 0.05, "at the ground");
   }
+});
+
+test("the heap's nodes have names of their own: a barn in the same mod has a loadingTrigger and an infoTrigger too, and the i3dMappings and the game's trigger callbacks go by name", async () => {
+  const cows = addGroup([], "cows", p, [20, 10]).map(o => ({...o, id: o.id + 200}));
+  const {i3d, xml} = await make([...heap(), ...cows], {animal: "cows"});
+  const names = [...i3d.matchAll(/<(?:Shape|TransformGroup) [^>]*?name="([^"]+)"/g)].map(m => m[1]);
+  for (const n of ["loadingTrigger", "infoTrigger"]) assert.ok(names.filter(x => x === n).length <= 1, `${n} is in the i3d once at most`);
+  assert.match(xml, /<loadTrigger triggerNode="heapLoadingTrigger"/);
+  assert.match(xml, /<infoTrigger triggerNode="heapInfoTrigger"\/>/);
 });

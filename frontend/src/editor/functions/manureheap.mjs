@@ -80,27 +80,27 @@ export function heapScene(c) {
     tg("tipArea", [0, 0, 0], [rect("tipArea", xi, xe, y0, zi0, zi1)]),
     c.box("activationTrigger", box(xi, xe, y0, y0 + h + 1, zi0, zi1), c.trigger("0x20000000", "0x110000")),
     rect("heapClearArea", cx - hw - MARGIN, xe + APRON, y0, cz - hd - MARGIN, cz + hd + MARGIN),
-    c.box("loadingTrigger", {center: [round(loadX), round(y0 + 2.2), cz], size: [4.9, 4.4, round(Math.min(7, o.d - 2 * WALL))]}, c.trigger("0x20000000", "0x40000000")),
-    tg("loadingTriggerAINode", [round(cx + hw + 3), y0, cz], [], {rotation: [0, -90, 0]}),
-    tg("loadingTriggerMarker", [round(mx), round(my + 1), round(mz)]),
-    c.box("infoTrigger", {center: [cx, round(y0 + 5), cz], size: [round(o.w + 10), 10, round(o.d + 10)]}, c.trigger("0x20000000", "0x110000")),
+    c.box("heapLoadingTrigger", {center: [round(loadX), round(y0 + 2.2), cz], size: [4.9, 4.4, round(Math.min(7, o.d - 2 * WALL))]}, c.trigger("0x20000000", "0x40000000")),
+    tg("heapLoadingTriggerAINode", [round(cx + hw + 3), y0, cz], [], {rotation: [0, -90, 0]}),
+    tg("heapLoadingTriggerMarker", [round(mx), round(my + 1), round(mz)]),
+    c.box("heapInfoTrigger", {center: [cx, round(y0 + 5), cz], size: [round(o.w + 10), 10, round(o.d + 10)]}, c.trigger("0x20000000", "0x110000")),
   ])];
   const xml = `
     <triggerMarkers>
-        <triggerMarker node="loadingTriggerMarker" filename="${MARKER}"/>
+        <triggerMarker node="heapLoadingTriggerMarker" filename="${MARKER}"/>
     </triggerMarkers>
 
     <hotspots>
-        <hotspot type="LOADING" linkNode="loadingTriggerMarker" teleportNode="loadingTriggerMarker"/>
+        <hotspot type="LOADING" linkNode="heapLoadingTriggerMarker" teleportNode="heapLoadingTriggerMarker"/>
     </hotspots>
 
-    <infoTrigger triggerNode="infoTrigger"/>
+    <infoTrigger triggerNode="heapInfoTrigger"/>
 
     <manureHeap node="manureHeap" capacity="${capacityOf(o)}" isExtension="true" needsBarn="false">
         <area startNode="tipAreaStart" widthNode="tipAreaWidth" heightNode="tipAreaHeight" activationTriggerNode="activationTrigger"/>
         <clearArea startNode="heapClearAreaStart" widthNode="heapClearAreaWidth" heightNode="heapClearAreaHeight"/>
         <loadingStation storageRadius="10" supportsExtension="false">
-            <loadTrigger triggerNode="loadingTrigger" aiNode="loadingTriggerAINode" fillTypes="MANURE" fillLitersPerSecond="2000"/>
+            <loadTrigger triggerNode="heapLoadingTrigger" aiNode="heapLoadingTriggerAINode" fillTypes="MANURE" fillLitersPerSecond="2000"/>
         </loadingStation>
     </manureHeap>
 `;
