@@ -58,12 +58,11 @@ test("every node the XML names is in the i3d and in the i3dMappings, and the tri
   assert.match(attrs("heapInfoTrigger"), /collisionFilterMask="0x110000"/);
   assert.match(attrs("heapWallCollision1"), /collisionFilterGroup="0x1034"[^>]*collisionFilterMask="0xfffffbff"|collisionFilterMask="0xfffffbff"[^>]*collisionFilterGroup="0x1034"/);
   assert.match(attrs("tipCollision"), /collisionFilterGroup="0x8"[^>]*collisionFilterMask="0x1"|collisionFilterMask="0x1"[^>]*collisionFilterGroup="0x8"/);
-  assert.match(attrs("tipCollisionWall"), /collisionFilterGroup="0x8"/);
 });
 
 test("the bunker is three walls and no floor, open on the +z side; the walls have the collision", async () => {
   const {i3d} = await make(heap());
-  for (const n of ["heapWall1", "heapWall2", "heapWall3", "heapWallCollision1", "heapWallCollision2", "heapWallCollision3", "tipCollision", "tipCollisionWall"]) assert.ok(i3d.includes(`name="${n}"`), n);
+  for (const n of ["heapWall1", "heapWall2", "heapWall3", "heapWallCollision1", "heapWallCollision2", "heapWallCollision3", "tipCollision"]) assert.ok(i3d.includes(`name="${n}"`), n);
   assert.ok(!i3d.includes('name="heapWall4"'), "three walls");
   assert.ok(!i3d.includes('name="heapFloor"'), "no floor: the game's own has none, and a slab over the ground hid the manure");
 });
@@ -107,28 +106,25 @@ test("the tip area and the clear area are laid out as the game's template: open 
     assert.ok(wx > 1 && wy === 0 && wz === 0, `${area}Width goes along +x: ${wx} ${wy} ${wz}`);
     assert.ok(hx === 0 && hy === 0 && hz > 1, `${area}Height goes along +z: ${hx} ${hy} ${hz}`);
     assert.ok(wx * hz - wz * hx > 0, `${area}: the same winding as the game's (width x height positive)`);
-    assert.ok(Math.abs(sz - backZ) < 0.8, `${area}Start is at the back wall (z ${sz}, the wall at ${backZ})`);
+    assert.ok(Math.abs(sz - backZ) < 2.5, `${area}Start is at the back wall (z ${sz}, the wall at ${backZ})`);
     assert.ok(sx < mx, `${area}Start is on the -x side (x ${sx}, the middle ${mx}), as the template's`);
   }
 });
 
 
-test("the tip collisions are the game's: a thin flat floor over the whole footprint (tipCollisionWall) and a thin flat apron outside the open side (tipCollision), whatever the look", async () => {
+test("the tip collision is a thin flat apron outside the open side (tipCollision); there is NO tipCollisionWall: with it the manure was pushed out behind the bunker (Lars, in the game, 2026-12-12)", async () => {
   const {STANDARD, heapScene} = await import("../src/editor/functions/manureheap.mjs");
   for (const look of [undefined, "post"]) {
-    const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0, ...(look ? {look} : {})}, seen = {};
+    const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 0, iz: 7, ...(look ? {look} : {})}, seen = {};
     const attrs = {};
     const c = {p: {objects: [o]}, solid: (n, b) => { seen[n] = b; return {name: n}; }, box: (n, b, a) => { seen[n] = b; attrs[n] = a; return {name: n}; }, trigger: () => ({})};
     heapScene(c);
-    const wall = seen.tipCollisionWall, tip = seen.tipCollision;
-    // (the game's tipCollisionWall has collisionHeight = the walls' height in its i3d, as its collision has: with it the flat footprint holds the manure in)
-    assert.deepEqual(attrs.tipCollisionWall.userAttributes, [["collisionHeight", "float", String(STANDARD.h)]], "the tip wall has the walls' height");
-    assert.ok(!attrs.tipCollision.userAttributes, "the apron has none");
-    assert.ok(wall && tip, "both are there");
-    assert.ok(wall.size[1] <= 0.03 && tip.size[1] <= 0.03, "flat: the game's are 1.6 cm thick");
-    assert.deepEqual([wall.center[0], wall.center[2], wall.size[0], wall.size[2]], [20, 10, STANDARD.w, STANDARD.d], "the floor is the whole footprint");
+    const tip = seen.tipCollision;
+    assert.ok(!seen.tipCollisionWall, "no tipCollisionWall");
+    assert.ok(!attrs.tipCollision.userAttributes, "the apron has no collisionHeight");
+    assert.ok(tip.size[1] <= 0.03, "flat: the game's is 1.6 cm thick");
     assert.ok(tip.center[2] - tip.size[2] / 2 > 10 + STANDARD.d / 2, "the apron starts beyond the open side (+z)");
-    assert.ok(Math.abs(tip.center[1]) < 0.05 && Math.abs(wall.center[1]) < 0.05, "at the ground");
+    assert.ok(Math.abs(tip.center[1]) < 0.05, "at the ground");
   }
 });
 
@@ -163,7 +159,7 @@ test("triggersOf gives the two boxes the export uses and the mod view draws: tip
   assert.deepEqual(seen.heapLoadingTrigger, t.loading);
 });
 
-test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a tip area that starts 3 cm behind the inside of the back wall, is 6 cm wider than the inside and stops 0.4 m before the opening, and a hotspot without linkNode", async () => {
+test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a tip area inset from the walls as in Lars's working i3d (1.5 m from the sides, 1.4 m from the back wall and from the opening), and a hotspot without linkNode", async () => {
   const {STANDARD, bunkerOf} = await import("../src/editor/functions/manureheap.mjs");
   const o = {type: "heap", x: 0, z: 0, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, b = bunkerOf(o);
   assert.equal(b.walls[0].size[2], 0.6, "the back wall is 0.6 thick");
@@ -172,8 +168,8 @@ test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a ti
   const {i3d, xml} = await make(heap());
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
   const [wl] = at("tipAreaWidth"), [, , hl] = at("tipAreaHeight");   // (the width along x, the height along z)
-  assert.ok(Math.abs(wl - (STANDARD.w - 1.2 + 0.06)) < 0.01, `the tip area is 6 cm wider than the inside: ${wl}`);
-  assert.ok(Math.abs(hl - (STANDARD.d - 0.6 - 0.4 + 0.03)) < 0.01, `and stops 0.4 m before the opening: ${hl}`);
+  assert.ok(Math.abs(wl - (STANDARD.w - 1.2 - 3)) < 0.01, `the tip area is 1.5 m in from each side wall: ${wl}`);
+  assert.ok(Math.abs(hl - (STANDARD.d - 0.6 - 2.8)) < 0.01, `1.4 m in from the back wall and the opening: ${hl}`);
   assert.match(xml, /<hotspot type="LOADING" teleportNode="heapLoadingTriggerMarker"\/>/);
 });
 

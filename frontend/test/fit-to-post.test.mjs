@@ -51,7 +51,7 @@ test("with a post as its look the export draws no bunker and no wall collision, 
   const r = await makeModPackage({name: "Stack", posts, objects: fit});
   const i3d = text(r.files.get("house.i3d")), xml = text(r.files.get("house.xml"));
   for (const n of ["heapVisuals", "heapFloor", "heapWall1", "heapWallCollision1", "tipCollisionWall1"]) assert.ok(!i3d.includes(`name="${n}"`), `no ${n}`);
-  for (const n of ["tipCollision", "tipCollisionWall", "tipAreaStart", "activationTrigger", "heapLoadingTrigger", "heapInfoTrigger", "heapClearAreaStart"]) assert.ok(i3d.includes(`name="${n}"`), `has ${n}`);
+  for (const n of ["tipCollision", "tipAreaStart", "activationTrigger", "heapLoadingTrigger", "heapInfoTrigger", "heapClearAreaStart"]) assert.ok(i3d.includes(`name="${n}"`), `has ${n}`);
   assert.match(xml, /<manureHeap node="manureHeap"/);
   const bunker = await makeModPackage({name: "Stack", posts, objects: [o]});
   assert.ok(text(bunker.files.get("house.i3d")).includes('name="heapWall1"'), "without a look it is the bunker as before");
