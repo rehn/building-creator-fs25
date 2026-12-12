@@ -48,7 +48,7 @@ export const OBJECT_TYPES = {
   unload: {name: "Selling area", glyph: "pallet", icon: true, size: [6, 4, 3],
     hint: "Where the player sells: goods tipped or pallets put down in this box are bought."},
   heap: {name: "Manure heap", glyph: "food", icon: true, size: [9.6, 14.6, 3],
-    hint: "A concrete bunker with three walls and no floor, open on its +z side like the game itself (turn it with the Turn slider): tip manure into it from a trailer and load it with a loader from the open side, where the load icon floats. The box is the bunker: Width is across the back wall and Depth is how deep it goes. The capacity follows its volume: 4 000 000 l at the standard 9.6 x 14.6 x 3.2 m. Not tried in the game."},
+    hint: "A concrete bunker with three walls and no floor, open on its +z side like the game itself (turn it with the Turn slider): tip manure into it from a trailer and load it with a loader from the open side, where the load icon floats. Width is across the back wall, Depth is how deep it goes. The capacity follows the volume: 4 000 000 l at 9.6 x 14.6 x 3.2 m. Not tried in the game."},
   pasture: {name: "Pasture (fence)", glyph: null, icon: false,
     hint: "The fence, out from one wall. Its ends snap to the building's corners; the animals' way out is in the middle of the wall it encloses. In the game you can still drag the fence to any shape when placing the building."},
 };
