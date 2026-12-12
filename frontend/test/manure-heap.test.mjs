@@ -159,7 +159,7 @@ test("triggersOf gives the two boxes the export uses and the mod view draws: tip
   assert.deepEqual(seen.heapLoadingTrigger, t.loading);
 });
 
-test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a tip area inset from the walls as in Lars's working i3d (0.38 m from the sides, the back wall and the opening), and a hotspot without linkNode", async () => {
+test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a tip area inset from the walls as in Lars's working i3d (0.1 m from the sides and the back wall, 0.38 m from the opening), and a hotspot without linkNode", async () => {
   const {STANDARD, bunkerOf} = await import("../src/editor/functions/manureheap.mjs");
   const o = {type: "heap", x: 0, z: 0, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, b = bunkerOf(o);
   assert.equal(b.walls[0].size[2], 0.6, "the back wall is 0.6 thick");
@@ -168,8 +168,8 @@ test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a ti
   const {i3d, xml} = await make(heap());
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
   const [wl] = at("tipAreaWidth"), [, , hl] = at("tipAreaHeight");   // (the width along x, the height along z)
-  assert.ok(Math.abs(wl - (STANDARD.w - 1.2 - 0.76)) < 0.01, `the tip area is 0.38 m in from each side wall: ${wl}`);
-  assert.ok(Math.abs(hl - (STANDARD.d - 0.6 - 0.76)) < 0.01, `0.38 m in from the back wall and the opening: ${hl}`);
+  assert.ok(Math.abs(wl - (STANDARD.w - 1.2 - 0.2)) < 0.01, `the tip area is 0.1 m in from each side wall: ${wl}`);
+  assert.ok(Math.abs(hl - (STANDARD.d - 0.6 - 0.1 - 0.38)) < 0.01, `0.1 m in from the back wall and 0.38 m from the opening: ${hl}`);
   assert.match(xml, /<hotspot type="LOADING" teleportNode="heapLoadingTriggerMarker"\/>/);
 });
 
