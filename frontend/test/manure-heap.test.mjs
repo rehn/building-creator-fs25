@@ -1,4 +1,4 @@
-// The manure heap as a game function (docs/PLAN_GODSELSTACK.md, docs/PLAN_FUNKTIONER.md step 4): a concrete bunker with three walls, open on one side (+x, turned with the object), where the player tips
+// The manure heap as a game function (docs/PLAN_GODSELSTACK.md, docs/PLAN_FUNKTIONER.md step 4): a concrete bunker with three walls, open on one side (+z, as the game's own; turned with the object), where the player tips
 // manure (the tip area) and loads it with a loader (the loading trigger). The nodes and the XML follow what the map app's own bunker found in the game's manureHeap template
 // (data/placeables/brandless/manureHeap). NOT tried in the game: all of it.
 import { test } from "node:test";
@@ -61,7 +61,7 @@ test("every node the XML names is in the i3d and in the i3dMappings, and the tri
   assert.match(attrs("tipCollisionWall"), /collisionFilterGroup="0x8"/);
 });
 
-test("the bunker is three walls and no floor, open on the +x side; the walls have the collision", async () => {
+test("the bunker is three walls and no floor, open on the +z side; the walls have the collision", async () => {
   const {i3d} = await make(heap());
   for (const n of ["heapWall1", "heapWall2", "heapWall3", "heapWallCollision1", "heapWallCollision2", "heapWallCollision3", "tipCollision", "tipCollisionWall"]) assert.ok(i3d.includes(`name="${n}"`), n);
   assert.ok(!i3d.includes('name="heapWall4"'), "three walls");
@@ -97,25 +97,18 @@ test("with a sleep point the mod's own type is the farmhouse with the heap's spe
   assert.ok(withCows.warnings.some(w => /manure heap/i.test(w) && /not tried/i.test(w)), JSON.stringify(withCows.warnings));
 });
 
-test("the tip area and the clear area are the game's template turned to our open side (+x): they start at the back wall, the width runs across it (-z) and the height towards the opening (+x), with the template's winding", async () => {
-  // The template (open on +z): start at the back-left corner, width +x (across), height +z (towards the opening); w x h = +. Turned so that +z becomes +x ((x, z) -> (z, -x)): the start is at the back wall
-  // on its +z side, the width goes -z and the height +x. Before, the line along the back wall had the other winding (v0.22.3), and then the right winding along a side wall (v0.22.4 to 0.22.6): the manure
-  // came out in heaps along the edges, outside the walls.
+test("the tip area and the clear area are laid out as the game's template: open on +z, they start at the back wall's -x corner, the width runs along +x and the height along +z, no rotation on any node", async () => {
   const {i3d} = await make(heap());
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
-  const o = heap()[0], [mx, , mz] = at("heapInfoTrigger"), backX = mx - o.w / 2;   // (the i3d is in the mod's frame: the heap's middle is where its info trigger stands)
+  const o = heap()[0], [mx, , mz] = at("heapInfoTrigger"), backZ = mz - o.d / 2;   // (the i3d is in the mod's frame: the heap's middle is where its info trigger stands)
   for (const area of ["tipArea", "heapClearArea"]) {
-    // (the start node is turned 90 degrees about y, so the width and height nodes' translations are local: local (a, 0, b) is world (b, 0, -a); the node's own x points along the width, its z along the height, as the template's)
-    assert.match(i3d.match(new RegExp(`<TransformGroup [^>]*name="${area}Start"[^>]*>`))[0], /rotation="0 90 0"/, `${area}Start is turned so that its x is along the width`);
-    const w = at(area + "Width"), h = at(area + "Height"), [sx, , sz] = at(area + "Start");
-    assert.ok(w[0] > 1 && w[1] === 0 && w[2] === 0, `${area}Width is local +x: ${w}`);
-    assert.ok(h[0] === 0 && h[1] === 0 && h[2] > 1, `${area}Height is local +z: ${h}`);
-    const [wx, wy, wz] = [w[2], w[1], -w[0]], [hx, hy, hz] = [h[2], h[1], -h[0]];
-    assert.ok(wx === 0 && wy === 0 && wz < -1, `${area}Width goes along -z: ${wx} ${wy} ${wz}`);
-    assert.ok(hx > 1 && hy === 0 && hz === 0, `${area}Height goes along +x: ${hx} ${hy} ${hz}`);
+    assert.ok(!/rotation=/.test(i3d.match(new RegExp(`<TransformGroup [^>]*name="${area}Start"[^>]*>`))[0]), `${area}Start has no rotation, as the template's`);
+    const [sx, , sz] = at(area + "Start"), [wx, wy, wz] = at(area + "Width"), [hx, hy, hz] = at(area + "Height");
+    assert.ok(wx > 1 && wy === 0 && wz === 0, `${area}Width goes along +x: ${wx} ${wy} ${wz}`);
+    assert.ok(hx === 0 && hy === 0 && hz > 1, `${area}Height goes along +z: ${hx} ${hy} ${hz}`);
     assert.ok(wx * hz - wz * hx > 0, `${area}: the same winding as the game's (width x height positive)`);
-    assert.ok(Math.abs(sx - backX) < 0.8, `${area}Start is at the back wall (x ${sx}, the wall at ${backX})`);
-    assert.ok(sz > mz, `${area}Start is on the +z side (z ${sz}, the middle ${mz}), as the turned template's`);
+    assert.ok(Math.abs(sz - backZ) < 0.8, `${area}Start is at the back wall (z ${sz}, the wall at ${backZ})`);
+    assert.ok(sx < mx, `${area}Start is on the -x side (x ${sx}, the middle ${mx}), as the template's`);
   }
 });
 
@@ -134,7 +127,7 @@ test("the tip collisions are the game's: a thin flat floor over the whole footpr
     assert.ok(wall && tip, "both are there");
     assert.ok(wall.size[1] <= 0.03 && tip.size[1] <= 0.03, "flat: the game's are 1.6 cm thick");
     assert.deepEqual([wall.center[0], wall.center[2], wall.size[0], wall.size[2]], [20, 10, STANDARD.w, STANDARD.d], "the floor is the whole footprint");
-    assert.ok(tip.center[0] - tip.size[0] / 2 > 20 + STANDARD.w / 2, "the apron starts beyond the open side");
+    assert.ok(tip.center[2] - tip.size[2] / 2 > 10 + STANDARD.d / 2, "the apron starts beyond the open side (+z)");
     assert.ok(Math.abs(tip.center[1]) < 0.05 && Math.abs(wall.center[1]) < 0.05, "at the ground");
   }
 });
@@ -153,11 +146,11 @@ test("the activation trigger (where tipping is allowed) is the game's: a little 
   const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, seen = {};
   const c = {p: {objects: [o]}, solid: (n, b) => { seen[n] = b; return {name: n}; }, box: (n, b) => { seen[n] = b; return {name: n}; }, trigger: () => ({})};
   heapScene(c);
-  const t = seen.activationTrigger, openEdge = 20 + STANDARD.w / 2;
-  assert.ok(t.center[0] + t.size[0] / 2 >= openEdge + 3, `reaches 3 m past the opening: ${t.center[0] + t.size[0] / 2} vs ${openEdge}`);
-  assert.ok(t.center[0] - t.size[0] / 2 <= 20 - STANDARD.w / 2 + 0.6 - 0.3 + 1e-6, "covers the inside up to the back wall");
+  const t = seen.activationTrigger, openEdge = 10 + STANDARD.d / 2;
+  assert.ok(t.center[2] + t.size[2] / 2 >= openEdge + 3, `reaches 3 m past the opening: ${t.center[2] + t.size[2] / 2} vs ${openEdge}`);
+  assert.ok(t.center[2] - t.size[2] / 2 <= 10 - STANDARD.d / 2 + 0.6 - 0.3 + 1e-6, "covers the inside up to the back wall");
   assert.ok(t.size[1] >= 6, "6 m high");
-  assert.ok(t.size[2] >= STANDARD.d - 2 * 0.6, "as wide as the inside");
+  assert.ok(t.size[0] >= STANDARD.w - 2 * 0.6, "as wide as the inside");
 });
 
 test("triggersOf gives the two boxes the export uses and the mod view draws: tipping (activation) and start filling (loading)", async () => {
@@ -173,14 +166,14 @@ test("triggersOf gives the two boxes the export uses and the mod view draws: tip
 test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a tip area that starts 3 cm behind the inside of the back wall, is 6 cm wider than the inside and stops 0.4 m before the opening, and a hotspot without linkNode", async () => {
   const {STANDARD, bunkerOf} = await import("../src/editor/functions/manureheap.mjs");
   const o = {type: "heap", x: 0, z: 0, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, b = bunkerOf(o);
-  assert.equal(b.walls[0].size[0], 0.6, "the back wall is 0.6 thick");
-  assert.equal(b.walls[1].size[2], 0.6, "so are the side walls");
+  assert.equal(b.walls[0].size[2], 0.6, "the back wall is 0.6 thick");
+  assert.equal(b.walls[1].size[0], 0.6, "so are the side walls");
   assert.equal(b.walls[0].size[1], 3.2);
   const {i3d, xml} = await make(heap());
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
-  const [wl] = at("tipAreaWidth"), [, , hl] = at("tipAreaHeight");   // (local: the width along local x, the height along local z)
-  assert.ok(Math.abs(wl - (STANDARD.d - 1.2 + 0.06)) < 0.01, `the tip area is 6 cm wider than the inside: ${wl}`);
-  assert.ok(Math.abs(hl - (STANDARD.w - 0.6 - 0.4 + 0.03)) < 0.01, `and stops 0.4 m before the opening: ${hl}`);
+  const [wl] = at("tipAreaWidth"), [, , hl] = at("tipAreaHeight");   // (the width along x, the height along z)
+  assert.ok(Math.abs(wl - (STANDARD.w - 1.2 + 0.06)) < 0.01, `the tip area is 6 cm wider than the inside: ${wl}`);
+  assert.ok(Math.abs(hl - (STANDARD.d - 0.6 - 0.4 + 0.03)) < 0.01, `and stops 0.4 m before the opening: ${hl}`);
   assert.match(xml, /<hotspot type="LOADING" teleportNode="heapLoadingTriggerMarker"\/>/);
 });
 

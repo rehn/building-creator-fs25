@@ -46,8 +46,8 @@ test("bunkerOf gives the floor, the three walls and the inside of a heap's box: 
   const o = {x: 10, z: 20, y: 1, w: 9.6, d: 14.6, h: 3};
   const b = bunkerOf(o);
   assert.equal(b.walls.length, 3);
-  assert.deepEqual(b.walls[0], {center: [5.5, 2.5, 20], size: [0.6, 3, 14.6]}, "the back wall, 0.6 m thick (the game's), the box's whole depth");
-  assert.deepEqual(b.inside, {x0: 10 - 4.8 + 0.6, x1: 10 + 4.8, z0: 20 - 7.3 + 0.6, z1: 20 + 7.3 - 0.6, y0: 1, h: 3});
+  assert.deepEqual(b.walls[0], {center: [10, 2.5, 13], size: [9.6, 3, 0.6]}, "the back wall (at -z), 0.6 m thick (the game's), the box's whole width");
+  assert.deepEqual(b.inside, {x0: 10 - 4.8 + 0.6, x1: 10 + 4.8 - 0.6, z0: 20 - 7.3 + 0.6, z1: 20 + 7.3, y0: 1, h: 3});
   assert.equal(b.floor, undefined, "no floor: the manure is laid from the ground up");
 });
 

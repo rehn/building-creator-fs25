@@ -172,15 +172,15 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
       return m;
     });
   }
-  /** An arrow on the ground out from the heap's open side (+x of its box, turned with it): the side the loader drives in from, where the load icon is. Meshes, so disposeTree frees them. */
+  /** An arrow on the ground out from the heap's open side (+z of its box, turned with it): the side the loader drives in from, where the load icon is. Meshes, so disposeTree frees them. */
   function openSideArrow(ob) {
     const mat = new THREE.MeshBasicMaterial({color: 0x2f8f6b, depthTest: false, transparent: true, opacity: 0.9}), a = new THREE.Group();
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 2.2, 10), mat), head = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 14), mat);
-    shaft.rotation.z = head.rotation.z = -Math.PI / 2;   // (a cylinder and a cone stand along y: lay them along +x)
-    shaft.position.x = 1.1; head.position.x = 2.7;
+    shaft.rotation.x = head.rotation.x = Math.PI / 2;   // (a cylinder and a cone stand along y: lay them along +z)
+    shaft.position.z = 1.1; head.position.z = 2.7;
     shaft.renderOrder = head.renderOrder = 18;
     a.add(shaft, head);
-    a.position.set(ob.w / 2 + 0.4, -ob.h / 2 + 0.2, 0);
+    a.position.set(0, -ob.h / 2 + 0.2, ob.d / 2 + 0.4);
     a.userData.mark = true;   // (an editing mark: left out of the pictures, square())
     return a;
   }
