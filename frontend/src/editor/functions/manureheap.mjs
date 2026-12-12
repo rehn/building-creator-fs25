@@ -16,8 +16,8 @@ const WALL = 0.6, APRON = 5, MARGIN = 0.2;
 // No floor: the game's own bunker has none, and a slab over the ground hid the manure (it is laid from the ground up; a thin layer under a 2 cm slab does not show). The concrete is the game's (manureConcrete_mat of its manureHeap);
 // like the straw bed it is a plain material with the same three maps, laid out every 4 m (a guess, not read from the game).
 const FLAT = 0.016;
-// The tip area is inset from the walls, as in Lars's working i3d (2026-12-12): 1.4 m from the back wall and from the opening, 1.5 m from the side walls.
-const TIP_END = 1.4, TIP_SIDE = 1.5;
+// The tip area is inset 0.38 m from the walls and the opening, as in Lars's hand-made i3d that works in the game (2026-12-12; 1.4-1.5 m worked too).
+const TIP_END = 0.38, TIP_SIDE = 0.38;
 const CONCRETE = {name: "manureConcrete_mat", tile: 4, maps: [["Texture", "diffuse"], ["Normalmap", "normal"], ["Glossmap", "specular"]].map(([kind, k]) => [kind, `$data/placeables/brandless/manureHeap/manureConcrete_${k}.png`])};
 /** The size the game's own bunker has (walls 0.6 m thick and 3.2 m high, as its collision: read from its manureHeap), and the capacity it has at that size (litres); a bigger or smaller volume has a capacity in proportion. */
 export const STANDARD = {w: 9.6, d: 14.6, h: 3.2, capacity: 4000000};

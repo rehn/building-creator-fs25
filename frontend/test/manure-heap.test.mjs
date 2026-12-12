@@ -106,7 +106,7 @@ test("the tip area and the clear area are laid out as the game's template: open 
     assert.ok(wx > 1 && wy === 0 && wz === 0, `${area}Width goes along +x: ${wx} ${wy} ${wz}`);
     assert.ok(hx === 0 && hy === 0 && hz > 1, `${area}Height goes along +z: ${hx} ${hy} ${hz}`);
     assert.ok(wx * hz - wz * hx > 0, `${area}: the same winding as the game's (width x height positive)`);
-    assert.ok(Math.abs(sz - backZ) < 2.5, `${area}Start is at the back wall (z ${sz}, the wall at ${backZ})`);
+    assert.ok(Math.abs(sz - backZ) < 1, `${area}Start is at the back wall (z ${sz}, the wall at ${backZ})`);
     assert.ok(sx < mx, `${area}Start is on the -x side (x ${sx}, the middle ${mx}), as the template's`);
   }
 });
@@ -159,7 +159,7 @@ test("triggersOf gives the two boxes the export uses and the mod view draws: tip
   assert.deepEqual(seen.heapLoadingTrigger, t.loading);
 });
 
-test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a tip area inset from the walls as in Lars's working i3d (1.5 m from the sides, 1.4 m from the back wall and from the opening), and a hotspot without linkNode", async () => {
+test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a tip area inset from the walls as in Lars's working i3d (0.38 m from the sides, the back wall and the opening), and a hotspot without linkNode", async () => {
   const {STANDARD, bunkerOf} = await import("../src/editor/functions/manureheap.mjs");
   const o = {type: "heap", x: 0, z: 0, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, b = bunkerOf(o);
   assert.equal(b.walls[0].size[2], 0.6, "the back wall is 0.6 thick");
@@ -168,8 +168,8 @@ test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a ti
   const {i3d, xml} = await make(heap());
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
   const [wl] = at("tipAreaWidth"), [, , hl] = at("tipAreaHeight");   // (the width along x, the height along z)
-  assert.ok(Math.abs(wl - (STANDARD.w - 1.2 - 3)) < 0.01, `the tip area is 1.5 m in from each side wall: ${wl}`);
-  assert.ok(Math.abs(hl - (STANDARD.d - 0.6 - 2.8)) < 0.01, `1.4 m in from the back wall and the opening: ${hl}`);
+  assert.ok(Math.abs(wl - (STANDARD.w - 1.2 - 0.76)) < 0.01, `the tip area is 0.38 m in from each side wall: ${wl}`);
+  assert.ok(Math.abs(hl - (STANDARD.d - 0.6 - 0.76)) < 0.01, `0.38 m in from the back wall and the opening: ${hl}`);
   assert.match(xml, /<hotspot type="LOADING" teleportNode="heapLoadingTriggerMarker"\/>/);
 });
 
