@@ -35,7 +35,7 @@ const rect = (name, x0, x1, y, z0, z1) => tg(`${name}Start`, [round(x0), round(y
 /** The ground the heap needs, turned with it: its box and the apron on the loading side, as a rectangle round them. */
 function groundOf(o) {
   const hw = o.w / 2, hd = o.d / 2, a = (o.turn || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-  const pts = [[-hw - MARGIN, -hd - MARGIN], [hw + APRON, -hd - MARGIN], [hw + APRON, hd + MARGIN], [-hw - MARGIN, hd + MARGIN]].map(([x, z]) => [o.x + x * c + z * s, o.z - x * s + z * c]);
+  const pts = [[-hw - MARGIN, -hd - MARGIN], [hw + APRON + 0.5, -hd - MARGIN], [hw + APRON + 0.5, hd + MARGIN], [-hw - MARGIN, hd + MARGIN]].map(([x, z]) => [o.x + x * c + z * s, o.z - x * s + z * c]);
   return {x0: Math.min(...pts.map(q => q[0])), x1: Math.max(...pts.map(q => q[0])), z0: Math.min(...pts.map(q => q[1])), z1: Math.max(...pts.map(q => q[1]))};
 }
 

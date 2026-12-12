@@ -178,3 +178,12 @@ test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a ti
   assert.ok(Math.abs(hx - (STANDARD.w - 0.6 - 0.4 + 0.03)) < 0.01, `and stops 0.4 m before the opening: ${hx}`);
   assert.match(xml, /<hotspot type="LOADING" teleportNode="heapLoadingTriggerMarker"\/>/);
 });
+
+test("the ground the heap makes (clear, level, test and tip occlusion areas) covers the apron with 0.5 m to spare, as the game's tip occlusion area does", async () => {
+  const {STANDARD, heapScene} = await import("../src/editor/functions/manureheap.mjs");
+  const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0}, seen = {};
+  const c = {p: {objects: [o]}, solid: (n, b) => ({name: n}), box: (n, b) => { seen[n] = b; return {name: n}; }, trigger: () => ({})};
+  const {areas: [g]} = heapScene(c);
+  const apronEnd = seen.tipCollision.center[0] + seen.tipCollision.size[0] / 2;
+  assert.ok(g.x1 >= apronEnd + 0.5 - 1e-6, `the area ends at ${g.x1}, the apron at ${apronEnd}`);
+});
