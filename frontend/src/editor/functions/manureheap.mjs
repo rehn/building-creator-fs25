@@ -27,10 +27,11 @@ const box = (x0, x1, y0, y1, z0, z1) => ({center: [round((x0 + x1) / 2), round((
  * A start node with a width node and a height node as children: a rectangle on the ground, laid out as the game's own manureHeap lays out its tip area and clear area, turned to our open side.
  * The game's bunker is open on +z: tipAreaStart at the back wall's corner (-4.25, -6.73), tipAreaWidth along +x (across the back wall), tipAreaHeight along +z (towards the opening), width x height positive.
  * Ours is open on +x, so the template is turned by (x, z) -> (z, -x): the start is at the back wall's +z corner, the width runs along -z (across the back wall) and the height along +x (towards the opening),
- * the same winding. The game seems to tip along the line from the start along the width (the manure came out in heaps along the edges, outside the walls, with the line along a side wall or with the other
+ * the same winding. The start node is turned 90 degrees about y (rotation 0 90 0), so that its OWN axes are the template's: local x along the width (world -z) and local z along the height (world +x), and the width
+ * and height nodes are children at (w, 0, 0) and (0, 0, h) as in the template; the world positions are the same as without the turn (Lars: "x should point to the back corner on the other side", 2026-12-12). The game seems to tip along the line from the start along the width (the manure came out in heaps along the edges, outside the walls, with the line along a side wall or with the other
  * winding; Lars, 2026-12-10), so the line has to be along the back wall, as in the template. NOT TRIED IN THE GAME.
  */
-const rect = (name, x0, x1, y, z0, z1) => tg(`${name}Start`, [round(x0), round(y), round(z1)], [tg(`${name}Width`, [0, 0, round(z0 - z1)]), tg(`${name}Height`, [round(x1 - x0), 0, 0])]);
+const rect = (name, x0, x1, y, z0, z1) => tg(`${name}Start`, [round(x0), round(y), round(z1)], [tg(`${name}Width`, [round(z1 - z0), 0, 0]), tg(`${name}Height`, [0, 0, round(x1 - x0)])], {rotation: [0, 90, 0]});
 
 /** The ground the heap needs, turned with it: its box and the apron on the loading side, as a rectangle round them. */
 function groundOf(o) {

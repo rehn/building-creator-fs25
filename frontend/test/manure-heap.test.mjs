@@ -105,7 +105,12 @@ test("the tip area and the clear area are the game's template turned to our open
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
   const o = heap()[0], [mx, , mz] = at("heapInfoTrigger"), backX = mx - o.w / 2;   // (the i3d is in the mod's frame: the heap's middle is where its info trigger stands)
   for (const area of ["tipArea", "heapClearArea"]) {
-    const [sx, , sz] = at(area + "Start"), [wx, wy, wz] = at(area + "Width"), [hx, hy, hz] = at(area + "Height");
+    // (the start node is turned 90 degrees about y, so the width and height nodes' translations are local: local (a, 0, b) is world (b, 0, -a); the node's own x points along the width, its z along the height, as the template's)
+    assert.match(i3d.match(new RegExp(`<TransformGroup [^>]*name="${area}Start"[^>]*>`))[0], /rotation="0 90 0"/, `${area}Start is turned so that its x is along the width`);
+    const w = at(area + "Width"), h = at(area + "Height"), [sx, , sz] = at(area + "Start");
+    assert.ok(w[0] > 1 && w[1] === 0 && w[2] === 0, `${area}Width is local +x: ${w}`);
+    assert.ok(h[0] === 0 && h[1] === 0 && h[2] > 1, `${area}Height is local +z: ${h}`);
+    const [wx, wy, wz] = [w[2], w[1], -w[0]], [hx, hy, hz] = [h[2], h[1], -h[0]];
     assert.ok(wx === 0 && wy === 0 && wz < -1, `${area}Width goes along -z: ${wx} ${wy} ${wz}`);
     assert.ok(hx > 1 && hy === 0 && hz === 0, `${area}Height goes along +x: ${hx} ${hy} ${hz}`);
     assert.ok(wx * hz - wz * hx > 0, `${area}: the same winding as the game's (width x height positive)`);
@@ -173,9 +178,9 @@ test("the bunker has the game's measures: walls 0.6 m thick and 3.2 m high, a ti
   assert.equal(b.walls[0].size[1], 3.2);
   const {i3d, xml} = await make(heap());
   const at = name => (i3d.match(new RegExp(`name="${name}"[^>]*?translation="([^"]+)"`))?.[1] ?? "").split(" ").map(Number);
-  const [wx, , wz] = at("tipAreaWidth"), [hx] = at("tipAreaHeight");
-  assert.ok(Math.abs(Math.abs(wz) - (STANDARD.d - 1.2 + 0.06)) < 0.01, `the tip area is 6 cm wider than the inside: ${wz}`);
-  assert.ok(Math.abs(hx - (STANDARD.w - 0.6 - 0.4 + 0.03)) < 0.01, `and stops 0.4 m before the opening: ${hx}`);
+  const [wl] = at("tipAreaWidth"), [, , hl] = at("tipAreaHeight");   // (local: the width along local x, the height along local z)
+  assert.ok(Math.abs(wl - (STANDARD.d - 1.2 + 0.06)) < 0.01, `the tip area is 6 cm wider than the inside: ${wl}`);
+  assert.ok(Math.abs(hl - (STANDARD.w - 0.6 - 0.4 + 0.03)) < 0.01, `and stops 0.4 m before the opening: ${hl}`);
   assert.match(xml, /<hotspot type="LOADING" teleportNode="heapLoadingTriggerMarker"\/>/);
 });
 
