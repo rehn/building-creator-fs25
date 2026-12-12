@@ -27,8 +27,8 @@ const latin1 = text => Uint8Array.from(text, c => c.charCodeAt(0) & 255);
 const round = v => Math.round(v * 1000) / 1000;
 
 /** A prop's own i3d and atlas in its folder: {files, i3d (the path to reference)}. */
-async function propFiles(post, folder, {loadTextures}) {
-  const out = new Map(), m = sanitizeProp(post.data), atlas = exportI3dAtlas(m, {name: "prop"});
+async function propFiles(post, folder, {loadTextures, heapHeight = 0}) {
+  const out = new Map(), m = sanitizeProp(post.data), atlas = exportI3dAtlas(m, {name: "prop", heapHeight});
   out.set(`${folder}/prop.i3d`, latin1(atlas.i3d));
   if (atlas.shapes) out.set(`${folder}/prop.i3d.shapes`, atlas.shapes);
   const maps = atlas.textures.length && loadTextures ? await loadTextures(atlas.textures) : new Map();
@@ -64,13 +64,14 @@ export async function makeModPackage({name, author = "", description = "", posts
   const frame = {x0: round(all.x0 - cx), x1: round(all.x1 - cx), z0: round(all.z0 - cz), z1: round(all.z1 - cz)};
 
   // the posts: a building is made into the one i3d document (its nodes with a prefix of their own, its textures in its folder), a prop is files of its own to reference
+  const heapLook = new Map(objects.filter(o => o.type === "heap" && o.look).map(o => [o.look, o.h]));
   const files = new Map(), refs = [], nodes = [], doorXml = [], doc = new I3dDoc();
   let n = 0, insideInfo = null;
   for (const p of live) {
     n++;
     const folder = `posts/p${n}`, place = [round(p.x - cx), round(p.y || 0), round(p.z - cz)], turn = [0, round(p.rot || 0), 0];
     if (p.kind === "prop") {
-      const made = await propFiles(p, folder, {loadTextures});
+      const made = await propFiles(p, folder, {loadTextures, heapHeight: heapLook.get(p.id) || 0});   // (a prop a heap looks like has the bunker's collision: Lars, 2026-12-12, the collision was what kept the manure out)
       for (const [path, bytes] of made.files) files.set(path, bytes);
       refs.push({name: `post${String(n).padStart(2, "0")}`, translation: place, rotation: turn, file: made.i3d});
       continue;

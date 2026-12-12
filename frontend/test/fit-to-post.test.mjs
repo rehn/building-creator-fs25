@@ -57,6 +57,18 @@ test("with a post as its look the export draws no bunker and no wall collision, 
   assert.ok(text(bunker.files.get("house.i3d")).includes('name="heapWall1"'), "without a look it is the bunker as before");
 });
 
+test("a prop that is a heap's look gets the bunker's collision (0x1034 and collisionHeight = the heap's height); a prop that is not keeps the plain one", async () => {
+  const [o] = heap(), fit = fitToPost([o], o.id, {id: "a", x: 20, z: 10, y: 0.5, rot: 0, bounds});
+  const wall = {shape: "box", name: "Wall", w: 4, h: 3, d: 0.5, color: "#336699"};
+  const ps = [{...posts[0], data: {kind: "prop", parts: [wall]}}, {...posts[0], id: "b", x: 40, data: {kind: "prop", parts: [wall]}}];
+  const r = await makeModPackage({name: "Stack", posts: ps, objects: fit});
+  const mine = text(r.files.get("posts/p1/prop.i3d")), other = text(r.files.get("posts/p2/prop.i3d"));
+  assert.match(mine, /collisionFilterGroup="0x1034"/);
+  assert.match(mine, new RegExp(`name="collisionHeight" type="float" value="${fit[0].h}"`));
+  assert.match(other, /collisionFilterGroup="0x3e"/);
+  assert.ok(!/collisionHeight/.test(other));
+});
+
 test("the object card of a heap has the look choice and the Fit to post button", () => {
   const page = readFileSync(new URL("../src/app/mods/[id]/page.tsx", import.meta.url), "utf8");
   assert.match(page, /t\("Fit to post"\)/);
