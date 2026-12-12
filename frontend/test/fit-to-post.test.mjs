@@ -17,7 +17,7 @@ test("fitToPost puts the box on the post's bounds: its middle, size and height, 
   const [f] = fitToPost([o], o.id, {id: "a", x: 20, z: 10, y: 0.5, rot: 0, bounds});
   assert.deepEqual([f.x, f.z, f.w, f.d, f.h, f.y, f.look], [20, 10, 10, 6, 2.5, 0.5, "a"]);
   assert.equal(f.turn, undefined);
-  assert.deepEqual([f.ix, f.iz], [7, 0], "the load icon goes out on the open side");
+  assert.deepEqual([f.ix, f.iz], [0, 5], "the load icon goes out on the open side (+z)");
 });
 
 test("a post that is turned turns the box with it, round the post's own origin", () => {
