@@ -58,12 +58,11 @@ test("every node the XML names is in the i3d and in the i3dMappings, and the tri
   assert.match(attrs("heapInfoTrigger"), /collisionFilterMask="0x110000"/);
   assert.match(attrs("heapWallCollision1"), /collisionFilterGroup="0x1034"[^>]*collisionFilterMask="0xfffffbff"|collisionFilterMask="0xfffffbff"[^>]*collisionFilterGroup="0x1034"/);
   assert.match(attrs("tipCollision"), /collisionFilterGroup="0x8"[^>]*collisionFilterMask="0x1"|collisionFilterMask="0x1"[^>]*collisionFilterGroup="0x8"/);
-  assert.match(attrs("tipCollisionWall"), /collisionFilterGroup="0x8"/);
 });
 
 test("the bunker is three walls and no floor, open on the +z side; the walls have the collision", async () => {
   const {i3d} = await make(heap());
-  for (const n of ["heapWall1", "heapWall2", "heapWall3", "heapWallCollision1", "heapWallCollision2", "heapWallCollision3", "tipCollision", "tipCollisionWall"]) assert.ok(i3d.includes(`name="${n}"`), n);
+  for (const n of ["heapWall1", "heapWall2", "heapWall3", "heapWallCollision1", "heapWallCollision2", "heapWallCollision3", "tipCollision"]) assert.ok(i3d.includes(`name="${n}"`), n);
   assert.ok(!i3d.includes('name="heapWall4"'), "three walls");
   assert.ok(!i3d.includes('name="heapFloor"'), "no floor: the game's own has none, and a slab over the ground hid the manure");
 });
@@ -113,22 +112,19 @@ test("the tip area and the clear area are laid out as the game's template: open 
 });
 
 
-test("the tip collisions are the game's: a thin flat floor over the whole footprint (tipCollisionWall) and a thin flat apron outside the open side (tipCollision), whatever the look", async () => {
+test("the tip collision is a thin flat apron outside the open side (tipCollision); there is NO tipCollisionWall: with it the manure was pushed out behind the bunker (Lars, in the game, 2026-12-12)", async () => {
   const {STANDARD, heapScene} = await import("../src/editor/functions/manureheap.mjs");
   for (const look of [undefined, "post"]) {
-    const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 7, iz: 0, ...(look ? {look} : {})}, seen = {};
+    const o = {type: "heap", x: 20, z: 10, y: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h, ix: 0, iz: 7, ...(look ? {look} : {})}, seen = {};
     const attrs = {};
     const c = {p: {objects: [o]}, solid: (n, b) => { seen[n] = b; return {name: n}; }, box: (n, b, a) => { seen[n] = b; attrs[n] = a; return {name: n}; }, trigger: () => ({})};
     heapScene(c);
-    const wall = seen.tipCollisionWall, tip = seen.tipCollision;
-    // (the game's tipCollisionWall has collisionHeight = the walls' height in its i3d, as its collision has: with it the flat footprint holds the manure in)
-    assert.deepEqual(attrs.tipCollisionWall.userAttributes, [["collisionHeight", "float", String(STANDARD.h)]], "the tip wall has the walls' height");
-    assert.ok(!attrs.tipCollision.userAttributes, "the apron has none");
-    assert.ok(wall && tip, "both are there");
-    assert.ok(wall.size[1] <= 0.03 && tip.size[1] <= 0.03, "flat: the game's are 1.6 cm thick");
-    assert.deepEqual([wall.center[0], wall.center[2], wall.size[0], wall.size[2]], [20, 10, STANDARD.w, STANDARD.d], "the floor is the whole footprint");
+    const tip = seen.tipCollision;
+    assert.ok(!seen.tipCollisionWall, "no tipCollisionWall");
+    assert.ok(!attrs.tipCollision.userAttributes, "the apron has no collisionHeight");
+    assert.ok(tip.size[1] <= 0.03, "flat: the game's is 1.6 cm thick");
     assert.ok(tip.center[2] - tip.size[2] / 2 > 10 + STANDARD.d / 2, "the apron starts beyond the open side (+z)");
-    assert.ok(Math.abs(tip.center[1]) < 0.05 && Math.abs(wall.center[1]) < 0.05, "at the ground");
+    assert.ok(Math.abs(tip.center[1]) < 0.05, "at the ground");
   }
 });
 
