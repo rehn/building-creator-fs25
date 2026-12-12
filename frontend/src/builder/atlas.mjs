@@ -109,17 +109,19 @@ export function atlasDdsFiles(layout, load) {
  * binary (default): the meshes are a binary <name>.i3d.shapes (shapes, bytes) as Giants Editor saves them, else XML in the i3d (shapes null).
  * -> {i3d, doc, layout, textures (ids of the user's textures the atlas is made of)}. The pictures come from atlasDdsFiles(layout, load).
  */
-export function exportI3dAtlas(model, {name = "prop", width = DEFAULT_WIDTH, binary = true, collision = true, extraNodes = []} = {}) {
+export function exportI3dAtlas(model, {name = "prop", width = DEFAULT_WIDTH, binary = true, collision = true, extraNodes = [], heapHeight = 0} = {}) {
   const m = sanitize(model), layout = atlasLayout(m, {width, autoWidth: true}), doc = new I3dDoc(), f = atlasFiles(name);
   const material = doc.material("atlas", {}, [["Texture", f.diffuse], ["Normalmap", f.normal], ["Glossmap", f.specular]]);
   const nodes = m.parts.map(p => shape(p.name, {
     translation: [p.x, p.y, p.z], shapeId: doc.shape(p.name, {...placedMesh(p), uv: partAtlasUv(m, p, layout)}),
     castsShadows: true, receiveShadows: true, materialIds: material,
   }));
+  // heapHeight (a manure heap's look, mods): the walls' collision as the game's own bunker has it (group 0x1034 and the attribute collisionHeight = that height) instead of a plain prop's 0x3e.
   // collision: a static shape for each part that has it, the same form and place as the part (the game keeps it in memory: meshUsage CPU, no tangents); the house export's group and mask
   const cm = collision && m.parts.some(p => p.collision) ? doc.material("collision_mat", {diffuseColor: "1 0 1 1"}) : 0;
   const solids = collision ? m.parts.filter(p => p.collision).map(p => shape("collision_" + p.name, {
-    translation: [p.x, p.y, p.z], shapeId: doc.shape("collision_" + p.name, placedMesh(p), {cpu: true}), static: true, collisionFilterGroup: "0x3e", collisionFilterMask: "0xfffffbff",
+    translation: [p.x, p.y, p.z], shapeId: doc.shape("collision_" + p.name, placedMesh(p), {cpu: true}), static: true, collisionFilterGroup: heapHeight ? "0x1034" : "0x3e", collisionFilterMask: "0xfffffbff",
+    ...(heapHeight ? {userAttributes: [["collisionHeight", "float", String(heapHeight)]]} : {}),
     nonRenderable: true, castsShadows: false, receiveShadows: false, materialIds: cm})) : [];
   const root = tg(name, [0, 0, 0], [...extraNodes, tg("visuals", [0, 0, 0], nodes), ...(solids.length ? [tg("collisions", [0, 0, 0], solids)] : [])]);
   return {i3d: doc.write(root, {name, ...(binary ? {shapesFile: name + ".i3d.shapes"} : {})}), shapes: binary ? doc.shapesData() : null, doc, root, layout, textures: layout.rows.filter(r => r.kind === "texture").map(r => r.textureId)};

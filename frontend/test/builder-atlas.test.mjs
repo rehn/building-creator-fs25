@@ -232,3 +232,13 @@ test("fit to face and a quarter turn: the picture is turned, still once over the
   const q = faceUv(partUv(m, m.parts[0]), FACE.pz);
   assert.deepEqual([Math.min(...q.map(p => p[0])), Math.max(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[1]))], [0, 1, 0, 1]);
 });
+
+test("export for a heap's look: the collision is the bunker's (group 0x1034, mask 0xfffffbff) with a collisionHeight, not the 0x3e of a plain prop", () => {
+  const m = sanitize({parts: [part({name: "Wall"}), part({name: "Sign", collision: false})]});
+  const heap = exportI3dAtlas(m, {name: "stack", width: 256, heapHeight: 3.2}), plain = exportI3dAtlas(m, {name: "stack", width: 256});
+  const col = [...heap.i3d.matchAll(/<Shape name="(collision_[^"]+)"([^>]*)>/g)];
+  assert.deepEqual(col.map(c => c[1]), ["collision_Wall"]);
+  assert.ok(/collisionFilterGroup="0x1034"/.test(col[0][2]) && /collisionFilterMask="0xfffffbff"/.test(col[0][2]) && /static="true"/.test(col[0][2]));
+  assert.match(heap.i3d, /<Attribute name="collisionHeight" type="float" value="3.2"\/>/);
+  assert.ok(!/collisionHeight/.test(plain.i3d) && /collisionFilterGroup="0x3e"/.test(plain.i3d), "a plain prop is as before");
+});
