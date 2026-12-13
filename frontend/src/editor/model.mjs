@@ -3088,13 +3088,13 @@ function exportParts(p, {withTex = false, scenery = false, host = null, inMod = 
   }
 
   // What kinds get to build their nodes with.
-  const box = (name, b, attrs, children = []) => shape(name, {translation: b.center, shapeId: doc.shape(name, boxMesh(b.size), {cpu: true}), ...attrs,
+  const box = (name, b, attrs, children = []) => shape(name, {translation: b.center, rotation: b.rotation, shapeId: doc.shape(name, boxMesh(b.size), {cpu: true}), ...attrs,
     nonRenderable: true, castsShadows: false, receiveShadows: false, materialIds: cm}, children);
   const trigger = (group, mask) => ({static: true, trigger: true, collisionFilterGroup: group, collisionFilterMask: mask});
   // a box you can see, in one colour (a trough's planks): {center, size}, hex colour
   // (look: {name, maps: [[kind, path]], tile}, a material of the game's own textures laid out every `tile` metres, made once; without it the box is one colour)
   const looks = new Map();
-  const solid = (name, b, color, look) => shape(name, {translation: b.center, shapeId: doc.shape(name, look ? tileBox(boxMesh(b.size), b.size, look.tile) : boxMesh(b.size), {}), castsShadows: true, receiveShadows: true,
+  const solid = (name, b, color, look) => shape(name, {translation: b.center, rotation: b.rotation, shapeId: doc.shape(name, look ? tileBox(boxMesh(b.size), b.size, look.tile) : boxMesh(b.size), {}), castsShadows: true, receiveShadows: true,
     materialIds: look ? (looks.get(look.name) ?? looks.set(look.name, doc.material(look.name, {}, look.maps)).get(look.name)) : doc.material(`solid_${color.slice(1)}_mat`, {diffuseColor: rgb(color)})});
   const ctx = {p, kind, geo, doc, box, solid, trigger, sleepPoint, host};
   const kindScene = kind.scene && (!host || kind.hosted) && !inMod ? kind.scene(ctx) : {nodes: [], xml: "", areas: []}, shared = inMod ? {nodes: [], xml: "", areas: []} : sharedScene(ctx);

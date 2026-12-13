@@ -1,4 +1,4 @@
-// The liquid manure tank as a game function (docs/PLAN_FUNKTIONER.md): an open concrete tank (four low walls round a liquid surface, standing on the ground) that the game fills with the barns' liquid
+// The liquid manure tank as a game function (docs/PLAN_FUNKTIONER.md): an open concrete tank (a round low wall of straight segments round a liquid surface, standing on the ground, like the game's baseTank) that the game fills with the barns' liquid
 // manure by itself, as the game's own tank extensions (data/placeables/brandless/liquidManureTanks/extensionSmall and extensionLarge, read from the .uploaded copy with i3dToObj): placeable type
 // siloExtension with <siloExtension><storage ... isExtension="true"><fillPlane .../></storage></siloExtension>, and nothing else (no stations: the barn's unloading station takes the manure
 // in, `supportsExtension`). The game's pit is sunk into the ground and its surface rises only 0.763 m; this one is a tub on the ground, so the walls are the rim. The plane is the game's own liquidManure
@@ -6,27 +6,39 @@
 // sinks its pit, so it is not the volume), the levels of the plane, and that a mod placeable of this type works with the other functions.
 import { tg, shape } from "../i3d.mjs";
 import { objectOf } from "../objects.mjs";
-import { planeQuad } from "../mod/yard.mjs";
 import { GAME_TYPES } from "./gametypes.mjs";
 
-const WALL = 0.4, MARGIN = 0.5, FLAT_TILE = 4;
+const WALL = 0.4, MARGIN = 0.5, FLAT_TILE = 4, SEGMENTS = 24;
 const CONCRETE = {name: "manureConcrete_mat", tile: 4, maps: [["Texture", "diffuse"], ["Normalmap", "normal"], ["Glossmap", "specular"]].map(([kind, k]) => [kind, `$data/placeables/brandless/manureHeap/manureConcrete_${k}.png`])};
 const LIQUID = {name: "liquidManure_mat", maps: [["Texture", "$data/placeables/brandless/liquidManureTanks/shared/liquidManure_diffuse.png"], ["Normalmap", "$data/fillPlanes/liquidManure_normal.png"], ["Glossmap", "$data/fillPlanes/liquidManure_specular.png"]]};
-/** The size of the game's small tank (its pit 18.4 x 18.7 m, the fill plane rising 0.763 m), the rim of the tub, and the capacity it has at that size (litres). */
+/** The size of a tank as the game's small one (its pit 18.4 x 18.7 m, the fill plane rising 0.763 m), the rim of the tub, and the capacity it has at that size (litres). */
 export const STANDARD = {w: 18, d: 18, h: 0.8, capacity: 500000};
 export const capacityOf = o => Math.max(1000, Math.round(STANDARD.capacity * (o.w * o.d) / (STANDARD.w * STANDARD.d)));
 
 const round = v => Math.round(v * 1000) / 1000;
 const box = (x0, x1, y0, y1, z0, z1) => ({center: [round((x0 + x1) / 2), round((y0 + y1) / 2), round((z0 + z1) / 2)], size: [round(x1 - x0), round(y1 - y0), round(z1 - z0)]});
 
-/** The four walls of the tub as boxes {center, size}: the two along x (full width), then the two between them; and the inside the liquid lies in. The export and the 3D view both use it. */
+/**
+ * The round wall of the tank (Width x Depth: a circle when they are equal, as the game's baseTank) as SEGMENTS straight boxes {center, size, rotation} along the wall's middle line, each a little
+ * longer than its chord so the corners close on the outside; and the inside the liquid lies in (radii rx, rz). The export and the 3D view both use it.
+ */
 export function tankOf(o) {
-  const cx = o.x, cz = o.z, y0 = o.y || 0, hw = o.w / 2, hd = o.d / 2, h = o.h;
-  return {
-    walls: [box(cx - hw, cx + hw, y0, y0 + h, cz - hd, cz - hd + WALL), box(cx - hw, cx + hw, y0, y0 + h, cz + hd - WALL, cz + hd),
-      box(cx - hw, cx - hw + WALL, y0, y0 + h, cz - hd + WALL, cz + hd - WALL), box(cx + hw - WALL, cx + hw, y0, y0 + h, cz - hd + WALL, cz + hd - WALL)],
-    inside: {x0: cx - hw + WALL, x1: cx + hw - WALL, z0: cz - hd + WALL, z1: cz + hd - WALL, y0, h},
-  };
+  const cx = o.x, cz = o.z, y0 = o.y || 0, h = o.h, rx = o.w / 2 - WALL, rz = o.d / 2 - WALL, mx = rx + WALL / 2, mz = rz + WALL / 2;
+  const at = k => [cx + mx * Math.cos(2 * Math.PI * k / SEGMENTS), cz + mz * Math.sin(2 * Math.PI * k / SEGMENTS)];
+  const walls = Array.from({length: SEGMENTS}, (_, k) => {
+    const [x0, z0] = at(k), [x1, z1] = at(k + 1), len = Math.hypot(x1 - x0, z1 - z0);
+    return {center: [round((x0 + x1) / 2), round(y0 + h / 2), round((z0 + z1) / 2)], size: [round(len + WALL * Math.tan(Math.PI / SEGMENTS)), round(h), WALL],
+      rotation: [0, round(-Math.atan2(z1 - z0, x1 - x0) * 180 / Math.PI), 0]};
+  });
+  return {walls, inside: {rx, rz, y0, h}};
+}
+
+/** The liquid's surface: a disc (a fan of triangles from the middle) of radii rx, rz, its picture repeating every `tile` metres. */
+export function discMesh(rx, rz, tile = FLAT_TILE, sides = 32) {
+  const ring = Array.from({length: sides}, (_, k) => [rx * Math.cos(2 * Math.PI * k / sides), rz * Math.sin(2 * Math.PI * k / sides)]);
+  const pts = [[0, 0], ...ring];
+  return {p: pts.flatMap(([x, z]) => [round(x), 0, round(z)]), n: pts.flatMap(() => [0, 1, 0]), uv: pts.flatMap(([x, z]) => [round(x / tile), round(z / tile)]),
+    i: ring.flatMap((_, k) => [0, 1 + (k + 1) % sides, 1 + k])};
 }
 
 /** The ground the tank needs, turned with it: its box and a margin, as the rectangle round them. */
@@ -50,8 +62,7 @@ export function tankScene(c) {
   const concrete = "#9a9a94";
   const wallAttrs = {static: true, collisionFilterGroup: "0x1034", collisionFilterMask: "0xfffffbff"};
   // the plane: the game's has its material without a shader of its own (liquidManure_mat); the picture repeats every FLAT_TILE metres
-  const quad = planeQuad(i.x1 - i.x0, i.z1 - i.z0), sx = (i.x1 - i.x0) / FLAT_TILE, sz = (i.z1 - i.z0) / FLAT_TILE;
-  const geo = {...quad, uv: quad.uv.map((v, k) => v * (k % 2 ? sz : sx))};
+  const geo = discMesh(i.rx, i.rz);
   const liquid = doc.material(LIQUID.name, {}, LIQUID.maps);
   const nodes = [tg("liquidManureTank", [0, 0, 0], [
     tg("tankVisuals", [0, 0, 0], walls.map((b, k) => c.solid(`tankWall${k + 1}`, b, concrete, CONCRETE))),

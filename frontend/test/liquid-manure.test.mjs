@@ -21,7 +21,7 @@ test("the tank is a function in the registry: Storage, the game's siloExtension,
   assert.ok(PLACEABLE_TYPES.some(t => t.id === "liquidmanure" && t.gameType === "siloExtension"));
 });
 
-test("a new tank is as big as the game's small one: 18 x 18 m with a 0.8 m rim", () => {
+test("a new tank is as big as the game's small one: 18 m across with a 0.8 m rim", () => {
   const [o] = tank();
   assert.deepEqual([o.type, o.x, o.z, o.w, o.d, o.h], ["tank", 20, 10, 18, 18, 0.8]);
   assert.equal(placeableOf([o], "hens"), "liquidmanure");
@@ -34,7 +34,7 @@ test("a mod with a tank is the game's siloExtension with a liquid manure storage
   assert.match(xml, /<storage node="tankStorage" fillTypes="LIQUIDMANURE" capacity="500000" isExtension="true">/);
   assert.match(xml, /<fillPlane fillType="LIQUIDMANURE" node="tankFillPlane" minY="[-\d.]+" maxY="[-\d.]+"\/>/);
   assert.doesNotMatch(xml, /infoTrigger/);
-  for (const n of ["liquidManureTank", "tankVisuals", "tankWall1", "tankWall4", "tankCollisions", "tankWallCollision1", "tankStorage", "tankFillPlane"]) assert.ok(i3d.includes(`name="${n}"`), `has ${n}`);
+  for (const n of ["liquidManureTank", "tankVisuals", "tankWall1", "tankWall24", "tankCollisions", "tankWallCollision1", "tankStorage", "tankFillPlane"]) assert.ok(i3d.includes(`name="${n}"`), `has ${n}`);
   assert.match(i3d, /\$data\/fillPlanes\/liquidManure_normal\.png/, "the game's liquid manure maps");
 });
 
@@ -46,6 +46,19 @@ test("the fill plane rises from the floor to just under the rim, and the walls h
   assert.match(col, /static="true"/);
   assert.match(col, /collisionFilterGroup="0x1034"/);
   assert.match(col, /collisionFilterMask="0xfffffbff"/);
+});
+
+test("the wall is round: 24 straight segments on an ellipse, each turned along its chord, and the plane is a disc", async () => {
+  const {tankOf, discMesh} = await import("../src/editor/functions/liquidmanure.mjs");
+  const [o] = tank(), {walls, inside} = tankOf({...o, x: 0, z: 0});
+  assert.equal(walls.length, 24);
+  for (const w of walls) { const r = Math.hypot(w.center[0], w.center[2]); assert.ok(Math.abs(r - 8.8) < 0.1, `on the wall's middle line, r=${r}`); assert.equal(w.size[2], 0.4); }
+  assert.ok(new Set(walls.map(w => w.rotation[1])).size > 20, "each turned its own way");
+  assert.deepEqual([inside.rx, inside.rz], [8.6, 8.6]);
+  const m = discMesh(8.6, 8.6), up = (a, b, c) => (m.p[3 * b + 2] - m.p[3 * a + 2]) * (m.p[3 * c] - m.p[3 * a]) - (m.p[3 * b] - m.p[3 * a]) * (m.p[3 * c + 2] - m.p[3 * a + 2]);
+  for (let k = 0; k < m.i.length; k += 3) assert.ok(up(m.i[k], m.i[k + 1], m.i[k + 2]) > 0, "faces up");
+  const {i3d} = await make([{...o, w: 20, d: 12}]);
+  assert.match(i3d, /<Shape name="tankWall7"[^>]*rotation="[^"]*"/);
 });
 
 test("the capacity is in proportion to the floor area, 500 000 l at the game's 18 x 18 m", async () => {
