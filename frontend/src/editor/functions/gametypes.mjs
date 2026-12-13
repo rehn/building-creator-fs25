@@ -6,5 +6,6 @@ export const GAME_TYPES = {
   buyingStation: ["buyingStation"],
   warehouse: ["sellingStation", "palletBuyingStation"],
   manureHeap: ["manureHeap"],
+  siloExtension: ["siloExtension"],
 };
 

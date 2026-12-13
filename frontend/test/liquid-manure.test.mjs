@@ -1,0 +1,69 @@
+// The liquid manure tank as a game function (docs/PLAN_FUNKTIONER.md): an open concrete tank on the ground with a liquid surface that rises with the stock, as the game's own siloExtension tanks
+// (data/placeables/brandless/liquidManureTanks: extensionSmall/extensionLarge, the .uploaded copy). NOT tried in the game: all of it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { makeModPackage } from "../src/editor/modExport.mjs";
+import { addGroup, settingsFor, GROUPS, PLACEABLE_TYPES, placeableOf, setObjectOf } from "../src/lib/modObjects.mjs";
+import { FUNCTIONS } from "../src/editor/functions/index.mjs";
+import { OBJECT_TYPES } from "../src/editor/objects.mjs";
+
+const text = bytes => (typeof bytes === "string" ? bytes : Buffer.from(bytes).toString("latin1"));
+const posts = [{id: "a", kind: "building", name: "Ladan", x: 20, z: 10, y: 0, rot: 0, data: {kind: "shed", width: 14, depth: 8, foundation: 0.3, doorStyle: "hole"}}];
+const p = settingsFor({width: 14, depth: 8, foundation: 0.3});
+const tank = () => addGroup([], "liquidmanure", p, [20, 10]);
+const make = async objects => { const r = await makeModPackage({name: "Tank", posts, objects}); return {...r, xml: text(r.files.get("house.xml")), i3d: text(r.files.get("house.i3d"))}; };
+
+test("the tank is a function in the registry: Storage, the game's siloExtension, one object type", () => {
+  const f = FUNCTIONS.find(x => x.id === "liquidmanure");
+  assert.deepEqual({name: f.name, category: f.category, gameType: f.gameType, types: f.types}, {name: "Liquid manure tank", category: "storage", gameType: "siloExtension", types: ["tank"]});
+  assert.ok(OBJECT_TYPES.tank.name && OBJECT_TYPES.tank.hint && OBJECT_TYPES.tank.size.length === 3);
+  assert.ok(GROUPS.some(g => g.id === "liquidmanure" && g.category === "storage"));
+  assert.ok(PLACEABLE_TYPES.some(t => t.id === "liquidmanure" && t.gameType === "siloExtension"));
+});
+
+test("a new tank is as big as the game's small one: 18 x 18 m with a 0.8 m rim", () => {
+  const [o] = tank();
+  assert.deepEqual([o.type, o.x, o.z, o.w, o.d, o.h], ["tank", 20, 10, 18, 18, 0.8]);
+  assert.equal(placeableOf([o], "hens"), "liquidmanure");
+});
+
+test("a mod with a tank is the game's siloExtension with a liquid manure storage and a fill plane, and no info trigger (the game's extensions have none)", async () => {
+  const {xml, i3d} = await make(tank());
+  assert.match(xml, /<placeable type="siloExtension">/);
+  assert.match(xml, /<siloExtension nearSiloWarning="\$l10n_warning_liquidManureTankNotNearBarn">/);
+  assert.match(xml, /<storage node="tankStorage" fillTypes="LIQUIDMANURE" capacity="500000" isExtension="true">/);
+  assert.match(xml, /<fillPlane fillType="LIQUIDMANURE" node="tankFillPlane" minY="[-\d.]+" maxY="[-\d.]+"\/>/);
+  assert.doesNotMatch(xml, /infoTrigger/);
+  for (const n of ["liquidManureTank", "tankVisuals", "tankWall1", "tankWall4", "tankCollisions", "tankWallCollision1", "tankStorage", "tankFillPlane"]) assert.ok(i3d.includes(`name="${n}"`), `has ${n}`);
+  assert.match(i3d, /\$data\/fillPlanes\/liquidManure_normal\.png/, "the game's liquid manure maps");
+});
+
+test("the fill plane rises from the floor to just under the rim, and the walls have the bunker's collision", async () => {
+  const [o] = tank(), {xml, i3d} = await make([{...o, y: 1}]);
+  const [, lo, hi] = xml.match(/fillPlane fillType="LIQUIDMANURE" node="tankFillPlane" minY="([-\d.]+)" maxY="([-\d.]+)"/).map(Number);
+  assert.ok(lo > 1 && hi > lo && hi < 1 + o.h, `from ${lo} to ${hi}, the walls reach ${1 + o.h}`);
+  const col = i3d.match(/<Shape name="tankWallCollision1"[^>]*>/)[0];
+  assert.match(col, /static="true"/);
+  assert.match(col, /collisionFilterGroup="0x1034"/);
+  assert.match(col, /collisionFilterMask="0xfffffbff"/);
+});
+
+test("the capacity is in proportion to the floor area, 500 000 l at the game's 18 x 18 m", async () => {
+  const [o] = tank();
+  const big = await make([{...o, w: 36, d: 18}]), small = await make([{...o, w: 9, d: 9}]);
+  assert.match(big.xml, /capacity="1000000"/);
+  assert.match(small.xml, /capacity="125000"/);
+});
+
+test("a turned tank has its nodes turned with it, the plane's levels unchanged", async () => {
+  const [o] = tank(), flat = await make([o]), turned = await make(setObjectOf([o], o.id, {turn: 90}));
+  assert.ok(turned.i3d.includes('name="liquidManureTankTurn"'));
+  assert.ok(!flat.i3d.includes('name="liquidManureTankTurn"'));
+  const lv = x => x.match(/fillPlane fillType="LIQUIDMANURE" node="tankFillPlane" minY="([-\d.]+)" maxY="([-\d.]+)"/).slice(1).join(" ");
+  assert.equal(lv(turned.xml), lv(flat.xml));
+});
+
+test("the tank is in the mod's ground (the clear and level areas cover it)", async () => {
+  const [o] = tank(), {i3d} = await make([o]);
+  assert.ok(/name="clearAreaStart01"/.test(i3d));
+});

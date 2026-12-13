@@ -22,7 +22,7 @@ test("a mod with nothing offers every group, sorted: only the categories with so
   const cats = groupsByCategory([], "hens");
   assert.deepEqual(cats.map(c => c.id), ["animals", "trade", "services", "storage"]);
   assert.deepEqual(cats.map(c => c.name), ["Animals", "Buy and sell", "Services", "Storage"]);
-  assert.deepEqual(cats.map(c => c.groups.map(g => g.id)), [["hens", "cows", "sheep"], ["intake", "pump", "warehouse"], ["sleep", "workshop", "vehicleshop"], ["manureheap"]]);
+  assert.deepEqual(cats.map(c => c.groups.map(g => g.id)), [["hens", "cows", "sheep"], ["intake", "pump", "warehouse"], ["sleep", "workshop", "vehicleshop"], ["manureheap", "liquidmanure"]]);
   assert.deepEqual(cats.map(c => c.optional), [[], [], [], []]);
 });
 

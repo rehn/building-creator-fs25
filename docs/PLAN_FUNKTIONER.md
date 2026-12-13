@@ -105,4 +105,4 @@ Hela planen gäller kod och struktur; spelets XML ändras inte i steg 1–3. Fun
 
 - Gjort 2026-12-08: steg 1 (registret, #207), steg 2 (en exportmodul per funktion, #208), steg 3 (kategorierna som flikar med antal på modsidan; inte sedd i webbläsare). Kvar: steg 4 (stacken) och framåt.
 - Gjort 2026-12-08: steg 4, torrgödselstacken som första nya funktion (`functions/manureheap.mjs`, kategori Storage; inte provat i spelet).
-
+- Gjort 2026-12-13: flytgödseltanken (`functions/liquidmanure.mjs`, kategori Storage, spelets `siloExtension`; mallen från `.uploaded/liquidManureTanks`; inte provat i spelet). Kvar: bastanken med egna stationer, och en look från en prop.

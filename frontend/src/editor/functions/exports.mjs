@@ -8,5 +8,6 @@ import intake from "./intake.mjs";
 import pump from "./pump.mjs";
 import warehouse from "./warehouse.mjs";
 import manureheap from "./manureheap.mjs";
+import liquidmanure from "./liquidmanure.mjs";
 
-export const EXPORTS = {sleep, workshop, vehicleshop, intake, pump, warehouse, manureheap};
+export const EXPORTS = {sleep, workshop, vehicleshop, intake, pump, warehouse, manureheap, liquidmanure};

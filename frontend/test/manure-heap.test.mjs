@@ -21,7 +21,7 @@ test("the heap is a function in the registry: Storage, the game's manureHeap, on
   assert.ok(OBJECT_TYPES.heap.name && OBJECT_TYPES.heap.hint && OBJECT_TYPES.heap.size.length === 3);
   assert.ok(GROUPS.some(g => g.id === "manureheap" && g.category === "storage"));
   assert.ok(PLACEABLE_TYPES.some(t => t.id === "manureheap" && t.gameType === "manureHeap"));
-  assert.deepEqual(groupsByCategory([], "hens").find(c => c.id === "storage").groups.map(g => g.id), ["manureheap"]);
+  assert.deepEqual(groupsByCategory([], "hens").find(c => c.id === "storage").groups.map(g => g.id), ["manureheap", "liquidmanure"]);
 });
 
 test("a new heap is as big as the game's bunker: 9.6 x 14.6 m with 3.2 m walls", () => {
