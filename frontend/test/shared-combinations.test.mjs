@@ -19,8 +19,9 @@ const NEEDS = {
   pump: [[/<buyingStation node="gasStation"/, 1]],
   warehouse: [[/<palletBuyingStation /, 1], [/<palletTrigger /, 1]],
   manureheap: [[/<manureHeap node="manureHeap"/, 1], [/<loadTrigger triggerNode="heapLoadingTrigger"/, 1]],
+  liquidmanure: [[/<siloExtension /, 1], [/<fillPlane fillType="LIQUIDMANURE" node="tankFillPlane"/, 1]],
 };
-const GAME_TYPE = {sleep: "farmhouse", workshop: "garageWorkshopSolarPanels", intake: "sellingStation", pump: "buyingStation", warehouse: "warehouse", manureheap: "manureHeap"};
+const GAME_TYPE = {sleep: "farmhouse", workshop: "garageWorkshopSolarPanels", intake: "sellingStation", pump: "buyingStation", warehouse: "warehouse", manureheap: "manureHeap", liquidmanure: "siloExtension"};
 
 const house = (groups) => {
   const base = sanitize({kind: "modframe", objects: []});
@@ -36,7 +37,7 @@ for (let mask = 0; mask < 1 << GROUPS.length; mask++) {
     const xml = placeableXml(p, "Combo", {mod: MOD}), i3d = buildI3d(p), desc = modDescXml(p, "Combo");
 
     // the game reads one of each
-    for (const tag of ["hotspots", "triggerMarkers", "sellingStation", "farmhouse", "workshop", "vehicleBuyingStation", "palletBuyingStation", "buyingStation", "manureHeap", "infoTrigger", "indoorAreas", "animatedObjects"]) {
+    for (const tag of ["hotspots", "triggerMarkers", "sellingStation", "farmhouse", "workshop", "vehicleBuyingStation", "palletBuyingStation", "buyingStation", "manureHeap", "siloExtension", "infoTrigger", "indoorAreas", "animatedObjects"]) {
       assert.ok(count(xml, new RegExp(`<${tag}[ >]`, "g")) <= 1, `${tag} at most once`);
     }
     for (const g of groups) for (const [re, n] of NEEDS[g]) assert.equal(count(xml, new RegExp(re.source, "g")), n, `${g}: ${re}`);
