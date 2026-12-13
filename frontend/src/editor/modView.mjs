@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey, hidesWithRoof } from "./modPlan.mjs";
 import { bunkerOf, triggersOf } from "./functions/manureheap.mjs";
+import { tankOf } from "./functions/liquidmanure.mjs";
 
 const ACCENT = 0xd4553f;
 /** The colour of a game object's box by its type (a type not listed gets the last one). */
@@ -159,6 +160,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
     g.rotation.y = (ob.turn || 0) * Math.PI / 180;   // (round Y, about its middle, as a post turns)
     g.add(mesh, edge);
     if (ob.type === "heap" && !ob.look) heapParts(ob).forEach(m => g.add(m));
+    if (ob.type === "tank") tankParts(ob).forEach(m => g.add(m));
     if (ob.type === "heap") { g.add(openSideArrow(ob)); triggerBoxes(ob).forEach(m => g.add(m)); }
     return g;
   }
@@ -199,6 +201,19 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
     b.walls.forEach(w => part(w, 0x9a9a94));
     const i = b.inside, hh = Math.max(0, Math.min(1, heapFill)) * i.h;
     if (hh > 0.01) part({center: [(i.x0 + i.x1) / 2, i.y0 + hh / 2, (i.z0 + i.z1) / 2], size: [i.x1 - i.x0, hh, i.z1 - i.z0]}, 0x5b4a32);
+    return out;
+  }
+  /** The tank as it is exported (liquidmanure.mjs tankOf): the wall's segments in plain concrete, turned along the ring, and the liquid as a dark disc just under the rim. */
+  function tankParts(ob) {
+    const {walls, inside: i} = tankOf(ob), at = [ob.x, (ob.y || 0) + ob.h / 2, ob.z], out = [];
+    for (const w of walls) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(...w.size), new THREE.MeshLambertMaterial({color: 0x9a9a94}));
+      m.position.set(w.center[0] - at[0], w.center[1] - at[1], w.center[2] - at[2]); m.rotation.y = w.rotation[1] * Math.PI / 180;
+      out.push(m);
+    }
+    const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 48).scale(2 * i.rx, 1, 2 * i.rz), new THREE.MeshLambertMaterial({color: 0x4a3c26}));
+    liquid.position.set(0, i.h / 2 - 0.15, 0);
+    out.push(liquid);
     return out;
   }
   /** A fence: a line round its posts on the ground and a pole at each (a pole is what a press picks, and what is dragged). */
