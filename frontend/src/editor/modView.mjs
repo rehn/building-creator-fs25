@@ -149,7 +149,8 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
 
   /** A game object as a translucent box with an outline, standing on the ground (y from 0 to h). */
   function boxOf(ob) {
-    const geo = new THREE.BoxGeometry(ob.w, ob.h, ob.d), color = OBJECT_COLOR(ob.type);
+    // (a liquid manure tank is round: a cylinder across Width x Depth, as its wall in the export)
+    const geo = ob.type === "tank" ? new THREE.CylinderGeometry(0.5, 0.5, ob.h, 48).scale(ob.w, 1, ob.d) : new THREE.BoxGeometry(ob.w, ob.h, ob.d), color = OBJECT_COLOR(ob.type);
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.28, depthWrite: false}));
     const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({color}));
     const g = new THREE.Group();
