@@ -206,7 +206,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   /** The tank as it is exported (liquidmanure.mjs tankOf): the wall's segments in plain concrete, turned along the ring, and the liquid as a dark disc just under the rim. */
   function tankParts(ob) {
     const {walls, inside: i} = tankOf(ob), at = [ob.x, (ob.y || 0) + ob.h / 2, ob.z], out = [];
-    for (const w of walls) {
+    for (const w of ob.look ? [] : walls) {   // (a prop as the look draws the walls itself)
       const m = new THREE.Mesh(new THREE.BoxGeometry(...w.size), new THREE.MeshLambertMaterial({color: 0x9a9a94}));
       m.position.set(w.center[0] - at[0], w.center[1] - at[1], w.center[2] - at[2]); m.rotation.y = w.rotation[1] * Math.PI / 180;
       out.push(m);

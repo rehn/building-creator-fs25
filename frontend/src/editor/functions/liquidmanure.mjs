@@ -64,9 +64,10 @@ export function tankScene(c) {
   // the plane: the game's has its material without a shader of its own (liquidManure_mat); the picture repeats every FLAT_TILE metres
   const geo = discMesh(i.rx, i.rz);
   const liquid = doc.material(LIQUID.name, {}, LIQUID.maps);
+  const own = !o.look;   // (the wall is drawn here unless a prop is its look: the prop has the walls and their collision)
   const nodes = [tg("liquidManureTank", [0, 0, 0], [
-    tg("tankVisuals", [0, 0, 0], walls.map((b, k) => c.solid(`tankWall${k + 1}`, b, concrete, CONCRETE))),
-    tg("tankCollisions", [0, 0, 0], walls.map((b, k) => c.box(`tankWallCollision${k + 1}`, b, wallAttrs))),
+    ...(own ? [tg("tankVisuals", [0, 0, 0], walls.map((b, k) => c.solid(`tankWall${k + 1}`, b, concrete, CONCRETE))),
+      tg("tankCollisions", [0, 0, 0], walls.map((b, k) => c.box(`tankWallCollision${k + 1}`, b, wallAttrs)))] : []),
     tg("tankStorage", [0, 0, 0], [shape("tankFillPlane", {translation: [round(cx), lo, round(cz)], rotation: [0.01, 0, 0], shapeId: doc.shape("tankFillPlane", geo), castsShadows: false, receiveShadows: true, materialIds: liquid})]),
   ])];
   // (no info trigger: the game's tank extensions have none, and the type siloExtension has no such specialization)

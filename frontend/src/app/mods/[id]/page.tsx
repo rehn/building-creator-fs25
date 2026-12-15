@@ -654,29 +654,31 @@ export default function ModPage() {
                   min={OBJECT_LIMITS[k][0]} max={OBJECT_LIMITS[k][1]} step={k === "x" || k === "z" ? 0.25 : 0.05}
                   onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { [k]: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { [k]: v }))} disabled={busy} />
               ))}
-              {object.type === "heap" && (() => {
-                // the look of the heap: the built-in bunker, or a building or prop of the mod (the box is then put on it, and the mod draws no walls of its own)
+              {(object.type === "heap" || object.type === "tank") && (() => {
+                // the look of the heap or tank: the built-in bunker, or a building or prop of the mod (the box is then put on it, and the mod draws no walls of its own)
                 const looks = draft.filter(q => !q.missing && shapes[q.ref] && shapes[q.ref] !== "error");
                 const lookPost = object.look ? looks.find(q => q.id === object.look) : undefined;
                 const fit = (q: ModPost) => changeObjects(fitToPost(objects, object.id, { id: q.id, x: q.x, z: q.z, y: q.y ?? 0, rot: q.rot, bounds: (shapes[q.ref] as Shape).bounds }));
                 return (
                   <>
-                    {!object.look && <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />}
-                    {!object.look && <p className="hint">{t("Only drawn here, to see how the bunker fills. It is not saved and not in the mod.")}</p>}
+                    {object.type === "heap" && !object.look && <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />}
+                    {object.type === "heap" && !object.look && <p className="hint">{t("Only drawn here, to see how the bunker fills. It is not saved and not in the mod.")}</p>}
                     <label className="stack">{t("Looks like")}
                       <select value={object.look ?? ""} onChange={e => { const q = looks.find(x => x.id === e.target.value); if (q) fit(q); else changeObjects(setObjectOf(objects, object.id, { look: "" })); }} disabled={busy}>
-                        <option value="">{t("The built-in bunker")}</option>
+                        <option value="">{object.type === "tank" ? t("The built-in tank") : t("The built-in bunker")}</option>
                         {object.look && !lookPost && <option value={object.look} disabled>{t("A post that is not in the mod")}</option>}
                         {looks.map(q => <option key={q.id} value={q.id} translate="no">{q.name}</option>)}
                       </select>
                     </label>
-                    {object.look && !lookPost && <p className="error" role="alert">{t("The building or prop this heap looks like is not in the mod any more, so the heap has no walls. Choose another or the built-in bunker.")}</p>}
+                    {object.type === "tank" && object.look && !lookPost && <p className="error" role="alert">{t("The building or prop this tank looks like is not in the mod any more, so the tank has no walls. Choose another or the built-in tank.")}</p>}
+                    {object.type === "heap" && object.look && !lookPost && <p className="error" role="alert">{t("The building or prop this heap looks like is not in the mod any more, so the heap has no walls. Choose another or the built-in bunker.")}</p>}
                     {lookPost && (
                       <div className="row">
                         <button type="button" onClick={() => fit(lookPost)} disabled={busy}>{t("Fit to post")}</button>
                       </div>
                     )}
-                    {lookPost && <p className="hint">{t("The box is put on the post, turned as it is: the post's +x side is the open side. After moving or turning the post, press Fit to post again. The mod writes the tip floor and the triggers. The walls and their collision come from the post.")}</p>}
+                    {object.type === "tank" && lookPost && <p className="hint">{t("The box is put on the post, turned as it is, and the liquid fills the inside of it (0.4 m in from the sides). After moving or turning the post, press Fit to post again. The walls and their collision come from the post.")}</p>}
+                    {object.type === "heap" && lookPost && <p className="hint">{t("The box is put on the post, turned as it is: the post's +x side is the open side. After moving or turning the post, press Fit to post again. The mod writes the tip floor and the triggers. The walls and their collision come from the post.")}</p>}
                   </>
                 );
               })()}

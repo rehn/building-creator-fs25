@@ -165,7 +165,7 @@ export function setObjectOf(objects, objectId, patch) {
 export function fitToPost(objects, objectId, post) {
   const {min, max} = post.bounds, rot = post.rot || 0, a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
   const mx = (min[0] + max[0]) / 2, mz = (min[2] + max[2]) / 2, w = max[0] - min[0], d = max[2] - min[2];
-  return setObjectOf(objects, objectId, {x: post.x + mx * c + mz * s, z: post.z - mx * s + mz * c, y: (post.y || 0) + min[1], w, d, h: max[1] - min[1], turn: rot, look: post.id, ix: 0, iz: d / 2 + 2});
+  return setObjectOf(objects, objectId, {x: post.x + mx * c + mz * s, z: post.z - mx * s + mz * c, y: (post.y || 0) + min[1], w, d, h: max[1] - min[1], turn: rot, look: post.id, ...(objects.find(o => o.id === objectId)?.type === "heap" ? {ix: 0, iz: d / 2 + 2} : {})});
 }
 
 /** The fewest posts a fence has (a fence round something). */
