@@ -80,3 +80,29 @@ test("the tank is in the mod's ground (the clear and level areas cover it)", asy
   const [o] = tank(), {i3d} = await make([o]);
   assert.ok(/name="clearAreaStart01"/.test(i3d));
 });
+
+// A prop as the tank's look (Lars, 2026-12-15): the prop has the walls and their collision, the mod writes the storage and the liquid.
+test("a tank that looks like a prop: no walls of its own, the plane and the XML stay, the prop gets the tank walls' collision (0x1034, no collisionHeight)", async () => {
+  const { fitToPost } = await import("../src/lib/modObjects.mjs");
+  const [o] = tank(), bounds = {min: [-9, 0, -9], max: [9, 1.2, 9]};
+  const fit = fitToPost([o], o.id, {id: "a", x: 20, z: 10, y: 0, rot: 0, bounds});
+  assert.deepEqual([fit[0].w, fit[0].d, fit[0].h, fit[0].look], [18, 18, 1.2, "a"]);
+  assert.equal(fit[0].ix, undefined, "no load icon: that is the heap's");
+  const wall = {shape: "box", name: "Wall", w: 4, h: 1.2, d: 0.5, color: "#336699"};
+  const ps = [{id: "a", kind: "prop", name: "Ring", x: 20, z: 10, y: 0, rot: 0, data: {kind: "prop", parts: [wall]}}, {id: "b", kind: "prop", name: "Other", x: 40, z: 10, y: 0, rot: 0, data: {kind: "prop", parts: [wall]}}];
+  const r = await makeModPackage({name: "Tank", posts: ps, objects: fit}), i3d = text(r.files.get("house.i3d")), xml = text(r.files.get("house.xml"));
+  for (const n of ["tankVisuals", "tankWall1", "tankCollisions", "tankWallCollision1"]) assert.ok(!i3d.includes(`name="${n}"`), `no ${n}`);
+  for (const n of ["tankStorage", "tankFillPlane"]) assert.ok(i3d.includes(`name="${n}"`), `has ${n}`);
+  assert.match(xml, /<storage node="tankStorage" fillTypes="LIQUIDMANURE"/);
+  const mine = text(r.files.get("posts/p1/prop.i3d")), other = text(r.files.get("posts/p2/prop.i3d"));
+  assert.match(mine, /collisionFilterGroup="0x1034"/);
+  assert.ok(!/collisionHeight/.test(mine));
+  assert.match(other, /collisionFilterGroup="0x3e"/);
+});
+
+test("the object card offers the look for a tank too", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../src/app/mods/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /object\.type === "heap" \|\| object\.type === "tank"/);
+  assert.match(page, /t\("The built-in tank"\)/);
+});
