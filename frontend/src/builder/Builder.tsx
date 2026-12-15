@@ -2,8 +2,9 @@
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { useEffect, useRef, useState } from "react";
-import { addMaterial, addPart, duplicatePart, groundPart, partFaces, removeMaterial, removePart, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, moveParts, partFaces, removeMaterial, removeParts, removePart, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
+import { rangeIds, toggleId } from "./drag.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse } from "@/lib/textureMaps";
@@ -38,7 +39,13 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   if (!hist.current) hist.current = new History(model);
   const syncHistory = () => onHistory?.({ canUndo: !!hist.current?.canUndo, canRedo: !!hist.current?.canRedo });
   const commit = (next: BuilderModel) => { hist.current?.push(next); setModel(next); onChange(next); syncHistory(); };
-  const [chosen, setChosen] = useState<number | null>(null);
+  // the chosen parts (their ids): one chooses it for the cards below, several get the group card (shift or ctrl in the view and the tree adds, a rectangle dragged with shift or ctrl takes in the parts it covers)
+  const [selection, setSelection] = useState<number[]>([]);
+  const chosen = selection.length === 1 ? selection[0] : null;
+  const setChosen = (id: number | null) => setSelection(id === null ? [] : [id]);
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const anchor = useRef<number | null>(null);   // (where a range in the tree starts)
   const [node, setNode] = useState<Node>("root");
   const [closed, setClosed] = useState(false);
   const bench = useRef<HTMLDivElement>(null);
@@ -51,16 +58,25 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const [library, setLibrary] = useState<Texture[]>([]);   // the user's saved textures (My textures)
   const [loaded, setLoaded] = useState(0);                // how many texture pictures the view has got (a change redraws)
   const asked = useRef(new Set<string>());
-  const pick = useRef<(id: number | null, face: string | null) => void>(() => {});
-  pick.current = (id, f) => { setChosen(id); setFace(id === null ? null : f); };
+  const pick = useRef<(id: number | null, face: string | null, how?: { add: boolean }) => void>(() => {});
+  pick.current = (id, f, how) => {
+    if (how?.add && id !== null) { setSelection(s => toggleId(s, id)); setFace(null); anchor.current = id; return; }
+    setChosen(id); setFace(id === null ? null : f); anchor.current = id;
+  };
+  const taken = useRef<(ids: number[], add: boolean) => void>(() => {});
+  taken.current = (ids, add) => { setSelection(s => add ? [...new Set([...s, ...ids])] : ids); setFace(null); };
   const moved = useRef<(id: number, at: { x: number; y: number; z: number }) => void>(() => {});
-  moved.current = (id, at) => commit(updatePart(modelRef.current, id, at));
+  moved.current = (id, at) => {
+    const m = modelRef.current, p = m.parts.find(q => q.id === id), group = selectionRef.current;
+    if (p && group.length > 1 && group.includes(id)) commit(moveParts(m, group, [at.x - p.x, at.y - p.y, at.z - p.z]));   // (a group moves as one)
+    else commit(updatePart(m, id, at));
+  };
 
   useEffect(() => {
     if (!canvas.current) return;
-    const v = createBuilderView(canvas.current, { onPick: (id, f) => pick.current(id, f), onMoveEnd: (id, at) => moved.current(id, at) });
+    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at) });
     view.current = v;
-    v.show(model, chosen, face); v.frame(model);
+    v.show(model, selection, face); v.frame(model);
     onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
     syncHistory();
     return () => { v.dispose(); view.current = null; };
@@ -68,7 +84,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { view.current?.setMode(mode); }, [mode]);
-  useEffect(() => { view.current?.show(model, chosen, mode === "material" ? face : null); }, [model, chosen, face, mode, loaded]);
+  useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null); }, [model, selection, face, mode, loaded]);
   useEffect(() => { api.textures().then(setLibrary).catch(() => setLibrary([])); }, []);
   // the pictures of the textures the materials use, fetched once each and handed to the view
   useEffect(() => {
@@ -86,7 +102,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     if (!h || !(dir === "undo" ? h.canUndo : h.canRedo)) return;
     const next = sanitize(withItemOf(dir === "undo" ? h.undo() : h.redo(), modelRef.current));
     setModel(next); onChange(next); syncHistory();
-    if (!next.parts.some(p => p.id === pickedRef.current)) { setChosen(null); setFace(null); }
+    setSelection(s => s.filter(id => next.parts.some(p => p.id === id)));
+    if (!next.parts.some(p => p.id === pickedRef.current)) setFace(null);
   }
   const stepRef = useRef(step);
   stepRef.current = step;
@@ -111,6 +128,27 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const next = addPart(model, { shape, x: model.parts.length * 0.6 });
     change(next); setChosen(next.parts[next.parts.length - 1]?.id ?? null); setFace(null);
   };
+  // a group: what the card for several chosen parts and the keys do
+  const many = selection.length > 1;
+  const removeGroup = () => { if (!selection.length) return; change(removeParts(model, selection)); setSelection([]); setFace(null); };
+  const duplicateGroup = () => { if (!selection.length) return; const r = duplicateParts(model, selection); change(r.model); setSelection(r.ids); setFace(null); };
+  const selectAll = () => { setSelection(model.parts.map(p => p.id)); setFace(null); };
+  const keysRef = useRef({ removeGroup, duplicateGroup, selectAll });
+  keysRef.current = { removeGroup, duplicateGroup, selectAll };
+  // Delete, Ctrl+A (all parts), Ctrl+D (duplicate) and Escape (choose none), except in a field
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null, typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || (el.tagName === "INPUT" && !["range", "checkbox", "radio", "color", "button", "submit"].includes((el as HTMLInputElement).type)));
+      if (typing) return;
+      const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      if (k === "delete" || k === "backspace") { e.preventDefault(); keysRef.current.removeGroup(); }
+      else if (ctrl && k === "a") { e.preventDefault(); keysRef.current.selectAll(); }
+      else if (ctrl && k === "d") { e.preventDefault(); keysRef.current.duplicateGroup(); }
+      else if (k === "escape") setSelection([]);
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, []);
   const set = (patch: Partial<Part>) => part && change(updatePart(model, part.id, patch));
   /** While a slider is dragged the view follows, and nothing is saved until it is let go. */
   const live = (patch: Partial<Part>) => part && setModel(updatePart(modelRef.current, part.id, patch));
@@ -119,7 +157,13 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     return <RangeField key={`${part?.id}-${k}`} label={label} step={step} min={min} max={max} hardMin={hardMin} hardMax={hardMax} unit={unit}
       value={part?.[k] ?? 0} onLive={v => live({ [k]: v })} onCommit={v => set({ [k]: v })} />;
   };
-  const choosePart = (id: number) => { setChosen(id); setFace(null); };
+  // a click in the tree chooses the part; shift adds the range from the last one clicked, ctrl adds or takes out one
+  const choosePart = (id: number, e?: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
+    if (e?.shiftKey && anchor.current !== null) setSelection(rangeIds(anchor.current, id));
+    else if (e?.ctrlKey || e?.metaKey) { setSelection(s => toggleId(s, id)); anchor.current = id; }
+    else { setChosen(id); anchor.current = id; }
+    setFace(null);
+  };
   const chooseNode = (n: Node) => { setChosen(null); setFace(null); setNode(n); };
 
   return (
@@ -136,21 +180,33 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <button type="button" onClick={() => add("bend")}>+ Bent pipe</button>
         </div>
         <ul className="tree" role="tree">
-          <TreeRow depth={0} label={t("The prop")} strong on={chosen === null && node === "root"} onChoose={() => chooseNode("root")} folded={closed} onFold={() => setClosed(c => !c)} />
+          <TreeRow depth={0} label={t("The prop")} strong on={selection.length === 0 && node === "root"} onChoose={() => chooseNode("root")} folded={closed} onFold={() => setClosed(c => !c)} />
           {!closed && <>
-            <TreeRow depth={1} label={t("Materials")} hint={String(model.materials.length)} on={chosen === null && node === "materials"} onChoose={() => chooseNode("materials")} />
+            <TreeRow depth={1} label={t("Materials")} hint={String(model.materials.length)} on={selection.length === 0 && node === "materials"} onChoose={() => chooseNode("materials")} />
             {model.parts.map(p => (
-              <TreeRow key={p.id} depth={1} label={p.name} on={p.id === chosen} onChoose={() => choosePart(p.id)}
+              <TreeRow key={p.id} depth={1} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)}
                 lead={<span className="swatch" style={{ background: p.color }} aria-hidden="true" />} />
             ))}
           </>}
         </ul>
-        {model.parts.length === 0 && <p className="hint">Add a box or a cylinder to start. Drag in the view to turn, scroll to zoom, click a part to choose it and drag it to move it (shift: up and down).</p>}
+        {model.parts.length === 0 && <p className="hint">Add a box or a cylinder to start. Drag in the view to turn, scroll to zoom, click a part to choose it and drag it to move it (shift: up and down). Shift or ctrl adds parts to the choice, and a rectangle dragged over empty space with shift or ctrl held takes in the parts it covers.</p>}
         <p className="hint axes"><b style={{ color: "#d33" }}>x</b> red, <b style={{ color: "#2a2" }}>y</b> green (up), <b style={{ color: "#33d" }}>z</b> blue.</p>
       </aside>
 
       <aside className="hx-details modedit-props" aria-label={t("Properties")}>
-        {part ? (
+        {many ? (
+          <section className="hx-card" aria-label="Chosen parts">
+            <h3 className="hx-card-h">{t("Chosen parts: {n}", { n: selection.length })}</h3>
+            <label className="field">Colour <input type="color" value={model.parts.find(p => p.id === selection[0])?.color ?? "#999999"} onChange={e => change(updateParts(model, selection, { color: e.target.value }))} /></label>
+            <label className="check"><input type="checkbox" checked={selection.every(id => model.parts.find(p => p.id === id)?.collision)} onChange={e => change(updateParts(model, selection, { collision: e.target.checked }))} /> Solid (players and vehicles cannot pass through)</label>
+            <p className="hint">{t("Drag one of them in the view to move them all together. Ctrl+A chooses all, Ctrl+D duplicates, Delete removes, Escape chooses none.")}</p>
+            <div className="row">
+              <button type="button" onClick={() => change(groundParts(model, selection))} title="Move each part up or down so its lowest point is on the ground">Put on the ground</button>
+              <button type="button" onClick={duplicateGroup}>Duplicate</button>
+              <button type="button" className="danger" onClick={removeGroup}>Delete</button>
+            </div>
+          </section>
+        ) : part ? (
           <>
             <section className="hx-card" aria-label="Chosen part">
               <h3 className="hx-card-h" translate="no">{part.name}</h3>

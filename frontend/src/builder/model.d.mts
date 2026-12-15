@@ -42,3 +42,8 @@ export function updateMaterial(model: unknown, id: number, patch: Partial<Materi
 export function removeMaterial(model: unknown, id: number): BuilderProject;
 export function setFaceMaterial(model: unknown, partId: number, faceId: string, materialId: number | null): BuilderProject;
 export function setFaceRotation(model: unknown, partId: number, faceId: string, deg: number): BuilderProject;
+export function updateParts(model: unknown, ids: number[], patch: Partial<Part>): BuilderProject;
+export function moveParts(model: unknown, ids: number[], by: [number, number, number]): BuilderProject;
+export function removeParts(model: unknown, ids: number[]): BuilderProject;
+export function duplicateParts(model: unknown, ids: number[]): { model: BuilderProject; ids: number[] };
+export function groundParts(model: unknown, ids: number[]): BuilderProject;

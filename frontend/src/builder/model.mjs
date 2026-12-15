@@ -393,6 +393,26 @@ export function groundPart(model, id) {
   return updatePart(m, id, {y: 0 - lo});   // (0 - lo, so a part already on the ground gets 0 and not -0)
 }
 
+/* ---------- A group of chosen parts (ids: the chosen parts' ids) ---------- */
+/** The project with the same patch on every part in ids. */
+export const updateParts = (model, ids, patch) => { const m = sanitize(model), set = new Set(ids); return sanitize({...m, parts: m.parts.map(p => set.has(p.id) ? {...p, ...patch, id: p.id} : p)}); };
+/** The project with every part in ids moved by [dx, dy, dz], each from where it is (so the distances between them stay). */
+export function moveParts(model, ids, [dx, dy, dz]) {
+  const m = sanitize(model), set = new Set(ids);
+  return sanitize({...m, parts: m.parts.map(p => set.has(p.id) ? {...p, x: p.x + dx, y: p.y + dy, z: p.z + dz} : p)});
+}
+/** The project without the parts in ids; the others are numbered 1.. again. */
+export const removeParts = (model, ids) => { const m = sanitize(model), set = new Set(ids); return sanitize({...m, parts: m.parts.filter(p => !set.has(p.id))}); };
+/** A copy of each part in ids put last (0.5 m to the side) and their ids {model, ids}. Nothing is added past MAX_PARTS. */
+export function duplicateParts(model, ids) {
+  let m = sanitize(model);
+  const before = m.parts.length, chosen = m.parts.filter(p => ids.includes(p.id));
+  for (const p of chosen) m = addPart(m, {...p, name: `${p.name} copy`, x: p.x + 0.5});
+  return {model: m, ids: m.parts.slice(before).map(p => p.id)};
+}
+/** Each part in ids with its lowest point on the ground (groundPart for each). */
+export const groundParts = (model, ids) => ids.reduce((m, id) => groundPart(m, id), sanitize(model));
+
 /* ---------- Material rows and the face of a part that uses one ---------- */
 /** The project with a material row added last (extra: name, color); its id is the next free. Nothing is added past MAX_MATERIALS. */
 export function addMaterial(model, extra = {}) {

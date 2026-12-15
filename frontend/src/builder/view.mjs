@@ -3,11 +3,12 @@
 // three.js only; it knows nothing about the house editor. The model comes from model.mjs (partMesh gives each part's mesh).
 import * as THREE from "three";
 import { partMesh, partUv, faceOfTriangle, faceColor, faceMaterial } from "./model.mjs";
-import { rayPlane, dragTarget } from "./drag.mjs";
+import { rayPlane, dragTarget, rectsOverlap, screenRect } from "./drag.mjs";
 
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
- * (in mode "object" no face: the part only); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
-export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}} = {}) {
+ * (in mode "object" no face: the part only; {add} is true with shift or ctrl held: the part is added to the choice or taken out of it); onSelect(ids, add) is told which parts a rectangle dragged
+ * over empty space with shift or ctrl held took in; selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
+export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
@@ -55,6 +56,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   let shown = null;
   function show(model, selectedId, selectedFace = null) {
     shown = [model, selectedId, selectedFace];
+    const chosen = selectedId === null || selectedId === undefined ? [] : [].concat(selectedId);
     for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
     group.clear(); meshes = [];
     for (const part of model.parts) {
@@ -79,11 +81,11 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       const rad = d => d * Math.PI / 180;
       mesh.rotation.set(rad(part.rotX), rad(part.rotY), rad(part.rotZ), "YXZ");   // = Ry * Rx * Rz, as turnMatrix in model.mjs
       mesh.userData.id = part.id;
-      if (part.id === selectedId) {
+      if (chosen.includes(part.id)) {
         const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({color: 0xe87722}));
         mesh.add(edges);
       }
-      if (part.id === selectedId && selectedFace) {
+      if (chosen.length === 1 && part.id === chosen[0] && selectedFace) {
         const idx = []; face.forEach((f, t) => { if (f === selectedFace) idx.push(g.i[t * 3], g.i[t * 3 + 1], g.i[t * 3 + 2]); });
         const tint = new THREE.BufferGeometry();
         tint.setAttribute("position", geo.getAttribute("position")); tint.setIndex(idx);
@@ -125,13 +127,47 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     return ray;
   };
   const down = e => {
-    canvas.setPointerCapture(e.pointerId); drag = {x: e.clientX, y: e.clientY, moved: 0, part: null};
+    canvas.setPointerCapture(e.pointerId); drag = {x: e.clientX, y: e.clientY, moved: 0, part: null, add: undefined, marquee: null};
     if (mode !== "object" || !shown) return;
     const hit = rayOf(e).intersectObjects(meshes, false)[0], part = hit && shown[0].parts.find(p => p.id === hit.object.userData.id);
-    if (!part) return;
-    if (part.id !== shown[1]) onPick(part.id, null);   // (a part is chosen as it is taken, so it can be chosen and moved in one go)
-    drag.part = {id: part.id, h: part.h, at: [part.x, part.y, part.z], start: [part.x, part.y, part.z], from: hit.point.toArray(), vertical: false, current: null};
+    if (!part) { if (e.shiftKey || e.ctrlKey || e.metaKey) drag.marquee = {x: e.clientX, y: e.clientY}; return; }
+    const chosen = [].concat(shown[1] ?? []), add = e.shiftKey || e.ctrlKey || e.metaKey;
+    // shift or ctrl on a part that is not chosen only adds it (on release); on one that is chosen a click takes it out and a drag moves them all; without them a part is chosen as it is taken,
+    // so it can be chosen and moved in one go (a part in a group of chosen ones keeps the group, and a click on it alone chooses it only)
+    if (add && !chosen.includes(part.id)) { drag.add = part.id; return; }
+    if (!add && !chosen.includes(part.id)) onPick(part.id, null, {add: false});
+    const group = chosen.includes(part.id) && chosen.length > 1 ? chosen : [part.id];
+    drag.part = {id: part.id, h: part.h, at: [part.x, part.y, part.z], start: [part.x, part.y, part.z], from: hit.point.toArray(), vertical: false, current: null, add, group,
+      others: group.filter(id => id !== part.id).map(id => { const q = shown[0].parts.find(x => x.id === id); return q && {id, h: q.h, start: [q.x, q.y, q.z]}; }).filter(Boolean)};
   };
+  // a rectangle dragged over empty space with shift or ctrl held (an element over the view)
+  let box = null;
+  const rectOf = (a, b) => ({x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y)});
+  function drawBox(a, b) {
+    if (!box) {
+      box = document.createElement("div");
+      Object.assign(box.style, {position: "absolute", border: "1px solid #e87722", background: "rgba(232,119,34,0.15)", pointerEvents: "none", zIndex: 2});
+      canvas.parentElement?.appendChild(box);
+    }
+    const p = canvas.parentElement.getBoundingClientRect(), r = rectOf(a, b);
+    Object.assign(box.style, {left: `${r.x0 - p.left}px`, top: `${r.y0 - p.top}px`, width: `${r.x1 - r.x0}px`, height: `${r.y1 - r.y0}px`, display: "block"});
+  }
+  const dropBox = () => { box?.remove(); box = null; };
+  /** The parts whose screen rectangle (their bounding box seen from the camera) meets the one dragged, a and b the corners in client pixels. */
+  function inside(a, b) {
+    const c = canvas.getBoundingClientRect(), r = rectOf(a, b), out = [];
+    for (const m of meshes) {
+      m.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(m), pts = [];
+      for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) {
+        const v = new THREE.Vector3(x, y, z).project(camera);
+        if (v.z > 1) continue;   // (behind the camera)
+        pts.push([c.left + (v.x + 1) / 2 * c.width, c.top + (1 - v.y) / 2 * c.height]);
+      }
+      if (pts.length && rectsOverlap(screenRect(pts), r)) out.push(m.userData.id);
+    }
+    return out;
+  }
   const dragPart = (e, p) => {
     const vertical = e.shiftKey, ray = rayOf(e);
     // the plane the mouse moves in: the ground through where the part was taken, or (shift) a wall facing the camera
@@ -142,24 +178,33 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     if (vertical !== p.vertical) { p.vertical = vertical; p.start = p.current || p.start; p.from = now; return; }   // (shift pressed or let go: carry on from here)
     p.current = dragTarget(p.start, p.from, now, vertical);
     const mesh = meshes.find(m => m.userData.id === p.id);
-    if (mesh) { mesh.position.set(p.current[0], p.current[1] + p.h / 2, p.current[2]); render(); }
+    if (mesh) mesh.position.set(p.current[0], p.current[1] + p.h / 2, p.current[2]);
+    // the other chosen parts go the same way
+    const by = p.current.map((v, i) => v - p.at[i]);
+    for (const o of p.others) { const m2 = meshes.find(m => m.userData.id === o.id); if (m2) m2.position.set(o.start[0] + by[0], o.start[1] + by[1] + o.h / 2, o.start[2] + by[2]); }
+    render();
   };
   const move = e => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.marquee) { if (drag.moved >= 4) drawBox(drag.marquee, {x: e.clientX, y: e.clientY}); return; }
     if (drag.part) { if (drag.moved >= 4) { canvas.style.cursor = "move"; dragPart(e, drag.part); } return; }
     look.theta -= dx * 0.008; look.phi = Math.min(Math.PI - 0.05, Math.max(0.05, look.phi - dy * 0.008));
     render();
   };
   const up = e => {
     if (!drag) return;
-    const click = drag.moved < 4, moved = drag.part && drag.part.current, part = drag.part; drag = null; canvas.style.cursor = "";
+    const click = drag.moved < 4, moved = drag.part && drag.part.current, part = drag.part, add = drag.add, marquee = drag.marquee; drag = null; canvas.style.cursor = ""; dropBox();
+    if (marquee && !click) { onSelect(inside(marquee, {x: e.clientX, y: e.clientY}), true); return; }
+    if (add !== undefined && click) { onPick(add, null, {add: true}); return; }
+    if (part && click && part.add) { onPick(part.id, null, {add: true}); return; }   // (a click on a chosen part with shift or ctrl takes it out)
+    if (part && click && part.group.length > 1) { onPick(part.id, null, {add: false}); return; }   // (a click on one of a group chooses it alone)
     if (moved) { onMoveEnd(part.id, {x: moved[0], y: moved[1], z: moved[2]}); return; }
     if (!click && part) { if (shown) show(...shown); return; }   // (taken and put back where it was: draw it there again)
     if (!click) return;
     const hit = rayOf(e).intersectObjects(meshes, false)[0];
-    onPick(hit ? hit.object.userData.id : null, hit && mode === "material" ? hit.object.userData.faces[hit.faceIndex] ?? null : null);
+    onPick(hit ? hit.object.userData.id : null, hit && mode === "material" ? hit.object.userData.faces[hit.faceIndex] ?? null : null, {add: false});
   };
   const wheel = e => { e.preventDefault(); look.dist = Math.min(200, Math.max(0.5, look.dist * Math.exp(e.deltaY * 0.001))); render(); };
   canvas.addEventListener("pointerdown", down); canvas.addEventListener("pointermove", move); canvas.addEventListener("pointerup", up);
