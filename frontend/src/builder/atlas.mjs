@@ -5,7 +5,7 @@
 // Pure, no DOM. v is counted from the bottom of the picture (as Giants Editor / Blender do): not tried in the game yet.
 import { I3dDoc, tg, shape } from "../editor/i3d.mjs";
 import { encodeDds } from "../editor/dds.mjs";
-import { sanitize, partMesh, placedMesh, partUv, partFaces, faceOfTriangle, faceMaterial, faceColor } from "./model.mjs";
+import { sanitize, partMesh, placedMesh, partUv, partFaces, faceOfTriangle, faceMaterial, faceColor, inGroups } from "./model.mjs";
 
 export const PAD = 8, COLOR_H = 8, MAX_TILES = 16, MIN_WIDTH = 128, MAX_HEIGHT = 4096, COLOR_WIDTH = 16, DEFAULT_WIDTH = 1024;
 const pow2 = n => { let p = 16; while (p < n) p *= 2; return p; };
@@ -112,10 +112,11 @@ export function atlasDdsFiles(layout, load) {
 export function exportI3dAtlas(model, {name = "prop", width = DEFAULT_WIDTH, binary = true, collision = true, extraNodes = [], heapHeight = 0, bunkerWalls = false} = {}) {
   const m = sanitize(model), layout = atlasLayout(m, {width, autoWidth: true}), doc = new I3dDoc(), f = atlasFiles(name);
   const material = doc.material("atlas", {}, [["Texture", f.diffuse], ["Normalmap", f.normal], ["Glossmap", f.specular]]);
-  const nodes = m.parts.map(p => shape(p.name, {
+  const entries = m.parts.map(p => ({part: p, node: shape(p.name, {
     translation: [p.x, p.y, p.z], shapeId: doc.shape(p.name, {...placedMesh(p), uv: partAtlasUv(m, p, layout)}),
     castsShadows: true, receiveShadows: true, materialIds: material,
-  }));
+  })}));
+  const nodes = inGroups(m, entries);
   // bunkerWalls (a liquid manure tank's look): the same group 0x1034 without the attribute, as the game's tanks have it.
   // heapHeight (a manure heap's look, mods): the walls' collision as the game's own bunker has it (group 0x1034 and the attribute collisionHeight = that height) instead of a plain prop's 0x3e.
   // collision: a static shape for each part that has it, the same form and place as the part (the game keeps it in memory: meshUsage CPU, no tangents); the house export's group and mask

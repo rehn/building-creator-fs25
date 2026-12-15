@@ -3,7 +3,7 @@
 // Pure, no DOM. It imports the i3d writer only, never the house editor (editor.mjs, model.mjs): the two views share the export code, not each other.
 import { I3dDoc, tg, shape, boxMesh, v3 } from "../editor/i3d.mjs";
 
-export const FORMAT = "fs25-builder", VERSION = 1, MAX_PARTS = 200, MAX_MATERIALS = 32;
+export const FORMAT = "fs25-builder", VERSION = 1, MAX_PARTS = 200, MAX_MATERIALS = 32, MAX_GROUPS = 64;
 export const SHAPES = ["box", "cylinder", "cone", "sphere", "pipe", "bend"];
 const DEFAULT_COLOR = "#9aa3a8";
 
@@ -92,11 +92,21 @@ function cleanItem(raw) {
 }
 
 /** The project as it can be kept and built: bad input becomes an empty project, the rest is cleaned (ids 1.. in order, at most MAX_PARTS). */
+/** Groups (folders of parts with a name): {id, name}, ids kept when they are whole numbers and not taken (they stay when another group goes), else the next free; at most MAX_GROUPS. */
+function cleanGroups(raw) {
+  const rows = (Array.isArray(raw) ? raw : []).filter(g => g && typeof g === "object" && !Array.isArray(g)).slice(0, MAX_GROUPS), used = new Set(), out = [];
+  for (const g of rows) {
+    const id = Number.isInteger(g.id) && g.id > 0 && !used.has(g.id) ? g.id : Math.max(0, ...used) + 1;
+    used.add(id); out.push({id, name: text(g.name, `group${String(id).padStart(2, "0")}`)});
+  }
+  return out;
+}
+
 export function sanitize(raw) {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const parts = (Array.isArray(o.parts) ? o.parts : []).filter(p => p && typeof p === "object" && !Array.isArray(p)).slice(0, MAX_PARTS);
-  const materials = cleanMaterials(o.materials), ids = new Set(materials.map(m => m.id));
-  return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); c.faces = cleanFaces(c.shape, p.faces, ids); c.faceRot = cleanRot(c.shape, p.faceRot); return c; })};
+  const materials = cleanMaterials(o.materials), ids = new Set(materials.map(m => m.id)), groups = cleanGroups(o.groups), groupIds = new Set(groups.map(g => g.id));
+  return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, groups, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); if (groupIds.has(p.group)) c.group = p.group; c.faces = cleanFaces(c.shape, p.faces, ids); c.faceRot = cleanRot(c.shape, p.faceRot); return c; })};
 }
 
 /** An earlier or later state (undo, redo) with the item the prop has now: the link to the item it was saved as is not an edit, so it is not undone. */
@@ -350,7 +360,7 @@ export function exportI3d(model, {name = "prop", withTextures = true} = {}) {
     }
     return mats.get(key);
   };
-  const nodes = [];
+  const entries = [];
   for (const p of m.parts) {
     const mesh = {...placedMesh(p), uv: withTextures ? partUv(m, p) : partMesh(p).uv}, face = faceOfTriangle(p), groups = new Map();
     face.forEach((f, t) => {
@@ -361,19 +371,35 @@ export function exportI3d(model, {name = "prop", withTextures = true} = {}) {
     });
     [...groups.values()].forEach((gr, k) => {
       const shapeName = k === 0 ? p.name : `${p.name}_${k + 1}`;
-      nodes.push(shape(shapeName, {
+      entries.push({part: p, node: shape(shapeName, {
         translation: [p.x, p.y, p.z], shapeId: doc.shape(shapeName, groups.size === 1 ? mesh : subsetMesh(mesh, gr.tris)),
-        castsShadows: true, receiveShadows: true, materialIds: gr.tex ? texOf(gr.tex) : matOf(gr.color)}));
+        castsShadows: true, receiveShadows: true, materialIds: gr.tex ? texOf(gr.tex) : matOf(gr.color)})});
     });
   }
-  return {i3d: doc.write(tg(name, [0, 0, 0], nodes), {name}), doc, textures: used};
+  return {i3d: doc.write(tg(name, [0, 0, 0], inGroups(m, entries)), {name}), doc, textures: used};
 }
 
 /* ---------- Operations: each gives a new project and leaves the one it is given alone ---------- */
 /** The project with a part added last (extra: any of its settings). Nothing is added past MAX_PARTS. */
 export function addPart(model, extra = {}) {
   const m = sanitize(model);
-  return m.parts.length >= MAX_PARTS ? m : sanitize({...m, parts: [...m.parts, extra]});
+  if (m.parts.length >= MAX_PARTS) return m;
+  const named = typeof extra.name === "string" && extra.name.trim() ? extra : {...extra, name: nextName(m.parts, SHAPES.includes(extra.shape) ? extra.shape : "box")};
+  return sanitize({...m, parts: [...m.parts, named]});
+}
+/** What a new part of a shape is called: cube01, cube02 ... (the lowest number no part has) */
+const BASE_NAME = {box: "cube", cylinder: "cylinder", cone: "cone", sphere: "sphere", pipe: "tube", bend: "bend"};
+export function nextName(parts, shape) {
+  const base = BASE_NAME[shape] || shape, used = new Set(parts.map(p => p.name));
+  let n = 1; while (used.has(base + String(n).padStart(2, "0"))) n++;
+  return base + String(n).padStart(2, "0");
+}
+/** The name of a copy: cube01 -> the next free cube, a name of the user's own -> "name copy" (also "name mirrored", "name 2"... via the suffix). */
+export function copyName(parts, name, suffix = "copy") {
+  const used = new Set(parts.map(p => p.name)), m = /^(.*?)(\d+)$/.exec(name);
+  if (!m) return `${name} ${suffix}`;
+  let n = 1; while (used.has(m[1] + String(n).padStart(m[2].length, "0"))) n++;
+  return m[1] + String(n).padStart(m[2].length, "0");
 }
 /** The project without part id; the others keep their order and are numbered 1.. again. */
 export const removePart = (model, id) => { const m = sanitize(model); return sanitize({...m, parts: m.parts.filter(p => p.id !== id)}); };
@@ -382,7 +408,7 @@ export const updatePart = (model, id, patch) => { const m = sanitize(model); ret
 /** A copy of part id put last, 0.5 m to the side so it can be seen. */
 export function duplicatePart(model, id) {
   const m = sanitize(model), p = m.parts.find(q => q.id === id);
-  return p ? addPart(m, {...p, name: `${p.name} copy`, x: p.x + 0.5}) : m;
+  return p ? addPart(m, {...p, name: copyName(m.parts, p.name), x: p.x + 0.5}) : m;
 }
 /** The part with its lowest point on y = 0 (a part that lies down is not left under the ground or in the air). */
 export function groundPart(model, id) {
@@ -391,6 +417,33 @@ export function groundPart(model, id) {
   const g = placedMesh(p);
   let lo = Infinity; for (let k = 1; k < g.p.length; k += 3) lo = Math.min(lo, g.p[k]);
   return updatePart(m, id, {y: 0 - lo});   // (0 - lo, so a part already on the ground gets 0 and not -0)
+}
+
+/* ---------- Groups of parts (folders with a name) ---------- */
+/** The scene nodes of the parts ([{part, node}]) with each group's parts in a TransformGroup of its name (at the origin: a folder), the groups first, then the parts that are in none. */
+export function inGroups(model, entries) {
+  return [...model.groups.flatMap(g => { const mine = entries.filter(e => e.part.group === g.id); return mine.length ? [tg(g.name, [0, 0, 0], mine.map(e => e.node))] : []; }),
+    ...entries.filter(e => !model.groups.some(g => g.id === e.part.group)).map(e => e.node)];
+}
+/** The project with a group added last (name: group01, group02 ... when none is given) -> {model, id}. Nothing is added past MAX_GROUPS. */
+export function addGroup(model, name) {
+  const m = sanitize(model);
+  if (m.groups.length >= MAX_GROUPS) return {model: m, id: null};
+  const id = Math.max(0, ...m.groups.map(g => g.id)) + 1, used = new Set(m.groups.map(g => g.name));
+  let n = 1; while (used.has("group" + String(n).padStart(2, "0"))) n++;
+  const label = typeof name === "string" && name.trim() ? name : "group" + String(n).padStart(2, "0");
+  return {model: sanitize({...m, groups: [...m.groups, {id, name: label}]}), id};
+}
+export const renameGroup = (model, id, name) => { const m = sanitize(model); return sanitize({...m, groups: m.groups.map(g => g.id === id ? {...g, name} : g)}); };
+/** The project without group id: its parts stay, out of any group (withParts: they are removed too). */
+export function removeGroup(model, id, {withParts = false} = {}) {
+  const m = sanitize(model);
+  return sanitize({...m, groups: m.groups.filter(g => g.id !== id), parts: withParts ? m.parts.filter(p => p.group !== id) : m.parts.map(p => p.group === id ? {...p, group: undefined} : p)});
+}
+/** The parts in ids put in group groupId (null: in none). */
+export function setGroupOf(model, ids, groupId) {
+  const m = sanitize(model), set = new Set(ids);
+  return sanitize({...m, parts: m.parts.map(p => set.has(p.id) ? {...p, group: groupId ?? undefined} : p)});
 }
 
 /* ---------- A group of chosen parts (ids: the chosen parts' ids) ---------- */
@@ -407,7 +460,7 @@ export const removeParts = (model, ids) => { const m = sanitize(model), set = ne
 export function duplicateParts(model, ids) {
   let m = sanitize(model);
   const before = m.parts.length, chosen = m.parts.filter(p => ids.includes(p.id));
-  for (const p of chosen) m = addPart(m, {...p, name: `${p.name} copy`, x: p.x + 0.5});
+  for (const p of chosen) m = addPart(m, {...p, name: copyName(m.parts, p.name), x: p.x + 0.5});
   return {model: m, ids: m.parts.slice(before).map(p => p.id)};
 }
 /** Each part in ids with its lowest point on the ground (groundPart for each). */
@@ -467,7 +520,7 @@ export function mirrorParts(model, ids, {axis = "x", at = 0, copy = false} = {})
   };
   if (!copy) { const set = new Set(ids); return {model: sanitize({...m, parts: m.parts.map(p => set.has(p.id) ? flip(p) : p)}), ids: [...ids]}; }
   const before = m.parts.length;
-  for (const p of m.parts.filter(q => ids.includes(q.id))) m = addPart(m, {...flip(p), name: `${p.name} mirrored`});
+  for (const p of m.parts.filter(q => ids.includes(q.id))) m = addPart(m, {...flip(p), name: copyName(m.parts, p.name, "mirrored")});
   return {model: m, ids: m.parts.slice(before).map(p => p.id)};
 }
 /**
@@ -478,7 +531,7 @@ export function revolveParts(model, ids, {axis = "y", pivot = [0, 0, 0], count =
   let m = sanitize(model);
   const n = Math.max(2, Math.min(MAX_PARTS, Math.round(count))), step = Math.abs(sweep) >= 360 ? sweep / n : sweep / (n - 1), before = m.parts.length;
   const originals = m.parts.filter(p => ids.includes(p.id));
-  for (let k = 1; k < n; k++) for (const p of originals) m = addPart(m, {...turnedPart(p, axis, step * k, pivot), name: `${p.name} ${k + 1}`});
+  for (let k = 1; k < n; k++) for (const p of originals) m = addPart(m, {...turnedPart(p, axis, step * k, pivot), name: copyName(m.parts, p.name, String(k + 1))});
   return {model: m, ids: m.parts.slice(before).map(p => p.id)};
 }
 

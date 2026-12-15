@@ -29,7 +29,7 @@ test("duplicateParts puts a copy of each last, 0.5 m to the side, and says which
   assert.equal(model.parts.length, 5);
   assert.deepEqual(ids, [4, 5]);
   assert.deepEqual(model.parts.slice(3).map(p => p.x), [0.5, 4.5]);
-  assert.deepEqual(model.parts.slice(3).map(p => p.name), [model.parts[0].name + " copy", model.parts[2].name + " copy"]);
+  assert.deepEqual(model.parts.slice(3).map(p => p.name), ["cube04", "cube05"]);
 });
 
 test("groundParts puts each part's lowest point on the ground", () => {
