@@ -2,7 +2,7 @@
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { useEffect, useRef, useState } from "react";
-import { addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, moveParts, partFaces, removeMaterial, removeParts, removePart, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeMaterial, removeParts, removePart, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { api, type Texture } from "@/lib/api";
@@ -149,6 +149,48 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, []);
+  // Turn and copy: an axis of the world, a pivot (the middle of the choice, the origin, or the middle of another part: a pipe or tube to go round), the amount to turn, mirror, and copies round the axis
+  const [axis, setAxis] = useState<"x" | "y" | "z">("y");
+  const [pivotKind, setPivotKind] = useState("centre");
+  const [turnBy, setTurnBy] = useState(15);
+  const [copies, setCopies] = useState(8);
+  const [sweep, setSweep] = useState(360);
+  const pivotNow = () => pivotOf(model, selection, pivotKind) as number[];
+  const turnGroup = (angle: number) => change(rotateParts(model, selection, { axis, angle, pivot: pivotNow() }));
+  const mirrorGroup = (copy: boolean) => { const r = mirrorParts(model, selection, { axis, at: pivotNow()[{ x: 0, y: 1, z: 2 }[axis]], copy }); change(r.model); if (copy) setSelection(r.ids); };
+  const revolveGroup = () => { const r = revolveParts(model, selection, { axis, pivot: pivotNow(), count: copies, sweep }); change(r.model); setSelection([...selection, ...r.ids]); };
+  const toolsCard = selection.length > 0 && (
+    <section className="hx-card" aria-label="Turn and copy">
+      <h3 className="hx-card-h">{t("Turn and copy")}</h3>
+      <label className="field">{t("Axis")}
+        <select value={axis} onChange={e => setAxis(e.target.value as "x" | "y" | "z")}>
+          <option value="x">{t("x (red)")}</option><option value="y">{t("y (green, up)")}</option><option value="z">{t("z (blue)")}</option>
+        </select>
+      </label>
+      <label className="field">{t("Around")}
+        <select value={pivotKind} onChange={e => setPivotKind(e.target.value)}>
+          <option value="centre">{t("The middle of the choice")}</option>
+          <option value="origin">{t("The origin (0, 0, 0)")}</option>
+          {model.parts.filter(p => !selection.includes(p.id)).map(p => <option key={p.id} value={`part:${p.id}`} translate="no">{p.name}</option>)}
+        </select>
+      </label>
+      <label className="field">{t("Turn by (degrees)")} <input type="number" step={5} min={-360} max={360} value={turnBy} onChange={e => setTurnBy(Number(e.target.value) || 0)} /></label>
+      <div className="row">
+        <button type="button" onClick={() => turnGroup(-turnBy)}>{t("Turn back")}</button>
+        <button type="button" onClick={() => turnGroup(turnBy)}>{t("Turn")}</button>
+        <button type="button" onClick={() => turnGroup(90)}>90°</button>
+        <button type="button" onClick={() => turnGroup(180)}>180°</button>
+      </div>
+      <div className="row">
+        <button type="button" onClick={() => mirrorGroup(false)} title={t("Flip the choice in the plane across the axis, through the pivot")}>{t("Mirror")}</button>
+        <button type="button" onClick={() => mirrorGroup(true)} title={t("A mirrored copy, the originals stay")}>{t("Mirror copy")}</button>
+      </div>
+      <label className="field">{t("Copies in all (the originals are one)")} <input type="number" step={1} min={2} max={64} value={copies} onChange={e => setCopies(Math.max(2, Math.min(64, Math.round(Number(e.target.value) || 2))))} /></label>
+      <label className="field">{t("Over (degrees, 360 is all the way round)")} <input type="number" step={15} min={-360} max={360} value={sweep} onChange={e => setSweep(Math.max(-360, Math.min(360, Number(e.target.value) || 360)))} /></label>
+      <div className="row"><button type="button" onClick={revolveGroup}>{t("Revolve copies")}</button></div>
+      <p className="hint">{t("Revolve puts copies of the choice round the axis through the pivot (fence posts round a tank, bolts round a pipe). Choose the pipe or tube under Around to go round it. Positive turns are anticlockwise seen from the end of the axis.")}</p>
+    </section>
+  );
   const set = (patch: Partial<Part>) => part && change(updatePart(model, part.id, patch));
   /** While a slider is dragged the view follows, and nothing is saved until it is let go. */
   const live = (patch: Partial<Part>) => part && setModel(updatePart(modelRef.current, part.id, patch));
@@ -195,6 +237,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
 
       <aside className="hx-details modedit-props" aria-label={t("Properties")}>
         {many ? (
+          <>
           <section className="hx-card" aria-label="Chosen parts">
             <h3 className="hx-card-h">{t("Chosen parts: {n}", { n: selection.length })}</h3>
             <label className="field">Colour <input type="color" value={model.parts.find(p => p.id === selection[0])?.color ?? "#999999"} onChange={e => change(updateParts(model, selection, { color: e.target.value }))} /></label>
@@ -206,6 +249,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               <button type="button" className="danger" onClick={removeGroup}>Delete</button>
             </div>
           </section>
+          {toolsCard}
+          </>
         ) : part ? (
           <>
             <section className="hx-card" aria-label="Chosen part">
@@ -225,6 +270,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <button type="button" onClick={() => change(groundPart(model, part.id))} title="Move the part up or down so its lowest point is on the ground">Put on the ground</button>
               </div>
             </section>
+            {toolsCard}
             <section className="hx-card" aria-label="Size">
               <h3 className="hx-card-h">{t("Size")}</h3>
               {(part.shape === "sphere" ? (["r", "seg"] as const) : part.shape === "pipe" ? (["r", "t", "h", "seg"] as const) : part.shape === "bend" ? (["r", "t", "bendR", "bendA", "seg"] as const)
