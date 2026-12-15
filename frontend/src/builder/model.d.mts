@@ -10,11 +10,14 @@ export interface Part {
   faceRot: Record<string, number>;
   /** solid for players and vehicles (default true) */
   collision: boolean;
+  /** the id of the group (folder) it is in; none: in no group */
+  group?: number;
 }
 export interface MaterialTexture { id: string; meters: number; fit: boolean }
 export interface Material { id: number; name: string; color: string; texture: MaterialTexture | null; smoothness: number; metalness: number }
 export interface Face { id: string; label: string }
-export interface BuilderProject { format: string; version: number; kind: "prop"; item: { id: string } | null; materials: Material[]; parts: Part[] }
+export interface Group { id: number; name: string }
+export interface BuilderProject { format: string; version: number; kind: "prop"; item: { id: string } | null; materials: Material[]; groups: Group[]; parts: Part[] }
 export const FORMAT: string;
 export const VERSION: number;
 export const MAX_PARTS: number;
@@ -53,3 +56,11 @@ export function pivotOf(model: unknown, ids: number[], kind: string): [number, n
 export function rotateParts(model: unknown, ids: number[], opts?: { axis?: "x" | "y" | "z"; angle?: number; pivot?: number[] }): BuilderProject;
 export function mirrorParts(model: unknown, ids: number[], opts?: { axis?: "x" | "y" | "z"; at?: number; copy?: boolean }): { model: BuilderProject; ids: number[] };
 export function revolveParts(model: unknown, ids: number[], opts?: { axis?: "x" | "y" | "z"; pivot?: number[]; count?: number; sweep?: number }): { model: BuilderProject; ids: number[] };
+export const MAX_GROUPS: number;
+export function nextName(parts: Part[], shape: string): string;
+export function copyName(parts: Part[], name: string, suffix?: string): string;
+export function addGroup(model: unknown, name?: string): { model: BuilderProject; id: number | null };
+export function renameGroup(model: unknown, id: number, name: string): BuilderProject;
+export function removeGroup(model: unknown, id: number, opts?: { withParts?: boolean }): BuilderProject;
+export function setGroupOf(model: unknown, ids: number[], groupId: number | null): BuilderProject;
+export function inGroups(model: BuilderProject, entries: { part: Part; node: unknown }[]): unknown[];

@@ -1,8 +1,8 @@
 "use client";
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
-import { useEffect, useRef, useState } from "react";
-import { addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeMaterial, removeParts, removePart, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { api, type Texture } from "@/lib/api";
@@ -45,6 +45,10 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const setChosen = (id: number | null) => setSelection(id === null ? [] : [id]);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
+  // a group chosen in the tree (its parts are the choice, its card is shown); null: none
+  const [groupNode, setGroupNode] = useState<number | null>(null);
+  const [folded, setFolded] = useState<number[]>([]);
+  const dragged = useRef<number[]>([]);   // (the parts being dragged in the tree)
   const anchor = useRef<number | null>(null);   // (where a range in the tree starts)
   const [node, setNode] = useState<Node>("root");
   const [closed, setClosed] = useState(false);
@@ -60,11 +64,12 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const asked = useRef(new Set<string>());
   const pick = useRef<(id: number | null, face: string | null, how?: { add: boolean }) => void>(() => {});
   pick.current = (id, f, how) => {
+    setGroupNode(null);
     if (how?.add && id !== null) { setSelection(s => toggleId(s, id)); setFace(null); anchor.current = id; return; }
     setChosen(id); setFace(id === null ? null : f); anchor.current = id;
   };
   const taken = useRef<(ids: number[], add: boolean) => void>(() => {});
-  taken.current = (ids, add) => { setSelection(s => add ? [...new Set([...s, ...ids])] : ids); setFace(null); };
+  taken.current = (ids, add) => { setGroupNode(null); setSelection(s => add ? [...new Set([...s, ...ids])] : ids); setFace(null); };
   const moved = useRef<(id: number, at: { x: number; y: number; z: number }) => void>(() => {});
   moved.current = (id, at) => {
     const m = modelRef.current, p = m.parts.find(q => q.id === id), group = selectionRef.current;
@@ -130,18 +135,18 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   };
   // a group: what the card for several chosen parts and the keys do
   const many = selection.length > 1;
-  const removeGroup = () => { if (!selection.length) return; change(removeParts(model, selection)); setSelection([]); setFace(null); };
+  const removeChosen = () => { if (!selection.length) return; change(removeParts(model, selection)); setSelection([]); setFace(null); };
   const duplicateGroup = () => { if (!selection.length) return; const r = duplicateParts(model, selection); change(r.model); setSelection(r.ids); setFace(null); };
   const selectAll = () => { setSelection(model.parts.map(p => p.id)); setFace(null); };
-  const keysRef = useRef({ removeGroup, duplicateGroup, selectAll });
-  keysRef.current = { removeGroup, duplicateGroup, selectAll };
+  const keysRef = useRef({ removeChosen, duplicateGroup, selectAll });
+  keysRef.current = { removeChosen, duplicateGroup, selectAll };
   // Delete, Ctrl+A (all parts), Ctrl+D (duplicate) and Escape (choose none), except in a field
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null, typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || (el.tagName === "INPUT" && !["range", "checkbox", "radio", "color", "button", "submit"].includes((el as HTMLInputElement).type)));
       if (typing) return;
       const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
-      if (k === "delete" || k === "backspace") { e.preventDefault(); keysRef.current.removeGroup(); }
+      if (k === "delete" || k === "backspace") { e.preventDefault(); keysRef.current.removeChosen(); }
       else if (ctrl && k === "a") { e.preventDefault(); keysRef.current.selectAll(); }
       else if (ctrl && k === "d") { e.preventDefault(); keysRef.current.duplicateGroup(); }
       else if (k === "escape") setSelection([]);
@@ -201,12 +206,37 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   };
   // a click in the tree chooses the part; shift adds the range from the last one clicked, ctrl adds or takes out one
   const choosePart = (id: number, e?: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
+    setGroupNode(null);
     if (e?.shiftKey && anchor.current !== null) setSelection(rangeIds(anchor.current, id));
     else if (e?.ctrlKey || e?.metaKey) { setSelection(s => toggleId(s, id)); anchor.current = id; }
     else { setChosen(id); anchor.current = id; }
     setFace(null);
   };
-  const chooseNode = (n: Node) => { setChosen(null); setFace(null); setNode(n); };
+  const chooseNode = (n: Node) => { setChosen(null); setFace(null); setNode(n); setGroupNode(null); };
+  const chooseGroup = (id: number) => { setGroupNode(id); setSelection(model.parts.filter(p => p.group === id).map(p => p.id)); setFace(null); anchor.current = null; };
+  const groupOfNode = groupNode === null ? null : model.groups.find(g => g.id === groupNode) ?? null;
+  // "+ Group": a new group, with the chosen parts in it when some are chosen
+  const newGroup = () => {
+    const r = addGroup(model);
+    if (r.id === null) return;
+    change(selection.length ? setGroupOf(r.model, selection, r.id) : r.model);
+    setGroupNode(r.id); setSelection(selection.length ? selection : []);
+  };
+  // dragging parts in the tree: a part that is chosen takes the whole choice with it
+  const dragPart = (id: number) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => { dragged.current = selection.includes(id) ? selection : [id]; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragged.current.join(",")); },
+    onDragOver: (e: React.DragEvent) => { if (dragged.current.length) e.preventDefault(); },
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); dropOn(model.parts.find(p => p.id === id)?.group ?? null); },
+  });
+  const dropZone = (groupId: number | null) => ({
+    onDragOver: (e: React.DragEvent) => { if (dragged.current.length) e.preventDefault(); },
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); dropOn(groupId); },
+  });
+  const dropOn = (groupId: number | null) => {
+    const ids = dragged.current; dragged.current = [];
+    if (ids.length) change(setGroupOf(model, ids, groupId));
+  };
 
   return (
     <div className="modedit" ref={bench} style={panels.style}>
@@ -220,13 +250,27 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <button type="button" onClick={() => add("sphere")}>+ Ball</button>
           <button type="button" onClick={() => add("pipe")}>+ Pipe</button>
           <button type="button" onClick={() => add("bend")}>+ Bent pipe</button>
+          <button type="button" onClick={newGroup} title={t("A group is a folder with a name: chosen parts go into it, and drag parts onto it in the tree")}>{t("+ Group")}</button>
         </div>
         <ul className="tree" role="tree">
-          <TreeRow depth={0} label={t("The prop")} strong on={selection.length === 0 && node === "root"} onChoose={() => chooseNode("root")} folded={closed} onFold={() => setClosed(c => !c)} />
+          <TreeRow depth={0} label={t("The prop")} strong dnd={dropZone(null)} on={selection.length === 0 && node === "root" && groupNode === null} onChoose={() => chooseNode("root")} folded={closed} onFold={() => setClosed(c => !c)} />
           {!closed && <>
-            <TreeRow depth={1} label={t("Materials")} hint={String(model.materials.length)} on={selection.length === 0 && node === "materials"} onChoose={() => chooseNode("materials")} />
-            {model.parts.map(p => (
-              <TreeRow key={p.id} depth={1} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)}
+            <TreeRow depth={1} label={t("Materials")} hint={String(model.materials.length)} on={selection.length === 0 && node === "materials" && groupNode === null} onChoose={() => chooseNode("materials")} />
+            {model.groups.map(g => {
+              const mine = model.parts.filter(p => p.group === g.id), open = !folded.includes(g.id);
+              return (
+                <Fragment key={`g${g.id}`}>
+                  <TreeRow depth={1} label={g.name} hint={String(mine.length)} strong on={groupNode === g.id} onChoose={() => chooseGroup(g.id)} folded={!open}
+                    onFold={() => setFolded(f => open ? [...f, g.id] : f.filter(x => x !== g.id))} dnd={dropZone(g.id)} />
+                  {open && mine.map(p => (
+                    <TreeRow key={p.id} depth={2} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)}
+                      lead={<span className="swatch" style={{ background: p.color }} aria-hidden="true" />} />
+                  ))}
+                </Fragment>
+              );
+            })}
+            {model.parts.filter(p => !model.groups.some(g => g.id === p.group)).map(p => (
+              <TreeRow key={p.id} depth={1} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)}
                 lead={<span className="swatch" style={{ background: p.color }} aria-hidden="true" />} />
             ))}
           </>}
@@ -236,17 +280,38 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
       </aside>
 
       <aside className="hx-details modedit-props" aria-label={t("Properties")}>
-        {many ? (
+        {groupOfNode ? (
+          <>
+            <section className="hx-card" aria-label="Group">
+              <h3 className="hx-card-h" translate="no">{groupOfNode.name}</h3>
+              <label className="field">{t("Name")} <input type="text" translate="no" maxLength={60} value={groupOfNode.name} onChange={e => change(renameGroup(model, groupOfNode.id, e.target.value))} /></label>
+              <p className="hint">{t("The parts of a group are one folder in the exported file, named like the group. Drag parts onto it in the tree, or choose a group for a part in its card. Turning and copying below work on all its parts.")}</p>
+              <div className="row">
+                <button type="button" onClick={() => { change(removeGroup(model, groupOfNode.id)); setGroupNode(null); setSelection([]); }}>{t("Ungroup")}</button>
+                <button type="button" className="danger" onClick={() => { change(removeGroup(model, groupOfNode.id, { withParts: true })); setGroupNode(null); setSelection([]); }}>{t("Delete group and parts")}</button>
+              </div>
+            </section>
+            {toolsCard}
+          </>
+        ) : many ? (
           <>
           <section className="hx-card" aria-label="Chosen parts">
             <h3 className="hx-card-h">{t("Chosen parts: {n}", { n: selection.length })}</h3>
             <label className="field">Colour <input type="color" value={model.parts.find(p => p.id === selection[0])?.color ?? "#999999"} onChange={e => change(updateParts(model, selection, { color: e.target.value }))} /></label>
+            {model.groups.length > 0 && (
+              <label className="field">{t("Group")}
+                <select value={selection.every(id => model.parts.find(p => p.id === id)?.group === model.parts.find(q => q.id === selection[0])?.group) ? (model.parts.find(q => q.id === selection[0])?.group ?? "") : ""} onChange={e => change(setGroupOf(model, selection, e.target.value === "" ? null : Number(e.target.value)))}>
+                  <option value="">{t("None")}</option>
+                  {model.groups.map(g => <option key={g.id} value={g.id} translate="no">{g.name}</option>)}
+                </select>
+              </label>
+            )}
             <label className="check"><input type="checkbox" checked={selection.every(id => model.parts.find(p => p.id === id)?.collision)} onChange={e => change(updateParts(model, selection, { collision: e.target.checked }))} /> Solid (players and vehicles cannot pass through)</label>
             <p className="hint">{t("Drag one of them in the view to move them all together. Ctrl+A chooses all, Ctrl+D duplicates, Delete removes, Escape chooses none.")}</p>
             <div className="row">
               <button type="button" onClick={() => change(groundParts(model, selection))} title="Move each part up or down so its lowest point is on the ground">Put on the ground</button>
               <button type="button" onClick={duplicateGroup}>Duplicate</button>
-              <button type="button" className="danger" onClick={removeGroup}>Delete</button>
+              <button type="button" className="danger" onClick={removeChosen}>Delete</button>
             </div>
           </section>
           {toolsCard}
@@ -256,6 +321,14 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
             <section className="hx-card" aria-label="Chosen part">
               <h3 className="hx-card-h" translate="no">{part.name}</h3>
               <label className="field">Name <input type="text" translate="no" maxLength={60} value={part.name} onChange={e => set({ name: e.target.value })} /></label>
+              {model.groups.length > 0 && (
+                <label className="field">{t("Group")}
+                  <select value={part.group ?? ""} onChange={e => change(setGroupOf(model, selection, e.target.value === "" ? null : Number(e.target.value)))}>
+                    <option value="">{t("None")}</option>
+                    {model.groups.map(g => <option key={g.id} value={g.id} translate="no">{g.name}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="field">Colour <input type="color" value={part.color} onChange={e => set({ color: e.target.value })} /></label>
               <label className="check"><input type="checkbox" checked={part.collision} onChange={e => set({ collision: e.target.checked })} /> Solid (players and vehicles cannot pass through)</label>
               <div className="row">

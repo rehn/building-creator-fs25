@@ -73,7 +73,7 @@ test("operations: add puts a part last with its own id and a name, and the ids s
   m = addPart(m, {shape: "cylinder", r: 0.3});
   m = addPart(m);
   assert.deepEqual(m.parts.map(p => [p.id, p.shape]), [[1, "cylinder"], [2, "box"]]);
-  assert.equal(m.parts[1].name, "part2");
+  assert.equal(m.parts[1].name, "cube01");
   m = removePart(m, 1);
   assert.deepEqual(m.parts.map(p => p.id), [1], "renumbered");
   assert.equal(m.parts[0].shape, "box");
