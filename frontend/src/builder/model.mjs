@@ -413,6 +413,75 @@ export function duplicateParts(model, ids) {
 /** Each part in ids with its lowest point on the ground (groundPart for each). */
 export const groundParts = (model, ids) => ids.reduce((m, id) => groundPart(m, id), sanitize(model));
 
+/* ---------- Turning a group about an axis, mirroring, revolving copies ---------- */
+const AXIS = {x: 0, y: 1, z: 2};
+const mulM = (A, B) => A.map(r => [0, 1, 2].map(j => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+/** The matrix (rows) of a turn of `deg` degrees about the world axis "x", "y" or "z" (right-handed: positive is anticlockwise seen from the axis's +end). */
+function axisMatrix(axis, deg) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return axis === "x" ? [[1, 0, 0], [0, c, -s], [0, s, c]] : axis === "y" ? [[c, 0, s], [0, 1, 0], [-s, 0, c]] : [[c, -s, 0], [s, c, 0], [0, 0, 1]];
+}
+/** The angles {rotX, rotY, rotZ} (degrees) of a turn matrix R = Ry * Rx * Rz (the inverse of turnMatrix). */
+export function eulerOf(R) {
+  const d = r => r * 180 / Math.PI, x = Math.asin(Math.max(-1, Math.min(1, -R[1][2])));
+  return Math.abs(R[1][2]) < 0.9999999 ? {rotX: d(x), rotY: d(Math.atan2(R[0][2], R[2][2])), rotZ: d(Math.atan2(R[1][0], R[1][1]))}
+    : {rotX: d(x), rotY: d(Math.atan2(-R[2][0], R[0][0])), rotZ: 0};   // (straight up or down: the turns about y and z are the same, all put in y)
+}
+/** The middle of a part (the point it turns about): its place x, y, z is the foot of it, h/2 below. */
+export const centreOf = part => [part.x, part.y + part.h / 2, part.z];
+/** The pivot a turn is about: "centre" = the middle of the box round the chosen parts, "origin" = 0, 0, 0, "part:<id>" = the middle of that part (a pipe or tube to turn round). */
+export function pivotOf(model, ids, kind) {
+  const m = sanitize(model);
+  if (kind === "origin") return [0, 0, 0];
+  const one = typeof kind === "string" && kind.startsWith("part:") ? m.parts.find(p => p.id === Number(kind.slice(5))) : null;
+  if (one) return centreOf(one);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of m.parts.filter(q => ids.includes(q.id))) {
+    const g = placedMesh(p);
+    for (let k = 0; k < g.p.length; k += 3) for (let i = 0; i < 3; i++) { const v = g.p[k + i] + (i === 0 ? p.x : i === 1 ? p.y : p.z); lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); }
+  }
+  return lo[0] === Infinity ? [0, 0, 0] : lo.map((v, i) => round((v + hi[i]) / 2));
+}
+/** A part with its middle put at c and its turn matrix R. */
+const placeAt = (p, c, R) => ({...p, x: c[0], y: c[1] - p.h / 2, z: c[2], ...eulerOf(R)});
+/** The part turned `angle` degrees about the world axis through `pivot` ([x, y, z]). */
+function turnedPart(p, axis, angle, pivot) {
+  const Q = axisMatrix(axis, angle), c = centreOf(p), d = c.map((v, i) => v - pivot[i]);
+  return placeAt(p, [0, 1, 2].map(i => pivot[i] + Q[i][0] * d[0] + Q[i][1] * d[1] + Q[i][2] * d[2]), mulM(Q, turnMatrix(p)));
+}
+/** The project with every part in ids turned `angle` degrees about the axis ("x", "y", "z" of the world) through `pivot`, as one body (the distances between the parts stay). */
+export function rotateParts(model, ids, {axis = "y", angle = 0, pivot = [0, 0, 0]} = {}) {
+  const m = sanitize(model), set = new Set(ids);
+  return sanitize({...m, parts: m.parts.map(p => set.has(p.id) ? turnedPart(p, axis, angle, pivot) : p)});
+}
+/**
+ * The parts in ids mirrored in the plane across `axis` ("x": the plane x = at): their places and their turns (M R M, so a part that is the same mirrored, a box or a cylinder, ends up as its mirror image;
+ * a bent pipe is moved but not flipped). copy: keep the originals and add the mirrored ones last. -> {model, ids} (ids: the parts that are mirrored: the new ones, or the same).
+ */
+export function mirrorParts(model, ids, {axis = "x", at = 0, copy = false} = {}) {
+  let m = sanitize(model);
+  const k = AXIS[axis], sgn = i => (i === k ? -1 : 1), flip = p => {
+    const c = centreOf(p), R = turnMatrix(p);
+    c[k] = 2 * at - c[k];
+    return placeAt(p, c, R.map((row, i) => row.map((v, j) => v * sgn(i) * sgn(j))));
+  };
+  if (!copy) { const set = new Set(ids); return {model: sanitize({...m, parts: m.parts.map(p => set.has(p.id) ? flip(p) : p)}), ids: [...ids]}; }
+  const before = m.parts.length;
+  for (const p of m.parts.filter(q => ids.includes(q.id))) m = addPart(m, {...flip(p), name: `${p.name} mirrored`});
+  return {model: m, ids: m.parts.slice(before).map(p => p.id)};
+}
+/**
+ * Copies of the parts in ids round an axis through a pivot, `count` in all (the originals are the first): over a full turn (sweep 360) they are evenly spread round it, over a smaller sweep the last one
+ * is at its end. Each copy is a copy of the original turned (not of the one before, so nothing adds up). -> {model, ids: the new parts}. Nothing is added past MAX_PARTS.
+ */
+export function revolveParts(model, ids, {axis = "y", pivot = [0, 0, 0], count = 2, sweep = 360} = {}) {
+  let m = sanitize(model);
+  const n = Math.max(2, Math.min(MAX_PARTS, Math.round(count))), step = Math.abs(sweep) >= 360 ? sweep / n : sweep / (n - 1), before = m.parts.length;
+  const originals = m.parts.filter(p => ids.includes(p.id));
+  for (let k = 1; k < n; k++) for (const p of originals) m = addPart(m, {...turnedPart(p, axis, step * k, pivot), name: `${p.name} ${k + 1}`});
+  return {model: m, ids: m.parts.slice(before).map(p => p.id)};
+}
+
 /* ---------- Material rows and the face of a part that uses one ---------- */
 /** The project with a material row added last (extra: name, color); its id is the next free. Nothing is added past MAX_MATERIALS. */
 export function addMaterial(model, extra = {}) {

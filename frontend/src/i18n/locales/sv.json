@@ -1258,5 +1258,19 @@
   "A round open concrete tank on the ground that the barns fill with liquid manure by themselves (a tank extension in the game). Width and Depth are the tank across (equal: a circle), Height is the rim, and the liquid rises from the floor to just under it. Turn it with the Turn slider. Keep it near a barn of the mod.": "En rund öppen betongtank på marken som ladugårdarna fyller med flytgödsel av sig själva (en tankbyggnad i spelet). Bredd och Djup är tanken på tvären (lika: en cirkel), Höjd är kanten, och vätskan stiger från botten till strax under den. Vrid den med reglaget Turn. Ha den nära en ladugård i moden.",
   "The built-in tank": "Den inbyggda tanken",
   "The building or prop this tank looks like is not in the mod any more, so the tank has no walls. Choose another or the built-in tank.": "Byggnaden eller propen som tanken ser ut som finns inte i moden längre, så tanken har inga väggar. Välj en annan eller den inbyggda tanken.",
-  "The box is put on the post, turned as it is, and the liquid fills the inside of it (0.4 m in from the sides). After moving or turning the post, press Fit to post again. The walls and their collision come from the post.": "Lådan läggs på posten, vriden som den är, och vätskan fyller insidan av den (0,4 m in från sidorna). Efter att du flyttat eller vridit posten, tryck på Fit to post igen. Väggarna och deras kollision kommer från posten."
+  "The box is put on the post, turned as it is, and the liquid fills the inside of it (0.4 m in from the sides). After moving or turning the post, press Fit to post again. The walls and their collision come from the post.": "Lådan läggs på posten, vriden som den är, och vätskan fyller insidan av den (0,4 m in från sidorna). Efter att du flyttat eller vridit posten, tryck på Fit to post igen. Väggarna och deras kollision kommer från posten.",
+  "A mirrored copy, the originals stay": "En speglad kopia, originalen finns kvar",
+  "Around": "Runt",
+  "Axis": "Axel",
+  "Copies in all (the originals are one)": "Kopior totalt (originalen räknas som en)",
+  "Flip the choice in the plane across the axis, through the pivot": "Vänd valet i planet tvärs axeln, genom pivoten",
+  "Mirror copy": "Spegla som kopia",
+  "Over (degrees, 360 is all the way round)": "Över (grader, 360 är hela varvet)",
+  "Revolve copies": "Skapa kopior runt",
+  "Revolve puts copies of the choice round the axis through the pivot (fence posts round a tank, bolts round a pipe). Choose the pipe or tube under Around to go round it. Positive turns are anticlockwise seen from the end of the axis.": "Skapa kopior runt lägger kopior av valet runt axeln genom pivoten (staketstolpar runt en tank, bultar runt ett rör). Välj röret under Runt för att gå runt det. Positiva vridningar går moturs sett från axelns ände.",
+  "The middle of the choice": "Valets mitt",
+  "The origin (0, 0, 0)": "Origo (0, 0, 0)",
+  "Turn and copy": "Vrid och kopiera",
+  "Turn back": "Vrid tillbaka",
+  "Turn by (degrees)": "Vrid med (grader)"
 }
