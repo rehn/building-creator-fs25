@@ -16,9 +16,9 @@ export function rayPlane(origin, dir, point, normal) {
 }
 
 /** The place of a part dragged from `from` to `to` (points of the mouse on the plane it is dragged in), starting at start: sideways keeps its height, vertical changes only the height. Snapped. */
-export function dragTarget(start, from, to, vertical = false) {
+export function dragTarget(start, from, to, vertical = false, step = SNAP) {
   const d = to.map((v, i) => v - from[i]);
-  return vertical ? [start[0], snapTo(start[1] + d[1]), start[2]] : [snapTo(start[0] + d[0]), start[1], snapTo(start[2] + d[2])];
+  return vertical ? [start[0], snapTo(start[1] + d[1], step), start[2]] : [snapTo(start[0] + d[0], step), start[1], snapTo(start[2] + d[2], step)];
 }
 
 /** Do two screen rectangles {x0, y0, x1, y1} (corners in any order) touch or cross? */
@@ -46,9 +46,9 @@ export function axisParam(origin, dir, p0, axis) {
   return Math.abs(den) < 1e-9 * c ? null : (b * e - c * d) / den;
 }
 /** How far the mouse (ray `now`) has slid along the axis through `at` since it was taken (ray `start`), in steps of 5 cm; 0 when it cannot tell. */
-export function slideAlong(now, start, at, axis) {
+export function slideAlong(now, start, at, axis, step = SNAP) {
   const a = axisParam(start.origin, start.dir, at, axis), b = axisParam(now.origin, now.dir, at, axis);
-  return a === null || b === null ? 0 : snapTo(b - a);
+  return a === null || b === null ? 0 : snapTo(b - a, step);
 }
 /** The angle (degrees, right-handed about the axis "x", "y" or "z") the mouse has turned about the axis through `centre` from ray `start` to ray `now`; null when a ray misses the turning plane. */
 export function turnAngle(now, start, centre, axis) {
@@ -59,4 +59,4 @@ export function turnAngle(now, start, centre, axis) {
   return Math.atan2(dot3(n, cross), dot3(u, v)) * 180 / Math.PI;
 }
 /** An angle to the nearest step of 5 degrees, -0 is 0. */
-export const snapAngle = deg => snapTo(deg, ANGLE_STEP);
+export const snapAngle = (deg, step = ANGLE_STEP) => snapTo(deg, step);

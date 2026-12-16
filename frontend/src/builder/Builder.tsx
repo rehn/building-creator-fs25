@@ -106,6 +106,12 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01);
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
   useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel]);
+  // the toolbar over the view: the steps of a move and a turn, wires, looking from the front, side or top
+  const [snapMove, setSnapMove] = useState(0.05), [snapAngle, setSnapAngle] = useState(5), [wire, setWire] = useState(false);
+  useEffect(() => { view.current?.setSnap(snapMove, snapAngle); }, [snapMove, snapAngle]);
+  useEffect(() => { view.current?.setWireframe(wire); }, [wire]);
+  // the tabs of the details panel for one chosen part
+  const [partTab, setPartTab] = useState<"part" | "shape" | "position" | "faces">("part");
   useEffect(() => { setEdit(null); setMeshSel([]); }, [chosen]);   // (choosing another part ends the editing)
   useEffect(() => { api.textures().then(setLibrary).catch(() => setLibrary([])); }, []);
   // the pictures of the textures the materials use, fetched once each and handed to the view
@@ -147,7 +153,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   }, []);
   const part = model.parts.find(p => p.id === chosen) ?? null;
   // mesh editing
-  const startEdit = () => { if (!part) return; if (part.shape !== "mesh") change(toMeshPart(model, part.id)); setEdit({ kind: "face" }); setMeshSel([]); };
+  const startEdit = () => { if (!part) return; if (part.shape !== "mesh") change(toMeshPart(model, part.id)); setEdit({ kind: "face" }); setMeshSel([]); setPartTab("shape"); };
   const stopEdit = () => { setEdit(null); setMeshSel([]); };
   const vertsOfChoice = (p: Part, kind: "vertex" | "face", ids: number[]) => kind === "vertex" ? ids : [...new Set(p.mesh!.f.filter(f => ids.includes(f.id)).flatMap(f => f.v))];
   const meshOp = (op: Parameters<typeof editMesh>[2], keep = true) => { if (!editPart) return; change(editMesh(model, editPart.id, op)); if (!keep) setMeshSel([]); };
@@ -513,6 +519,12 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           </>
         ) : part ? (
           <>
+            <div className="starttabs sub" role="tablist" aria-label={t("Part settings")}>
+              {([["part", t("Part")], ["shape", t("Shape")], ["position", t("Position")], ["faces", `${t("Faces")}`]] as const).map(([k, label]) => (
+                <button type="button" role="tab" key={k} className={"starttab" + (partTab === k ? " on" : "")} aria-selected={partTab === k} onClick={() => setPartTab(k)}>{label}{k === "faces" && <small> {partFaces(part).length}</small>}</button>
+              ))}
+            </div>
+            {partTab === "part" && <>
             <section className="hx-card" aria-label="Chosen part">
               <h3 className="hx-card-h" translate="no">{part.name}</h3>
               <label className="field">Name <input type="text" translate="no" maxLength={60} value={part.name} onChange={e => set({ name: e.target.value })} /></label>
@@ -532,6 +544,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <button type="button" className="danger" onClick={() => { change(removePart(model, part.id)); setChosen(null); setFace(null); }}>Delete</button>
               </div>
             </section>
+            </>}
+            {partTab === "shape" && <>
             {editPart && edit && (
               <section className="hx-card" aria-label="Mesh">
                 <h3 className="hx-card-h">{t("Edit mesh")}</h3>
@@ -565,6 +579,20 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <p className="hint">{t("Keys: Tab ends editing, 1 vertices, 2 faces, Ctrl+A chooses all, Delete removes the faces, Escape ends editing. The mesh changes when you let go of the arrow.")}</p>
               </section>
             )}
+            {part.shape === "mesh" && !editPart && (
+              <section className="hx-card" aria-label="Mesh">
+                <h3 className="hx-card-h">{t("Mesh")}</h3>
+                <p className="hint">{t("Vertices: {v}, faces: {f}", { v: part.mesh!.v.length / 3, f: part.mesh!.f.length })}</p>
+                <div className="row"><button type="button" onClick={startEdit}>{t("Edit mesh")}</button></div>
+              </section>
+            )}
+            {part.shape !== "mesh" && <section className="hx-card" aria-label="Size">
+              <h3 className="hx-card-h">{t("Size")}</h3>
+              {(part.shape === "sphere" ? (["r", "seg"] as const) : part.shape === "pipe" ? (["r", "t", "h", "seg"] as const) : part.shape === "bend" ? (["r", "t", "bendR", "bendA", "seg"] as const)
+                : part.shape === "cylinder" || part.shape === "cone" ? (["r", "h", "seg"] as const) : (["w", "h", "d"] as const)).map(field)}
+            </section>}
+            </>}
+            {partTab === "position" && <>
             <section className="hx-card" aria-label="Position">
               <h3 className="hx-card-h">{t("Position")}</h3>
               {(["x", "y", "z", "rotX", "rotY", "rotZ"] as const).map(field)}
@@ -573,11 +601,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               </div>
             </section>
             {toolsCard}
-            {part.shape !== "mesh" && <section className="hx-card" aria-label="Size">
-              <h3 className="hx-card-h">{t("Size")}</h3>
-              {(part.shape === "sphere" ? (["r", "seg"] as const) : part.shape === "pipe" ? (["r", "t", "h", "seg"] as const) : part.shape === "bend" ? (["r", "t", "bendR", "bendA", "seg"] as const)
-                : part.shape === "cylinder" || part.shape === "cone" ? (["r", "h", "seg"] as const) : (["w", "h", "d"] as const)).map(field)}
-            </section>}
+            </>}
+            {partTab === "faces" && <>
             <section className="hx-card" aria-label="Faces">
               <h3 className="hx-card-h">{t("Faces")}</h3>
               <p className="hint">Switch the view to Material, then click a face in it, or pick it here, to give it a material.</p>
@@ -605,6 +630,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 </label>
               )}
             </section>
+            </>}
           </>
         ) : (
           <section className="hx-card" aria-label="The prop">
@@ -616,9 +642,27 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
 
       <div className="modedit-stage">
         <canvas ref={canvas} aria-label="3D view of the parts" />
-        <div className="seg modedit-modes" role="group" aria-label={t("What a click in the view does")}>
-          <button type="button" aria-pressed={mode === "object"} title={t("Click a part to choose it, drag it to move it (shift: up and down). Drag an arrow to slide the choice along an axis and a ring to turn it about one")} onClick={() => setMode("object")}>Object</button>
-          <button type="button" aria-pressed={mode === "material"} title={t("Click a face to give it a material")} onClick={() => setMode("material")}>Material</button>
+        <div className="modedit-bar" role="toolbar" aria-label={t("View tools")}>
+          <div className="seg" role="group" aria-label={t("What a click in the view does")}>
+            <button type="button" aria-pressed={mode === "object"} title={t("Click a part to choose it, drag it to move it (shift: up and down). Drag an arrow to slide the choice along an axis and a ring to turn it about one")} onClick={() => setMode("object")}>Object</button>
+            <button type="button" aria-pressed={mode === "material"} title={t("Click a face to give it a material")} onClick={() => setMode("material")}>Material</button>
+          </div>
+          <button type="button" aria-pressed={!!editPart} disabled={!part} title={t("Change the part's own vertices and faces: extrude, inset, subdivide, move. A part that is not a mesh is made one (undo brings it back). Tab")} onClick={() => (editPart ? stopEdit() : startEdit())}>{t("Edit mesh")}</button>
+          <div className="seg" role="group" aria-label={t("Look from")}>
+            {([["front", t("Front")], ["side", t("Side")], ["top", t("Top")], ["corner", t("Corner")]] as const).map(([k, label]) => <button type="button" key={k} onClick={() => view.current?.setLook(k)}>{label}</button>)}
+            <button type="button" title={t("Look at everything")} onClick={() => view.current?.frame(model)}>{t("Frame all")}</button>
+          </div>
+          <button type="button" aria-pressed={wire} onClick={() => setWire(w => !w)}>{t("Wires")}</button>
+          <label className="bar-field">{t("Move step")}
+            <select value={snapMove} onChange={e => setSnapMove(Number(e.target.value))}>
+              {([[0, t("Free")], [0.01, "1 cm"], [0.05, "5 cm"], [0.1, "10 cm"], [0.25, "25 cm"], [0.5, "50 cm"], [1, "1 m"]] as const).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <label className="bar-field">{t("Turn step")}
+            <select value={snapAngle} onChange={e => setSnapAngle(Number(e.target.value))}>
+              {([[0, t("Free")], [1, "1°"], [5, "5°"], [15, "15°"], [45, "45°"], [90, "90°"]] as const).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
         </div>
       </div>
     </div>

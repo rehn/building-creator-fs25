@@ -3,7 +3,7 @@
 // three.js only; it knows nothing about the house editor. The model comes from model.mjs (partMesh gives each part's mesh).
 import * as THREE from "three";
 import { partMesh, partUv, faceOfTriangle, faceColor, faceMaterial } from "./model.mjs";
-import { rayPlane, dragTarget, rectsOverlap, screenRect, slideAlong, turnAngle, snapAngle } from "./drag.mjs";
+import { rayPlane, dragTarget, rectsOverlap, screenRect, slideAlong, turnAngle, snapAngle, SNAP, ANGLE_STEP } from "./drag.mjs";
 import { pivotOf, isHidden } from "./model.mjs";
 import { meshFaceIds } from "./mesh.mjs";
 
@@ -53,7 +53,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
   const handleMeshes = () => { const out = []; gizmo.traverse(c => { if (c.userData.handle && c.isMesh && c.visible && c.parent.visible) out.push(c); }); return out; };
   const look = {theta: 0.7, phi: 1.05, dist: 9, target: new THREE.Vector3(0, 1, 0)};
-  let meshes = [];
+  let meshes = [], snap = SNAP, angleStep = ANGLE_STEP, wire = false;   // (snap: the step of a move in metres, 0 = none; angleStep: of a turn in degrees)
   const textures = new Map();   // texture id -> THREE.Texture (setTexture)
 
   function place() {
@@ -90,7 +90,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
         const row = faceMaterial(model, part, face[start]), map = row && row.texture ? textures.get(row.texture.id) : null;
         geo.addGroup(start * 3, (t - start) * 3, mats.length);
         const rough = map?.userData.rough;   // (with a roughness map the map gives the shine, as in the export)
-        mats.push(new THREE.MeshStandardMaterial({...(map ? {map} : {color: faceColor(model, part, face[start])}), ...(map?.userData.normal ? {normalMap: map.userData.normal} : {}), ...(rough ? {roughnessMap: rough} : {}), roughness: rough ? 1 : 1 - (row ? row.smoothness : 0.3), metalness: row ? row.metalness : 0, envMapIntensity: 0.25 + 0.6 * (row ? row.smoothness : 0.3) ** 2}));
+        mats.push(new THREE.MeshStandardMaterial({wireframe: wire, ...(map ? {map} : {color: faceColor(model, part, face[start])}), ...(map?.userData.normal ? {normalMap: map.userData.normal} : {}), ...(rough ? {roughnessMap: rough} : {}), roughness: rough ? 1 : 1 - (row ? row.smoothness : 0.3), metalness: row ? row.metalness : 0, envMapIntensity: 0.25 + 0.6 * (row ? row.smoothness : 0.3) ** 2}));
         start = t;
       }
       const mesh = new THREE.Mesh(geo, mats);
@@ -279,14 +279,14 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   const dragHandle = (e, h) => {
     const r = rayOf(e).ray, now = {origin: r.origin.toArray(), dir: r.direction.toArray()};
     if (h.kind === "slide") {
-      h.by = slideAlong(now, h.start, h.centre, AXES[h.axis]);
+      h.by = slideAlong(now, h.start, h.centre, AXES[h.axis], snap);
       const d = AXES[h.axis].map(v => v * h.by);
       for (const w of h.was) w.m.position.copy(w.pos).add(new THREE.Vector3(...d));
       gizmo.position.set(...h.centre.map((v, i) => v + d[i]));
     } else {
       const a = turnAngle(now, h.start, h.centre, h.axis);
       if (a === null) return;
-      h.by = snapAngle(a);
+      h.by = snapAngle(a, angleStep);
       const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...AXES[h.axis]), h.by * Math.PI / 180), c = new THREE.Vector3(...h.centre);
       for (const w of h.was) { w.m.position.copy(w.pos).sub(c).applyQuaternion(q).add(c); w.m.quaternion.copy(q).multiply(w.quat); }
     }
@@ -300,7 +300,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const now = rayPlane(ray.ray.origin.toArray(), ray.ray.direction.toArray(), p.from, normal);
     if (!now) return;
     if (vertical !== p.vertical) { p.vertical = vertical; p.start = p.current || p.start; p.from = now; return; }   // (shift pressed or let go: carry on from here)
-    p.current = dragTarget(p.start, p.from, now, vertical);
+    p.current = dragTarget(p.start, p.from, now, vertical, snap);
     const mesh = meshes.find(m => m.userData.id === p.id);
     if (mesh) mesh.position.set(p.current[0], p.current[1] + p.h / 2, p.current[2]);
     // the other chosen parts go the same way
@@ -353,7 +353,15 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
 
   return {
     // A small picture for the project list (the server refuses a data URL over 300 KB, which a full-size canvas on a big or retina window is).
-    show, frame, setTexture, hasTexture, setMode: m => { mode = m === "material" ? "material" : "object"; gizmo.visible = gizmo.visible && mode === "object"; }, snapshot: () => {
+    show, frame, setTexture,
+    /** The steps a move and a turn snap to (metres, 0 = free; degrees, 0 = free) and whether the parts are drawn as wires: the toolbar's settings. */
+    setSnap(move, angle) { snap = Math.max(0, move); angleStep = Math.max(0, angle); },
+    setWireframe(on) { wire = !!on; if (shown) show(...shown); },
+    /** Looks at the project from "front" (along -z), "side" (from +x), "top" or "corner" (the start view), keeping the distance. */
+    setLook(name) {
+      const l = {front: [0, Math.PI / 2], side: [Math.PI / 2, Math.PI / 2], top: [0, 0.05], corner: [0.7, 1.05]}[name];
+      if (l) { look.theta = l[0]; look.phi = l[1]; render(); }
+    }, hasTexture, setMode: m => { mode = m === "material" ? "material" : "object"; gizmo.visible = gizmo.visible && mode === "object"; }, snapshot: () => {
       try {
         render();
         const W = 480, H = 300, c = document.createElement("canvas"); c.width = W; c.height = H;
