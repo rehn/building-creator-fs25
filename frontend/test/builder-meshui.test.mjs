@@ -24,3 +24,11 @@ test("edge mode: the card has Bevel and Loop cut, key 2 is edges, the view picks
   assert.match(view, /kind === "edge"/);
   assert.match(view, /meshEdges\(m\)/);
 });
+
+test("the edge card has bevel segments, and a loop cut leaves its new edges chosen for Slide back / Slide on", () => {
+  assert.match(builder, /bevelEdges\(m, meshSel, bevelBy, bevelSeg\)/);
+  assert.match(builder, /const doLoopCut/);
+  assert.match(builder, /setMeshSel\(loop\)/);
+  assert.match(builder, /slideEdges\(m, meshSel, slideBy\)/);
+  assert.match(builder, /slideEdges\(m, meshSel, -slideBy\)/);
+});

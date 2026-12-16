@@ -6,7 +6,7 @@ import { toMeshPart, editMesh, turnMatrix, addGroup, addMaterial, addPart, dupli
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
-import { loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -103,7 +103,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   // mesh editing (a mesh part chosen alone): vertices or faces to choose and change, see the mesh card
   const [edit, setEdit] = useState<{ kind: "vertex" | "edge" | "face" } | null>(null);
   const [meshSel, setMeshSel] = useState<number[]>([]);
-  const [bevelBy, setBevelBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01);
+  const [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01);
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
   useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel]);
   // the toolbar over the view: the steps of a move and a turn, wires, looking from the front, side or top
@@ -158,6 +158,13 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const vertsOfChoice = (p: Part, kind: "vertex" | "edge" | "face", ids: number[]) => kind === "vertex" ? ids : kind === "edge" ? [...new Set(ids.flatMap(edgeEnds))] : [...new Set(p.mesh!.f.filter(f => ids.includes(f.id)).flatMap(f => f.v))];
   const meshOp = (op: Parameters<typeof editMesh>[2], keep = true) => { if (!editPart) return; change(editMesh(model, editPart.id, op)); if (!keep) setMeshSel([]); };
   const setKind = (kind: "vertex" | "edge" | "face") => { setEdit({ kind }); setMeshSel([]); };
+  // a loop cut leaves its new edges chosen, so they can be slid at once
+  const doLoopCut = () => {
+    if (!editPart) return;
+    const loop: number[] = [];
+    change(editMesh(model, editPart.id, m => meshSel.reduce((acc, id) => { const r = loopCut(acc.mesh, id, cutCount); loop.push(...r.loop); return { mesh: r.mesh, made: { ...acc.made, ...r.made } }; }, { mesh: m, made: {} as Record<number, number> })));
+    setMeshSel(loop);
+  };
   const meshAll = () => editPart && edit && setMeshSel(edit.kind === "vertex" ? Array.from({ length: editPart.mesh!.v.length / 3 }, (_, i) => i) : edit.kind === "edge" ? meshEdges(editPart.mesh!).map(e => e.id) : editPart.mesh!.f.map(f => f.id));
   const meshDelete = () => { if (!editPart || !edit || !meshSel.length || edit.kind === "edge") return; const ids = edit.kind === "face" ? meshSel : editPart.mesh!.f.filter(f => f.v.some(v => meshSel.includes(v))).map(f => f.id); meshOp(m => deleteFaces(m, ids), false); };
   const editPick = useRef<(ids: number[], add: boolean) => void>(() => {});
@@ -572,9 +579,15 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 {edit.kind === "edge" ? (
                   <>
                     <label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label>
-                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelEdges(m, meshSel, bevelBy), false)}>{t("Bevel")}</button></div>
+                    <label className="field">{t("Bevel segments (1 = flat, more = round)")} <input type="number" step={1} min={1} max={16} value={bevelSeg} onChange={e => setBevelSeg(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label>
+                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelEdges(m, meshSel, bevelBy, bevelSeg), false)}>{t("Bevel")}</button></div>
                     <label className="field">{t("Loop cuts")} <input type="number" step={1} min={1} max={16} value={cutCount} onChange={e => setCutCount(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label>
-                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => meshSel.reduce((acc, id) => { const r = loopCut(acc.mesh, id, cutCount); return { mesh: r.mesh, made: { ...acc.made, ...r.made } }; }, { mesh: m, made: {} as Record<number, number> }), false)}>{t("Loop cut")}</button></div>
+                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={doLoopCut}>{t("Loop cut")}</button></div>
+                    <label className="field">{t("Slide by (m)")} <input type="number" step={0.01} min={0} value={slideBy} onChange={e => setSlideBy(Math.max(0, Number(e.target.value) || 0))} /></label>
+                    <div className="row">
+                      <button type="button" disabled={!meshSel.length} title={t("Slide the chosen edges along the edges across them; a loop cut leaves its new edges chosen")} onClick={() => meshOp(m => slideEdges(m, meshSel, -slideBy))}>{t("Slide back")}</button>
+                      <button type="button" disabled={!meshSel.length} title={t("Slide the chosen edges along the edges across them; a loop cut leaves its new edges chosen")} onClick={() => meshOp(m => slideEdges(m, meshSel, slideBy))}>{t("Slide on")}</button>
+                    </div>
                   </>
                 ) : edit.kind === "face" ? (
                   <>

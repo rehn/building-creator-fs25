@@ -7,5 +7,6 @@ export function deleteFaces(m: Mesh, fids: number[]): Mesh;
 export function subdivideFaces(m: Mesh, fids: number[]): MeshResult;
 export function flipFaces(m: Mesh, fids: number[]): Mesh;
 export function mergeVertices(m: Mesh, dist?: number): Mesh;
-export function loopCut(m: Mesh, edge: number, count?: number): MeshResult;
-export function bevelEdges(m: Mesh, edges: number[], width: number): MeshResult;
+export function loopCut(m: Mesh, edge: number, count?: number): MeshResult & { loop: number[] };
+export function bevelEdges(m: Mesh, edges: number[], width: number, segments?: number): MeshResult;
+export function slideEdges(m: Mesh, edges: number[], dist: number): Mesh;

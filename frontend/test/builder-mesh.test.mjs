@@ -163,3 +163,43 @@ test("bevel ignores an edge that is not between two faces, and a width too big i
   const m = bevelEdges(cube(), meshEdges(cube()).map(x => x.id), 50).mesh;
   assert.ok(closed(m));
 });
+
+/* ---------- a rounded bevel and sliding a loop cut (Lars, 2026-12-16) ---------- */
+import { slideEdges } from "../src/builder/meshEdit.mjs";
+
+test("a rounded bevel: the strip is `segments` quads, the profile bulges out towards the old edge, still closed", () => {
+  const m0 = cube(), id = meshEdges(m0)[0].id, flat = bevelEdges(m0, [id], 0.4, 1).mesh, round = bevelEdges(m0, [id], 0.4, 4).mesh;
+  assert.equal(round.f.length, flat.f.length + 3 + 2, "three more quads in the strip, and a small cap at each end where the curve leaves the straight edge of the end face");
+  assert.ok(closed(round), "closed");
+  assert.ok(volume(round) > volume(flat) && volume(round) < volume(m0), "between the chamfer and the sharp edge");
+  const all = bevelEdges(m0, meshEdges(m0).map(x => x.id), 0.3, 3).mesh;
+  assert.ok(closed(all), "all edges, closed");
+  const b = meshBounds(all); assert.deepEqual([b.min, b.max], [[-1, 0, -1], [1, 2, 1]]);
+  assert.ok(volume(all) < volume(m0) && volume(all) > volume(bevelEdges(m0, meshEdges(m0).map(x => x.id), 0.3, 1).mesh));
+});
+
+test("a rounded bevel along the top rim: closed, and the strips meet at the corners", () => {
+  const m0 = cube(), top = m0.f.find(f => faceNormal(m0, f).unit[1] > 0.99), ids = top.v.map((a, k) => edgeId(a, top.v[(k + 1) % 4])), m = bevelEdges(m0, ids, 0.3, 3).mesh;
+  assert.ok(closed(m));
+});
+
+test("loopCut tells which edges it made (the new loop), so they can be slid", () => {
+  const m0 = cube(), id = meshEdges(m0)[0].id, r = loopCut(m0, id, 1);
+  assert.equal(r.loop.length, 4);
+  const have = new Set(meshEdges(r.mesh).map(e => e.id));
+  assert.ok(r.loop.every(e => have.has(e)));
+  assert.equal(loopCut(m0, id, 2).loop.length, 8);
+});
+
+test("slide the loop: its vertices move along the edges across it, all the same way, the volume stays and the mesh stays closed", () => {
+  const m0 = cube(), vertical = meshEdges(m0).find(x => { const [a, b] = edgeEnds(x.id); return Math.abs(m0.v[a * 3 + 1] - m0.v[b * 3 + 1]) > 1; }).id;
+  const cut = loopCut(m0, vertical, 1), moved = slideEdges(cut.mesh, cut.loop, 0.3), ys = loop => [...new Set(loop.flatMap(edgeEnds))].map(i => moved.v[i * 3 + 1]);
+  const y = ys(cut.loop);
+  assert.ok(y.every(v => Math.abs(v - y[0]) < 1e-9) && Math.abs(Math.abs(y[0] - 1) - 0.3) < 1e-9, `all at the same height, 0.3 from the middle: ${y}`);
+  assert.ok(closed(moved)); near(volume(moved), volume(m0), "volume");
+  const back = slideEdges(moved, cut.loop, -0.3);
+  assert.deepEqual(back.v.map(v => Math.round(v * 1000) / 1000), cut.mesh.v.map(v => Math.round(v * 1000) / 1000), "the other way brings it back");
+  const far = slideEdges(cut.mesh, cut.loop, 50), y2 = ys2(far);
+  function ys2(mm) { return [...new Set(cut.loop.flatMap(edgeEnds))].map(i => mm.v[i * 3 + 1]); }
+  assert.ok(y2.every(v => v >= 0 && v <= 2), "held inside the edge it slides along");
+});
