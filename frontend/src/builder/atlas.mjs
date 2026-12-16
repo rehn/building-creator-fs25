@@ -74,7 +74,7 @@ export function partAtlasUv(model, part, layout) {
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 
 /**
- * The atlas's three pictures as RGBA (Uint8ClampedArray width * height * 4 each: diffuse, normal, specular). load(textureId) -> {size, diffuse, normal} (square RGBA maps) or null: a texture that cannot be had is plain grey. Specular is made from each row's material (R smoothness, G 255 no baked occlusion, B metalness: the game's baseShader getSpecular); a texture's stored specular map is not used. A texture is sampled to the atlas's width (nearest) and repeated up the row.
+ * The atlas's three pictures as RGBA (Uint8ClampedArray width * height * 4 each: diffuse, normal, specular). load(textureId) -> {size, diffuse, normal, rough?} (square RGBA maps; rough: a roughness map in the red channel, which then gives the shine) or null: a texture that cannot be had is plain grey. Specular is made from each row's material (R smoothness, G 255 no baked occlusion, B metalness: the game's baseShader getSpecular); a texture's stored specular map is not used. A texture is sampled to the atlas's width (nearest) and repeated up the row.
  * (square RGBA maps) or null: a texture that cannot be had is plain grey. A texture is sampled to the atlas's width (nearest) and repeated up the row.
  */
 export function atlasPixels(layout, load) {
@@ -88,7 +88,8 @@ export function atlasPixels(layout, load) {
       if (r.kind === "color") { out.diffuse.set([...hex(r.color), 255], o); continue; }
       if (!t) continue;   // (grey)
       const ly = ((y - r.y) % W + W) % W, sx = Math.floor(x * t.size / W), sy = Math.floor(ly * t.size / W), s = (sy * t.size + sx) * 4;
-      for (const k of ["diffuse", "normal"]) out[k].set(t[k].subarray(s, s + 4), o);   // (a saved texture's own specular is not used: the material's shine is)
+      for (const k of ["diffuse", "normal"]) out[k].set(t[k].subarray(s, s + 4), o);
+      if (t.rough) out.specular[o] = 255 - t.rough[s];   // (a photographed material has its own roughness map: the shine is 1 - roughness, the row's shine is not used)   // (a saved texture's own specular is not used: the material's shine is)
     }
   }
   return out;

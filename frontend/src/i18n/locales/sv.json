@@ -1288,5 +1288,20 @@
   "New ball": "Ny boll",
   "New pipe": "Nytt rör",
   "New bent pipe": "Nytt böjt rör",
-  "Left panel": "Vänster panel"
+  "Left panel": "Vänster panel",
+  "Realistic materials": "Realistiska material",
+  "A photographed material (ambientCG, CC0): its picture, bumps and shine come from the material's own maps, so the colour and shine above are not used.": "Ett fotograferat material (ambientCG, CC0): bild, ojämnheter och glans kommer från materialets egna kartor, så färgen och glansen ovan används inte.",
+  "Concrete, smooth": "Betong, slät",
+  "Concrete, rough": "Betong, grov",
+  "Bricks, old": "Tegel, gammalt",
+  "Bricks, red": "Tegel, rött",
+  "Wood": "Trä",
+  "Planks, weathered": "Plankor, vittrade",
+  "Planks, painted": "Plankor, målade",
+  "Metal, worn": "Metall, sliten",
+  "Metal, brushed": "Metall, borstad",
+  "Corrugated steel": "Korrugerad plåt",
+  "Rust": "Rost",
+  "Rock": "Sten",
+  "Tiles": "Kakel"
 }

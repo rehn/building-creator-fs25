@@ -7,7 +7,8 @@ import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
-import { loadDiffuse } from "@/lib/textureMaps";
+import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
+import { CG_MATERIALS, cgTextureId, parseCgTextureId } from "./cgMaterials.mjs";
 import { SURFACE_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextureMeters } from "./surfaceTextures.mjs";
 import { RangeField } from "@/components/RangeField";
 import { TreeRow } from "@/components/TreeRow";
@@ -106,7 +107,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
       const id = m.texture?.id;
       if (!id || asked.current.has(id)) continue;
       asked.current.add(id);
-      loadDiffuse(id).then(d => { view.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(() => asked.current.delete(id));
+      (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough })) : loadDiffuse(id)).then(d => { view.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(() => asked.current.delete(id));
     }
   }, [model.materials]);
 
@@ -306,12 +307,16 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               </div>
               <label className="field">Texture
                 <select value={m.texture ? (parseSurfaceTextureId(m.texture.id) ? "surface:" + parseSurfaceTextureId(m.texture.id)!.kind : m.texture.id) : ""} onChange={e => {
-                  const v = e.target.value, fit = m.texture?.fit ?? false, tx = library.find(x => x.id === v);
+                  const v = e.target.value, fit = m.texture?.fit ?? false, tx = library.find(x => x.id === v), cg = parseCgTextureId(v);
+                  if (cg) { change(updateMaterial(model, m.id, { texture: { id: v, meters: cg.meters, fit }, metalness: cg.metalness })); return; }   // (a realistic material comes with the metal it has)
                   const texture = v.startsWith("surface:") ? { id: surfaceTextureId(v.slice(8), m.color), meters: surfaceTextureMeters(v.slice(8)), fit } : tx ? { id: tx.id, meters: tx.meters, fit } : null;
                   change(updateMaterial(model, m.id, { texture }));
                 }}>
                   <option value="">Colour only</option>
-                  {m.texture && !parseSurfaceTextureId(m.texture.id) && !library.some(x => x.id === m.texture!.id) && <option value={m.texture.id}>{"A texture that is gone"}</option>}
+                  {m.texture && !parseSurfaceTextureId(m.texture.id) && !parseCgTextureId(m.texture.id) && !library.some(x => x.id === m.texture!.id) && <option value={m.texture.id}>{"A texture that is gone"}</option>}
+                  <optgroup label={t("Realistic materials")}>
+                    {CG_MATERIALS.map(c => <option key={c.asset} value={cgTextureId(c.asset)}>{t(c.label)}</option>)}
+                  </optgroup>
                   <optgroup label={t("Surfaces of the buildings")}>
                     {SURFACE_TEXTURES.map(s => <option key={s.kind} value={"surface:" + s.kind}>{t(s.label)}</option>)}
                   </optgroup>
@@ -319,7 +324,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 </select>
               </label>
               {m.texture && parseSurfaceTextureId(m.texture.id) && <p className="hint">The colour above is the colour of this surface.</p>}
-              <RangeField key={`${m.id}-smooth`} label="Shine (0 matt, 1 glossy)" unit="" step={0.05} min={0} max={1} value={m.smoothness} onCommit={v => change(updateMaterial(model, m.id, { smoothness: v }))} />
+              {m.texture && parseCgTextureId(m.texture.id) && <p className="hint">{t("A photographed material (ambientCG, CC0): its picture, bumps and shine come from the material's own maps, so the colour and shine above are not used.")}</p>}
+              {!(m.texture && parseCgTextureId(m.texture.id)) && <RangeField key={`${m.id}-smooth`} label="Shine (0 matt, 1 glossy)" unit="" step={0.05} min={0} max={1} value={m.smoothness} onCommit={v => change(updateMaterial(model, m.id, { smoothness: v }))} />}
               <RangeField key={`${m.id}-metal`} label="Metal (0 none, 1 bare metal)" unit="" step={0.05} min={0} max={1} value={m.metalness} onCommit={v => change(updateMaterial(model, m.id, { metalness: v }))} />
               {m.texture && <label className="check"><input type="checkbox" checked={m.texture.fit} onChange={e => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: m.texture!.meters, fit: e.target.checked } }))} /> Fit to face (the picture once over the whole face)</label>}
               {m.texture && !m.texture.fit && <RangeField key={`${m.id}-meters`} label="Size of one repeat, in metres" step={0.05} min={0.05} max={10} value={m.texture.meters} onCommit={v => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: v, fit: false } }))} />}
