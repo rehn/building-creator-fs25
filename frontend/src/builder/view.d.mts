@@ -2,7 +2,7 @@ import type { BuilderProject } from "./model.mjs";
 export interface BuilderView {
   show(model: BuilderProject, selectedId: number | number[] | null, selectedFace?: string | null): void;
   frame(model: BuilderProject): void;
-  setTexture(id: string, picture: { width: number; height: number; rgba: Uint8Array | Uint8ClampedArray }): void;
+  setTexture(id: string, picture: { width: number; height: number; rgba: Uint8Array | Uint8ClampedArray; normal?: Uint8Array | Uint8ClampedArray; rough?: Uint8Array | Uint8ClampedArray }): void;
   hasTexture(id: string): boolean;
   /** "object": a click chooses a part and a drag moves it; "material": a click chooses a face of a part. */
   setMode(mode: "object" | "material"): void;

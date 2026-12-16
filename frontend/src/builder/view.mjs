@@ -88,7 +88,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
         if (t < face.length && face[t] === face[start]) continue;
         const row = faceMaterial(model, part, face[start]), map = row && row.texture ? textures.get(row.texture.id) : null;
         geo.addGroup(start * 3, (t - start) * 3, mats.length);
-        mats.push(new THREE.MeshStandardMaterial({...(map ? {map} : {color: faceColor(model, part, face[start])}), roughness: 1 - (row ? row.smoothness : 0.3), metalness: row ? row.metalness : 0, envMapIntensity: 0.25 + 0.6 * (row ? row.smoothness : 0.3) ** 2}));
+        const rough = map?.userData.rough;   // (with a roughness map the map gives the shine, as in the export)
+        mats.push(new THREE.MeshStandardMaterial({...(map ? {map} : {color: faceColor(model, part, face[start])}), ...(map?.userData.normal ? {normalMap: map.userData.normal} : {}), ...(rough ? {roughnessMap: rough} : {}), roughness: rough ? 1 : 1 - (row ? row.smoothness : 0.3), metalness: row ? row.metalness : 0, envMapIntensity: 0.25 + 0.6 * (row ? row.smoothness : 0.3) ** 2}));
         start = t;
       }
       const mesh = new THREE.Mesh(geo, mats);
@@ -117,13 +118,20 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
 
   /** A texture to draw faces with: the picture as RGBA (top row first, as a DDS decodes), repeating. Call show() again afterwards. */
-  function setTexture(id, {width, height, rgba}) {
-    const flipped = new Uint8Array(width * height * 4);
-    for (let y = 0; y < height; y++) flipped.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), (height - 1 - y) * width * 4);   // (v goes up, a picture's first row is its top)
-    const tex = new THREE.DataTexture(flipped, width, height, THREE.RGBAFormat);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
-    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); tex.needsUpdate = true;
-    textures.get(id)?.dispose(); textures.set(id, tex);
+  function setTexture(id, {width, height, rgba, normal, rough}) {
+    const make = pixels => {
+      const flipped = new Uint8Array(width * height * 4);
+      for (let y = 0; y < height; y++) flipped.set(pixels.subarray(y * width * 4, (y + 1) * width * 4), (height - 1 - y) * width * 4);   // (v goes up, a picture's first row is its top)
+      const tex = new THREE.DataTexture(flipped, width, height, THREE.RGBAFormat);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); tex.needsUpdate = true;
+      return tex;
+    };
+    const tex = make(rgba);
+    if (normal) tex.userData.normal = make(normal);   // (a realistic material: its normal and roughness maps go with the picture)
+    if (rough) tex.userData.rough = make(rough);
+    const old = textures.get(id); old?.dispose(); old?.userData.normal?.dispose(); old?.userData.rough?.dispose();
+    textures.set(id, tex);
   }
   const hasTexture = id => textures.has(id);
 
@@ -291,7 +299,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("wheel", wheel); if (ro) ro.disconnect();
       for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
-      for (const t of textures.values()) t.dispose();
+      for (const t of textures.values()) { t.dispose(); t.userData.normal?.dispose(); t.userData.rough?.dispose(); }
       envRT.dispose();
       renderer.dispose();
     },
