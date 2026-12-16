@@ -97,3 +97,69 @@ test("cleanMesh: keeps a good mesh, drops faces with a bad index or fewer than 3
   assert.equal(cleanMesh({v: Array(3 * 5000).fill(0), f: []}).v.length / 3, 2000);
   assert.ok(m.next > 1, "the next free face id");
 });
+
+/* ---------- edges, loop cut, bevel (Lars, 2026-12-16) ---------- */
+import { edgeId, edgeEnds, meshEdges } from "../src/builder/mesh.mjs";
+import { loopCut, bevelEdges } from "../src/builder/meshEdit.mjs";
+
+const closed = m => { const e = new Map(); for (const f of m.f) f.v.forEach((a, k) => { const key = `${a}>${f.v[(k + 1) % f.v.length]}`; e.set(key, (e.get(key) || 0) + 1); }); return [...e.entries()].every(([k, c]) => { const [a, b] = k.split(">"); return c === 1 && e.get(`${b}>${a}`) === 1; }); };
+const volume = m => { let v = 0; for (const f of m.f) for (let k = 1; k < f.v.length - 1; k++) { const p = i => [m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]], a = p(f.v[0]), b = p(f.v[k]), c = p(f.v[k + 1]); v += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; } return v; };
+
+test("edge ids: a pair of vertex numbers as one number, either order, and back", () => {
+  assert.equal(edgeId(3, 7), edgeId(7, 3));
+  assert.deepEqual(edgeEnds(edgeId(7, 3)), [3, 7]);
+});
+
+test("meshEdges: each edge once with the faces on it (a cube has 12, each between two faces)", () => {
+  const m = cube(), e = meshEdges(m);
+  assert.equal(e.length, 12);
+  assert.ok(e.every(x => x.faces.length === 2));
+  assert.deepEqual(e.map(x => x.id), [...new Set(e.map(x => x.id))]);
+});
+
+test("loop cut: an edge of a cube cuts the ring of 4 faces round it: 4 new vertices, 4 more faces, still closed, the same volume", () => {
+  const m0 = cube(), id = meshEdges(m0).find(x => { const [a, b] = edgeEnds(x.id); return Math.abs(m0.v[a * 3 + 1] - m0.v[b * 3 + 1]) > 1; }).id;   // a vertical edge: the ring runs round the sides
+  const r = loopCut(m0, id, 1), m = r.mesh;
+  assert.equal(m.v.length / 3, 8 + 4); assert.equal(m.f.length, 6 + 4);
+  assert.ok(closed(m), "closed"); near(volume(m), volume(m0), "volume");
+  assert.equal(Object.keys(r.made).length, 4);
+  const ys = [...Array(m.v.length / 3)].map((_, i) => m.v[i * 3 + 1]).filter(y => y > 0 && y < 2);
+  assert.equal(ys.length, 4); assert.ok(ys.every(y => Math.abs(y - 1) < 1e-9), "in the middle");
+});
+
+test("loop cut with 2 cuts splits each face of the ring in 3, evenly; the ring stops at a face that is not a quad", () => {
+  const m0 = cube(), id = meshEdges(m0)[0].id, m = loopCut(m0, id, 2).mesh;
+  assert.equal(m.f.length, 6 + 8); assert.ok(closed(m)); near(volume(m), volume(m0), "volume");
+  const tri = { v: [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1], f: [{ id: 1, v: [0, 1, 3, 2] }, { id: 2, v: [0, 2, 4] }], next: 3 };
+  const r = loopCut(tri, edgeId(0, 1), 1).mesh;
+  assert.equal(r.f.length, 3, "only the quad is cut");
+});
+
+test("bevel one edge of a cube: a strip of one quad, the two end faces get a corner each; closed, a little less volume", () => {
+  const m0 = cube(), id = meshEdges(m0)[0].id, r = bevelEdges(m0, [id], 0.2), m = r.mesh;
+  assert.equal(m.f.length, 7); assert.equal(m.v.length / 3, 10);
+  assert.ok(closed(m), "closed"); assert.ok(volume(m) < volume(m0) && volume(m) > volume(m0) - 0.2 * 0.2 / 2 * 2 - 1e-9, "a wedge of 0.2 x 0.2 / 2 x 2 m is cut off");
+  assert.equal(Object.keys(r.made).length, 1);
+});
+
+test("bevel all 12 edges of a cube: the chamfered cube, 24 vertices and 26 faces (6 + 12 strips + 8 corners), closed", () => {
+  const m0 = cube(), m = bevelEdges(m0, meshEdges(m0).map(x => x.id), 0.2).mesh;
+  assert.equal(m.v.length / 3, 24); assert.equal(m.f.length, 26); assert.ok(closed(m));
+  assert.ok(volume(m) < volume(m0));
+  const b = meshBounds(m); assert.deepEqual([b.min, b.max], [[-1, 0, -1], [1, 2, 1]]);
+});
+
+test("bevel the four edges round the top face: the top shrinks, a strip runs round it", () => {
+  const m0 = cube(), top = m0.f.find(f => faceNormal(m0, f).unit[1] > 0.99), ids = top.v.map((a, k) => edgeId(a, top.v[(k + 1) % 4])), m = bevelEdges(m0, ids, 0.25).mesh;
+  assert.ok(closed(m));
+  assert.equal(m.f.length, 6 + 4, "four strips that meet at the corners, no gap to fill");
+  const t = m.f.find(f => faceNormal(m, f).unit[1] > 0.99), xs = t.v.map(i => m.v[i * 3]);
+  assert.ok(Math.max(...xs) - Math.min(...xs) < 2 - 0.4, "the top is smaller");
+});
+
+test("bevel ignores an edge that is not between two faces, and a width too big is held back", () => {
+  const open = { v: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], f: [{ id: 1, v: [0, 1, 2, 3] }], next: 2 };
+  assert.equal(bevelEdges(open, [edgeId(0, 1)], 0.2).mesh.f.length, 1);
+  const m = bevelEdges(cube(), meshEdges(cube()).map(x => x.id), 50).mesh;
+  assert.ok(closed(m));
+});

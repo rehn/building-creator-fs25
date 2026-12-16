@@ -5,11 +5,11 @@ import * as THREE from "three";
 import { partMesh, partUv, faceOfTriangle, faceColor, faceMaterial } from "./model.mjs";
 import { rayPlane, dragTarget, rectsOverlap, screenRect, slideAlong, turnAngle, snapAngle, SNAP, ANGLE_STEP } from "./drag.mjs";
 import { pivotOf, isHidden } from "./model.mjs";
-import { meshFaceIds } from "./mesh.mjs";
+import { meshFaceIds, meshEdges, edgeEnds } from "./mesh.mjs";
 
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
  * (in mode "object" no face: the part only; {add} is true with shift or ctrl held: the part is added to the choice or taken out of it); onSelect(ids, add) is told which parts a rectangle dragged
- * over empty space with shift or ctrl held took in; onSlide(ids, [dx, dy, dz]) and onTurn(ids, axis, degrees, pivot) are told what the handles at the middle of the choice did (arrows slide along an axis, rings turn about one); edit (the 4th argument of show: {kind: "vertex" | "face", sel: ids} for the one chosen part, a mesh part) draws its vertices and edges and picks vertices or faces instead of parts: onEditPick(ids, add) is told what a click or a rectangle took, onEditSlide([dx, dy, dz]) how far the arrow handle moved the choice (world axes); selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
+ * over empty space with shift or ctrl held took in; onSlide(ids, [dx, dy, dz]) and onTurn(ids, axis, degrees, pivot) are told what the handles at the middle of the choice did (arrows slide along an axis, rings turn about one); edit (the 4th argument of show: {kind: "vertex" | "edge" | "face", sel: ids (an edge is an edgeId)} for the one chosen part, a mesh part) draws its vertices and edges and picks vertices or faces instead of parts: onEditPick(ids, add) is told what a click or a rectangle took, onEditSlide([dx, dy, dz]) how far the arrow handle moved the choice (world axes); selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
 export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}, onEditPick = () => {}, onEditSlide = () => {}} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -126,7 +126,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   // mesh editing: the vertices (points), the edges (lines) and the chosen faces (a tint) of the part, as children of its mesh so they are placed and turned with it
   const vertsOf = (part, edit) => {
     const f = part.mesh.f, set = new Set();
-    if (edit.kind === "face") { for (const q of f) if (edit.sel.includes(q.id)) q.v.forEach(i => set.add(i)); } else edit.sel.forEach(i => set.add(i));
+    if (edit.kind === "face") { for (const q of f) if (edit.sel.includes(q.id)) q.v.forEach(i => set.add(i)); }
+    else if (edit.kind === "edge") edit.sel.forEach(id => edgeEnds(id).forEach(i => set.add(i)));
+    else edit.sel.forEach(i => set.add(i));
     return set;
   };
   const toObject = (part, m, i) => new THREE.Vector3(m.v[i * 3], m.v[i * 3 + 1] - part.h / 2, m.v[i * 3 + 2]);   // (the mesh is drawn with its middle at the object's origin)
@@ -142,6 +144,13 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lines, 3));
     const edges = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({color: 0x222222, depthTest: false, transparent: true, opacity: 0.55}));
     edges.renderOrder = 7; edges.raycast = () => {}; o.add(edges);
+    if (edit.kind === "edge" && edit.sel.length) {   // (the chosen edges, in the colour of the choice)
+      const hot = [];
+      for (const id of edit.sel) { const [a, b] = edgeEnds(id); if (a * 3 + 2 < pos.length && b * 3 + 2 < pos.length) hot.push(pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2], pos[b * 3], pos[b * 3 + 1], pos[b * 3 + 2]); }
+      const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.Float32BufferAttribute(hot, 3));
+      const chosenEdges = new THREE.LineSegments(hg, new THREE.LineBasicMaterial({color: 0xe87722, depthTest: false, transparent: true}));
+      chosenEdges.renderOrder = 9; chosenEdges.raycast = () => {}; o.add(chosenEdges);
+    }
     if (edit.kind === "face") {
       const tri = [];
       for (const f of m.f) if (edit.sel.includes(f.id)) for (let k = 1; k < f.v.length - 1; k++) for (const i of [f.v[0], f.v[k], f.v[k + 1]]) tri.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
@@ -166,7 +175,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const part = editObj.userData.part, m = part.mesh, r = rectOf(a, b), out = [];
     editObj.updateMatrixWorld(true);
     const at = i => screenOf(editObj.localToWorld(toObject(part, m, i)));
-    if (shown[3].kind === "vertex") { for (let i = 0; i < m.v.length / 3; i++) { const s = at(i); if (!s.behind && s.x >= r.x0 && s.x <= r.x1 && s.y >= r.y0 && s.y <= r.y1) out.push(i); } return out; }
+    const inRect = s => !s.behind && s.x >= r.x0 && s.x <= r.x1 && s.y >= r.y0 && s.y <= r.y1;
+    if (shown[3].kind === "vertex") { for (let i = 0; i < m.v.length / 3; i++) if (inRect(at(i))) out.push(i); return out; }
+    if (shown[3].kind === "edge") { for (const e of meshEdges(m)) if (edgeEnds(e.id).every(i => inRect(at(i)))) out.push(e.id); return out; }
     for (const f of m.f) {
       const pts = f.v.map(at), cx = pts.reduce((s, q) => s + q.x, 0) / pts.length, cy = pts.reduce((s, q) => s + q.y, 0) / pts.length;
       if (!pts.some(q => q.behind) && cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1) out.push(f.id);
@@ -180,6 +191,18 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     if (shown[3].kind === "vertex") {
       let best = null, bestD = 12;
       for (let i = 0; i < m.v.length / 3; i++) { const s = screenOf(editObj.localToWorld(toObject(part, m, i))); if (s.behind) continue; const d = Math.hypot(s.x - e.clientX, s.y - e.clientY); if (d < bestD) { best = i; bestD = d; } }
+      return best;
+    }
+    if (shown[3].kind === "edge") {   // (the edge whose line on the screen is nearest the click, within 8 px)
+      let best = null, bestD = 8;
+      const sc = i => screenOf(editObj.localToWorld(toObject(part, m, i)));
+      for (const ed of meshEdges(m)) {
+        const [a, b] = edgeEnds(ed.id), p = sc(a), q = sc(b);
+        if (p.behind || q.behind) continue;
+        const dx = q.x - p.x, dy = q.y - p.y, len2 = dx * dx + dy * dy, t = len2 ? Math.max(0, Math.min(1, ((e.clientX - p.x) * dx + (e.clientY - p.y) * dy) / len2)) : 0;
+        const d = Math.hypot(p.x + t * dx - e.clientX, p.y + t * dy - e.clientY);
+        if (d < bestD) { best = ed.id; bestD = d; }
+      }
       return best;
     }
     const hit = rayOf(e).intersectObject(editObj, false)[0];
