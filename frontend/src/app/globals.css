@@ -535,6 +535,8 @@ button.menu-item:disabled { opacity: .5; cursor: default; }
 .modplan-note { position: absolute; left: 12px; top: 8px; margin: 0; }
 .modedit .tree .twarn { margin-left: 4px; flex: none; cursor: help; color: var(--accent); font-size: 15px; line-height: 1; }
 .modedit .tree .tadd { margin-left: 4px; padding: 2px 8px; font-size: 13px; flex: none; }
+.modedit .tree .teye { margin-left: 2px; padding: 2px 4px; flex: none; display: inline-flex; align-items: center; color: var(--muted, inherit); }
+.modedit .tree .teye[aria-pressed="false"] { opacity: .5; }
 .modedit .tree .tbtn small { color: var(--muted); font-weight: 400; }
 .modedit .tree .caret[aria-hidden] { display: inline-block; height: 1px; }
 .mtree-menu { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
