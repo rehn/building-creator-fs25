@@ -33,3 +33,9 @@ test("in the atlas a material with a roughness map gets its shine from the map (
   const o = ((t.y + 1) * L.width + 1) * 4;
   assert.deepEqual([...px.specular.slice(o, o + 4)], [204, 255, 128, 255], "R = 255 * (1 - 51/255), G no occlusion, B the row's metal");
 });
+
+test("the view gives its textures a userData of their own (three r128's Texture has none; a browser check found the realistic materials failing to load without it)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/builder/view.mjs", import.meta.url), "utf8");
+  assert.match(src, /tex\.userData = \{\}/);
+});
