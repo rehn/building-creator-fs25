@@ -1281,5 +1281,12 @@
   "Show": "Visa",
   "Hide": "Dölj",
   "New group": "Ny grupp",
-  "New group from the choice": "Ny grupp av valet"
+  "New group from the choice": "Ny grupp av valet",
+  "New box": "Ny låda",
+  "New cylinder": "Ny cylinder",
+  "New cone": "Ny kon",
+  "New ball": "Ny boll",
+  "New pipe": "Nytt rör",
+  "New bent pipe": "Nytt böjt rör",
+  "Left panel": "Vänster panel"
 }
