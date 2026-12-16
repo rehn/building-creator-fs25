@@ -31,11 +31,14 @@ test("a box turned into a mesh looks the same: same size, same place, the materi
 test("any shape can be made a mesh: a cylinder keeps its look, its faces (side, top ...) their materials", () => {
   let m = addMaterial(sanitize({}), {name: "Red", color: "#ff0000"}); m = addPart(m, {shape: "cylinder", r: 0.5, h: 2, seg: 8}); m = setFaceMaterial(m, 1, "top", 1);
   const p = toMeshPart(m, 1).parts[0], g0 = partMesh(m.parts[0]), g1 = partMesh(p);
-  assert.equal(g1.i.length, g0.i.length, "the same number of triangles");
+  assert.equal(p.mesh.f.length, 8 + 2, "8 quads on the side and ONE polygon for each end, not a fan of triangles");
+  assert.equal(p.mesh.f.filter(f => f.v.length === 8).length, 2);
+  const area = g => { let a = 0; for (let t = 0; t < g.i.length; t += 3) { const [i, j, k] = [g.i[t], g.i[t + 1], g.i[t + 2]].map(q => [g.p[q * 3], g.p[q * 3 + 1], g.p[q * 3 + 2]]), u = j.map((x, c) => x - i[c]), w = k.map((x, c) => x - i[c]); a += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return a; };
+  assert.ok(Math.abs(area(g0) - area(g1)) / area(g0) < 0.01, "the same surface (the mesh keeps millimetres)");
   const a = bounds(g0), b = bounds(g1);
   for (let k = 0; k < 3; k++) { near(a.lo[k], b.lo[k], "min"); near(a.hi[k], b.hi[k], "max"); }
-  const withRed = faceOfTriangle(p).filter(f => p.faces[f] === 1).length;
-  assert.equal(withRed, 8, "the 8 triangles of the top");
+  assert.equal(Object.values(p.faces).filter(x => x === 1).length, 1, "the top is one face with the material");
+  assert.equal(faceOfTriangle(p).filter(f => p.faces[f] === 1).length, 6, "a polygon of 8 corners is 6 triangles");
 });
 
 test("editing keeps the part where it was: what was not moved stays where it is in the world, also for a turned part", () => {

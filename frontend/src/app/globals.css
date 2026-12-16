@@ -558,3 +558,7 @@ button.menu-item:disabled { opacity: .5; cursor: default; }
   .modedit > .hx-details { border-right: 0; }
   .modedit-stage { height: 56vh; }
 }
+
+.meshop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0; }
+.meshop label.field { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
+.meshop input[type="number"] { width: 64px; }

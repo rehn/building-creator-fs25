@@ -6,7 +6,7 @@ import { toMeshPart, editMesh, turnMatrix, addGroup, addMaterial, addPart, dupli
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
-import { slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -597,23 +597,22 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                       <button type="button" aria-pressed={edgeHandle === "slide"} title={t("One arrow that slides a loop of edges (after a loop cut) along the faces")} onClick={() => setEdgeHandle("slide")}>{t("Slide a loop")}</button>
                       <button type="button" aria-pressed={edgeHandle === "axes"} title={t("The three arrows of the axes")} onClick={() => setEdgeHandle("axes")}>{t("Move on axes")}</button>
                     </div>
+                    <div className="meshop">
                     <label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label>
-                    <label className="field">{t("Bevel segments (1 is flat, more is round)")} <input type="number" step={1} min={1} max={16} value={bevelSeg} onChange={e => setBevelSeg(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label>
-                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelEdges(m, meshSel, bevelBy, bevelSeg), false)}>{t("Bevel")}</button></div>
-                    <label className="field">{t("Loop cuts")} <input type="number" step={1} min={1} max={16} value={cutCount} onChange={e => setCutCount(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label>
-                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={doLoopCut}>{t("Loop cut")}</button></div>
+                    <label className="field" title={t("One segment is flat, more are round")}>{t("Segments")} <input type="number" step={1} min={1} max={16} value={bevelSeg} onChange={e => setBevelSeg(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label>
+                    <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelEdges(m, meshSel, bevelBy, bevelSeg), false)}>{t("Bevel")}</button>
+                    </div>
+                    <div className="meshop"><label className="field">{t("Loop cuts")} <input type="number" step={1} min={1} max={16} value={cutCount} onChange={e => setCutCount(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label><button type="button" disabled={!meshSel.length} onClick={doLoopCut}>{t("Loop cut")}</button></div>
+                    <div className="meshop">
                     <label className="field">{t("Slide by (m)")} <input type="number" step={0.01} min={0} value={slideBy} onChange={e => setSlideBy(Math.max(0, Number(e.target.value) || 0))} /></label>
-                    <div className="row">
                       <button type="button" disabled={!meshSel.length} title={t("Slide the chosen edges along the edges across them. A loop cut leaves its new edges chosen")} onClick={() => meshOp(m => slideEdges(m, meshSel, -slideBy))}>{t("Slide back")}</button>
                       <button type="button" disabled={!meshSel.length} title={t("Slide the chosen edges along the edges across them. A loop cut leaves its new edges chosen")} onClick={() => meshOp(m => slideEdges(m, meshSel, slideBy))}>{t("Slide on")}</button>
                     </div>
                   </>
                 ) : edit.kind === "face" ? (
                   <>
-                    <label className="field">{t("Extrude by (m)")} <input type="number" step={0.05} value={extrudeBy} onChange={e => setExtrudeBy(Number(e.target.value) || 0)} /></label>
-                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => extrudeFaces(m, meshSel, extrudeBy))}>{t("Extrude")}</button></div>
-                    <label className="field">{t("Inset by (m)")} <input type="number" step={0.05} min={0} value={insetBy} onChange={e => setInsetBy(Math.max(0, Number(e.target.value) || 0))} /></label>
-                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => insetFaces(m, meshSel, insetBy))}>{t("Inset")}</button></div>
+                    <div className="meshop"><label className="field">{t("Extrude by (m)")} <input type="number" step={0.05} value={extrudeBy} onChange={e => setExtrudeBy(Number(e.target.value) || 0)} /></label><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => extrudeFaces(m, meshSel, extrudeBy))}>{t("Extrude")}</button></div>
+                    <div className="meshop"><label className="field">{t("Inset by (m)")} <input type="number" step={0.05} min={0} value={insetBy} onChange={e => setInsetBy(Math.max(0, Number(e.target.value) || 0))} /></label><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => insetFaces(m, meshSel, insetBy))}>{t("Inset")}</button></div>
                     <div className="row">
                       <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => subdivideFaces(m, meshSel))}>{t("Subdivide")}</button>
                       <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => flipFaces(m, meshSel))}>{t("Flip")}</button>
@@ -621,10 +620,9 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   </>
                 ) : (
                   <>
-                    <label className="field">{t("Weld closer than (m)")} <input type="number" step={0.005} min={0} value={mergeBy} onChange={e => setMergeBy(Math.max(0, Number(e.target.value) || 0))} /></label>
-                    <div className="row"><button type="button" onClick={() => meshOp(m => mergeVertices(m, mergeBy), false)}>{t("Weld vertices")}</button></div>
-                    <label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label>
-                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelVertices(m, meshSel, bevelBy), false)}>{t("Bevel vertices")}</button></div>
+                    <div className="row"><button type="button" disabled={meshSel.length < 3} title={t("A face with the chosen vertices as its corners (3 or more)")} onClick={() => meshOp(m => faceFromVertices(m, meshSel))}>{t("Make face")}</button></div>
+                    <div className="meshop"><label className="field">{t("Weld closer than (m)")} <input type="number" step={0.005} min={0} value={mergeBy} onChange={e => setMergeBy(Math.max(0, Number(e.target.value) || 0))} /></label><button type="button" onClick={() => meshOp(m => mergeVertices(m, mergeBy), false)}>{t("Weld vertices")}</button></div>
+                    <div className="meshop"><label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelVertices(m, meshSel, bevelBy), false)}>{t("Bevel vertices")}</button></div>
                   </>
                 )}
                 {edit.kind !== "edge" && <div className="row"><button type="button" className="danger" disabled={!meshSel.length} onClick={meshDelete}>{edit.kind === "face" ? t("Delete faces") : t("Delete the faces of the vertices")}</button></div>}

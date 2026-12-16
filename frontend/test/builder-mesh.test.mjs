@@ -236,3 +236,41 @@ test("slideDirection: the way a loop slides (its average direction): along y for
   assert.ok(Math.abs(moved.v[[...new Set(cut.loop.flatMap(edgeEnds))][0] * 3 + 1] - 1) > 0.19, "the positive direction is the way a positive slide goes (up when d[1] > 0)");
   assert.equal(slideDirection(m0, []), null);
 });
+
+test("any shape becomes a mesh of polygons: a cylinder is 8 quads and two 8-sided ends, a box 6 quads, a ball quads and triangles at the poles; a big cap stays triangles", async () => {
+  const { toMeshPart, addPart, sanitize, SHAPES } = await import("../src/builder/model.mjs");
+  const make = extra => toMeshPart(addPart(sanitize({}), extra), 1).parts[0].mesh;
+  const cyl = make({shape: "cylinder", r: 1, h: 2, seg: 8});
+  assert.deepEqual([cyl.f.length, cyl.f.filter(f => f.v.length === 4).length, cyl.f.filter(f => f.v.length === 8).length], [10, 8, 2]);
+  assert.ok(closed(cyl), "closed"); assert.ok(volume(cyl) > 0);
+  const cone = make({shape: "cone", r: 1, h: 2, seg: 8});
+  assert.equal(cone.f.filter(f => f.v.length === 8).length, 1, "the base is one polygon");
+  assert.ok(closed(cone));
+  const big = make({shape: "cylinder", r: 1, h: 2, seg: 48});
+  assert.equal(big.f.filter(f => f.v.length === 3).length, 96, "48 sides is more than a face may have: the ends stay fans of triangles");
+  assert.ok(SHAPES.includes("sphere")); assert.ok(closed(make({shape: "sphere", r: 1, seg: 8})));
+  assert.ok(closed(make({shape: "pipe", r: 1, t: 0.2, h: 2, seg: 8})));
+});
+
+/* ---------- a face from chosen vertices ---------- */
+import { faceFromVertices } from "../src/builder/meshEdit.mjs";
+
+test("make a face from vertices: the hole left by a deleted face is closed again, whatever order the vertices were chosen in, with the normal pointing out", () => {
+  const m0 = cube(), id = topOf(m0), top = m0.f.find(f => f.id === id), open = deleteFaces(m0, [id]);
+  const verts = [...top.v], scrambled = [verts[2], verts[0], verts[3], verts[1]];
+  const idx = scrambled.map(v => { const p = m0.v.slice(v * 3, v * 3 + 3); for (let i = 0; i < open.v.length / 3; i++) if (open.v[i * 3] === p[0] && open.v[i * 3 + 1] === p[1] && open.v[i * 3 + 2] === p[2]) return i; });
+  const r = faceFromVertices(open, idx), m = r.mesh;
+  assert.equal(m.f.length, 6); assert.ok(closed(m), "closed again"); near(volume(m), volume(m0), "the same volume (so the face points out)");
+  assert.equal(Object.keys(r.made).length, 1);
+});
+
+test("make a face: a triangle from three vertices, nothing from fewer than three, from the same corners as a face already there, or from points in a line", () => {
+  const m0 = cube();
+  const tri = faceFromVertices(m0, [0, 1, 2]);
+  assert.equal(tri.mesh.f.length, 7); assert.equal(tri.mesh.f[6].v.length, 3);
+  assert.equal(faceFromVertices(m0, [0, 1]).mesh.f.length, 6);
+  assert.equal(faceFromVertices(m0, m0.f[0].v).mesh.f.length, 6, "there is a face there already");
+  const line = { v: [0, 0, 0, 1, 0, 0, 2, 0, 0], f: [], next: 1 };
+  assert.equal(faceFromVertices(line, [0, 1, 2]).mesh.f.length, 0);
+  assert.equal(faceFromVertices(m0, [0, 0, 1, 2]).mesh.f.at(-1).v.length, 3, "a vertex chosen twice counts once");
+});
