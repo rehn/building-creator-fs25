@@ -334,3 +334,34 @@ export function bevelVertices(m, vids, width) {
   }
   return {mesh: deleteFaces(cleanMesh(out), []), made};
 }
+
+/**
+ * A face with the vertices vids as its corners (3 to 32 different ones): put in order round their middle in their plane, and turned so it closes the mesh (it runs the edges it shares with other
+ * faces the other way) or, with no shared edge, points away from the middle of the mesh. Nothing for fewer than three, for points in a line, or when a face with those corners is already there.
+ * -> {mesh, made}: the new face takes its material from the face it shares most corners with.
+ */
+export function faceFromVertices(m, vids) {
+  const n = m.v.length / 3, ids = [...new Set(vids.filter(v => Number.isInteger(v) && v >= 0 && v < n))];
+  if (ids.length < 3 || ids.length > 32 || m.f.length >= MAX_FACES) return {mesh: m, made: {}};
+  const key = a => [...a].sort((x, y) => x - y).join(",");
+  if (m.f.some(f => f.v.length === ids.length && key(f.v) === key(ids))) return {mesh: m, made: {}};
+  const P = ids.map(i => at(m, i)), c = mul(P.reduce((s, p) => add(s, p), [0, 0, 0]), 1 / P.length);
+  // the plane: the normal from the two directions that spread the points most
+  const far = (from, test) => P.reduce((best, p) => (test(p) > test(best) ? p : best), from);
+  const p1 = far(P[0], p => Math.hypot(...sub(p, P[0]))), dir = norm(sub(p1, P[0])), p2 = far(P[0], p => Math.hypot(...sub(sub(p, P[0]), mul(dir, dot(sub(p, P[0]), dir)))));
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  let nrm = norm(cross(sub(p1, P[0]), sub(p2, P[0])));
+  if (!dot(nrm, nrm)) return {mesh: m, made: {}};
+  const u = norm(sub(P[0], c).some(x => Math.abs(x) > 1e-9) ? sub(P[0], c) : sub(p1, c)), w = cross(nrm, u);
+  const ring = ids.map((id, k) => ({id, a: Math.atan2(dot(sub(P[k], c), w), dot(sub(P[k], c), u))})).sort((x, y) => x.a - y.a).map(x => x.id);   // (counter-clockwise seen from nrm)
+  // which way it faces: against the faces it shares edges with, else away from the middle of the mesh
+  const dir2 = new Set(m.f.flatMap(g => g.v.map((a, k) => `${a}>${g.v[(k + 1) % g.v.length]}`)));
+  let same = 0, opposite = 0;
+  ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length]; if (dir2.has(`${a}>${b}`)) same++; if (dir2.has(`${b}>${a}`)) opposite++; });
+  let flip = same > opposite;
+  if (same === opposite) { const lo = [0, 1, 2].map(k => Math.min(...Array.from({length: n}, (_, i) => m.v[i * 3 + k]))), hi = [0, 1, 2].map(k => Math.max(...Array.from({length: n}, (_, i) => m.v[i * 3 + k]))); flip = dot(nrm, sub(c, mul(add(lo, hi), 0.5))) < 0; }
+  if (flip) ring.reverse();
+  const out = copy(m), id = out.next++, sharedMost = m.f.map(f => ({f, k: f.v.filter(v => ids.includes(v)).length})).sort((x, y) => y.k - x.k)[0];
+  out.f.push({id, v: ring});
+  return {mesh: cleanMesh(out), made: sharedMost && sharedMost.k >= 2 ? {[id]: sharedMost.f.id} : {}};
+}

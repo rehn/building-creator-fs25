@@ -41,3 +41,8 @@ test("vertex mode has Bevel vertices; edge mode chooses between one arrow that s
   assert.match(view, /kind: "slideloop"/);
   assert.match(view, /onEditSlideLoop\(handle\.by\)/);
 });
+
+test("vertex mode has Make face: a face from the chosen vertices", () => {
+  assert.match(builder, /faceFromVertices\(m, meshSel\)/);
+  assert.match(builder, /disabled=\{meshSel\.length < 3\}/);
+});

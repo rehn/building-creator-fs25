@@ -1358,5 +1358,7 @@
   "Move on axes": "Flytta på axlarna",
   "Bevel vertices": "Fasa hörn",
   "Segments": "Segment",
-  "One segment is flat, more are round": "Ett segment är rakt, fler är runda"
+  "One segment is flat, more are round": "Ett segment är rakt, fler är runda",
+  "Make face": "Skapa yta",
+  "A face with the chosen vertices as its corners (3 or more)": "En yta med de valda hörnen som hörn (3 eller fler)"
 }

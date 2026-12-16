@@ -12,3 +12,4 @@ export function bevelEdges(m: Mesh, edges: number[], width: number, segments?: n
 export function slideEdges(m: Mesh, edges: number[], dist: number): Mesh;
 export function slideDirection(m: Mesh, edges: number[]): number[] | null;
 export function bevelVertices(m: Mesh, vertices: number[], width: number): MeshResult;
+export function faceFromVertices(m: Mesh, vertices: number[]): MeshResult;

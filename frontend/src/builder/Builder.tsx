@@ -6,7 +6,7 @@ import { toMeshPart, editMesh, turnMatrix, addGroup, addMaterial, addPart, dupli
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
-import { slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -620,6 +620,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   </>
                 ) : (
                   <>
+                    <div className="row"><button type="button" disabled={meshSel.length < 3} title={t("A face with the chosen vertices as its corners (3 or more)")} onClick={() => meshOp(m => faceFromVertices(m, meshSel))}>{t("Make face")}</button></div>
                     <div className="meshop"><label className="field">{t("Weld closer than (m)")} <input type="number" step={0.005} min={0} value={mergeBy} onChange={e => setMergeBy(Math.max(0, Number(e.target.value) || 0))} /></label><button type="button" onClick={() => meshOp(m => mergeVertices(m, mergeBy), false)}>{t("Weld vertices")}</button></div>
                     <div className="meshop"><label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelVertices(m, meshSel, bevelBy), false)}>{t("Bevel vertices")}</button></div>
                   </>

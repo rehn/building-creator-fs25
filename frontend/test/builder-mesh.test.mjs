@@ -251,3 +251,26 @@ test("any shape becomes a mesh of polygons: a cylinder is 8 quads and two 8-side
   assert.ok(SHAPES.includes("sphere")); assert.ok(closed(make({shape: "sphere", r: 1, seg: 8})));
   assert.ok(closed(make({shape: "pipe", r: 1, t: 0.2, h: 2, seg: 8})));
 });
+
+/* ---------- a face from chosen vertices ---------- */
+import { faceFromVertices } from "../src/builder/meshEdit.mjs";
+
+test("make a face from vertices: the hole left by a deleted face is closed again, whatever order the vertices were chosen in, with the normal pointing out", () => {
+  const m0 = cube(), id = topOf(m0), top = m0.f.find(f => f.id === id), open = deleteFaces(m0, [id]);
+  const verts = [...top.v], scrambled = [verts[2], verts[0], verts[3], verts[1]];
+  const idx = scrambled.map(v => { const p = m0.v.slice(v * 3, v * 3 + 3); for (let i = 0; i < open.v.length / 3; i++) if (open.v[i * 3] === p[0] && open.v[i * 3 + 1] === p[1] && open.v[i * 3 + 2] === p[2]) return i; });
+  const r = faceFromVertices(open, idx), m = r.mesh;
+  assert.equal(m.f.length, 6); assert.ok(closed(m), "closed again"); near(volume(m), volume(m0), "the same volume (so the face points out)");
+  assert.equal(Object.keys(r.made).length, 1);
+});
+
+test("make a face: a triangle from three vertices, nothing from fewer than three, from the same corners as a face already there, or from points in a line", () => {
+  const m0 = cube();
+  const tri = faceFromVertices(m0, [0, 1, 2]);
+  assert.equal(tri.mesh.f.length, 7); assert.equal(tri.mesh.f[6].v.length, 3);
+  assert.equal(faceFromVertices(m0, [0, 1]).mesh.f.length, 6);
+  assert.equal(faceFromVertices(m0, m0.f[0].v).mesh.f.length, 6, "there is a face there already");
+  const line = { v: [0, 0, 0, 1, 0, 0, 2, 0, 0], f: [], next: 1 };
+  assert.equal(faceFromVertices(line, [0, 1, 2]).mesh.f.length, 0);
+  assert.equal(faceFromVertices(m0, [0, 0, 1, 2]).mesh.f.at(-1).v.length, 3, "a vertex chosen twice counts once");
+});
