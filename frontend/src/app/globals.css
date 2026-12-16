@@ -540,6 +540,8 @@ button.menu-item:disabled { opacity: .5; cursor: default; }
 .modedit .tree .tadd { margin-left: 4px; padding: 2px 8px; font-size: 13px; flex: none; }
 .modedit .tree .teye { margin-left: 2px; padding: 2px 4px; flex: none; display: inline-flex; align-items: center; color: var(--muted, inherit); }
 .modedit .tree .teye[aria-pressed="false"] { opacity: .5; }
+.modedit .tree .tbtn-edit { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.modedit .tree .trename { flex: 1; min-width: 0; padding: 2px 6px; font: inherit; }
 .modedit .tree .tbtn small { color: var(--muted); font-weight: 400; }
 .modedit .tree .caret[aria-hidden] { display: inline-block; height: 1px; }
 .mtree-menu { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }

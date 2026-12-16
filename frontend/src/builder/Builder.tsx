@@ -15,7 +15,6 @@ import { SURFACE_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextu
 import { RangeField } from "@/components/RangeField";
 import { TreeRow } from "@/components/TreeRow";
 import { usePanelSizes } from "@/components/usePanelSizes";
-import { promptDialog } from "@/components/dialog.mjs";
 import { t } from "@/i18n/index.mjs";
 
 export type BuilderModel = BuilderProject;
@@ -182,14 +181,15 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const removeChosen = () => { if (!selection.length) return; change(removeParts(model, selection)); setSelection([]); setFace(null); };
   const duplicateGroup = () => { if (!selection.length) return; const r = duplicateParts(model, selection); change(r.model); setSelection(r.ids); setFace(null); };
   const selectAll = () => { setSelection(model.parts.map(p => p.id)); setFace(null); };
-  const keysRef = useRef({ removeChosen, duplicateGroup, selectAll, editing: false, meshDelete, meshAll, stopEdit, toggleEdit: () => {}, setKind });
-  keysRef.current = { removeChosen, duplicateGroup, selectAll, editing: !!editPart, meshDelete, meshAll, stopEdit, toggleEdit: () => (editPart ? stopEdit() : startEdit()), setKind };
+  const keysRef = useRef({ rename: () => {}, removeChosen, duplicateGroup, selectAll, editing: false, meshDelete, meshAll, stopEdit, toggleEdit: () => {}, setKind });
+  keysRef.current = { rename: () => { if (chosen !== null) setRenaming({ kind: "part", id: chosen }); }, removeChosen, duplicateGroup, selectAll, editing: !!editPart, meshDelete, meshAll, stopEdit, toggleEdit: () => (editPart ? stopEdit() : startEdit()), setKind };
   // Delete, Ctrl+A (all parts), Ctrl+D (duplicate) and Escape (choose none), except in a field
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null, typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || (el.tagName === "INPUT" && !["range", "checkbox", "radio", "color", "button", "submit"].includes((el as HTMLInputElement).type)));
       if (typing) return;
       const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      if (k === "f2" && pickedRef.current !== null) { e.preventDefault(); keysRef.current.rename(); return; }
       if (k === "tab" && (keysRef.current.editing || pickedRef.current !== null)) { e.preventDefault(); keysRef.current.toggleEdit(); return; }
       if (keysRef.current.editing) {   // (mesh editing has its own keys: Delete removes the faces, Ctrl+A chooses all, 1 and 2 switch between vertices and faces, Escape ends it)
         if (k === "delete" || k === "backspace") { e.preventDefault(); keysRef.current.meshDelete(); }
@@ -293,13 +293,21 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const groupMenu = (id: number) => (e: React.MouseEvent) => { e.preventDefault(); chooseGroup(id); setMenu({ x: e.clientX, y: e.clientY, group: id }); };
   const rootMenu = (e: React.MouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, root: true }); };
   const materialMenu = (id: number) => (e: React.MouseEvent) => { e.preventDefault(); setMaterialId(id); setMenu({ x: e.clientX, y: e.clientY, material: id }); };
-  const renameFromMenu = async (m: Menu) => {
-    if ("root" in m) return;
-    const current = "part" in m ? model.parts.find(p => p.id === m.part)?.name : "group" in m ? model.groups.find(g => g.id === m.group)?.name : model.materials.find(x => x.id === m.material)?.name;
-    const name = await promptDialog(t("Name"), current ?? "", { title: t("Rename"), confirm: t("Rename"), maxLength: 60 });
-    if (name === null || !name.trim()) return;
-    change("part" in m ? updatePart(modelRef.current, m.part, { name }) : "group" in m ? renameGroup(modelRef.current, m.group, name) : updateMaterial(modelRef.current, m.material, { name }));
-  };
+  // renaming in place: a double click on a name, F2, or Rename in the menu turns the name in the tree into a text field
+  type Renaming = { kind: "part" | "group" | "material"; id: number };
+  const [renaming, setRenaming] = useState<Renaming | null>(null);
+  const renameOf = (kind: Renaming["kind"], id: number) => ({
+    editing: renaming?.kind === kind && renaming.id === id,
+    start: () => setRenaming({ kind, id }),
+    cancel: () => setRenaming(null),
+    commit: (name: string) => {
+      setRenaming(null);
+      if (!name.trim()) return;
+      const m = modelRef.current;
+      change(kind === "part" ? updatePart(m, id, { name }) : kind === "group" ? renameGroup(m, id, name) : updateMaterial(m, id, { name }));
+    },
+  });
+  const renameFromMenu = (m: Menu) => { if ("part" in m) setRenaming({ kind: "part", id: m.part }); else if ("group" in m) setRenaming({ kind: "group", id: m.group }); else if ("material" in m) setRenaming({ kind: "material", id: m.material }); };
   const newMaterial = (from?: number) => {
     const src = from === undefined ? undefined : model.materials.find(x => x.id === from), next = addMaterial(model, src ? { ...src, name: `${src.name} copy` } : { name: `Material ${model.materials.length + 1}` });
     if (next.materials.length === model.materials.length) return;
@@ -394,7 +402,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
             </div>
             <ul className="tree" role="tree">
               {model.materials.map(m => (
-                <TreeRow key={m.id} depth={0} label={m.name} on={activeMaterial?.id === m.id} onChoose={() => setMaterialId(m.id)} onMenu={materialMenu(m.id)}
+                <TreeRow key={m.id} depth={0} label={m.name} on={activeMaterial?.id === m.id} onChoose={() => setMaterialId(m.id)} onMenu={materialMenu(m.id)} rename={renameOf("material", m.id)}
                   lead={<span className="swatch" style={{ background: m.color }} aria-hidden="true" />} />
               ))}
             </ul>
@@ -417,17 +425,17 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               return (
                 <Fragment key={`g${g.id}`}>
                   <TreeRow depth={1} label={g.name} hint={String(mine.length)} strong on={groupNode === g.id} onChoose={() => chooseGroup(g.id)} folded={!open}
-                    onFold={() => setFolded(f => open ? [...f, g.id] : f.filter(x => x !== g.id))} dnd={dropZone(g.id)} onMenu={groupMenu(g.id)}
+                    onFold={() => setFolded(f => open ? [...f, g.id] : f.filter(x => x !== g.id))} dnd={dropZone(g.id)} onMenu={groupMenu(g.id)} rename={renameOf("group", g.id)}
                     eye={{ hidden: !!g.hidden, onToggle: () => change(setGroupHidden(model, g.id, !g.hidden)) }} />
                   {open && mine.map(p => (
-                    <TreeRow key={p.id} depth={2} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)} onMenu={partMenu(p.id)} eye={partEye(p)}
+                    <TreeRow key={p.id} depth={2} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)} onMenu={partMenu(p.id)} eye={partEye(p)} rename={renameOf("part", p.id)}
                       lead={<span className="swatch" style={{ background: p.color }} aria-hidden="true" />} />
                   ))}
                 </Fragment>
               );
             })}
             {model.parts.filter(p => !model.groups.some(g => g.id === p.group)).map(p => (
-              <TreeRow key={p.id} depth={1} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)} onMenu={partMenu(p.id)} eye={partEye(p)}
+              <TreeRow key={p.id} depth={1} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)} onMenu={partMenu(p.id)} eye={partEye(p)} rename={renameOf("part", p.id)}
                 lead={<span className="swatch" style={{ background: p.color }} aria-hidden="true" />} />
             ))}
           </>}
