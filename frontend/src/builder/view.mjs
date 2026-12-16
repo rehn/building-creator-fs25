@@ -47,7 +47,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const mat = () => new THREE.MeshBasicMaterial({color: COLORS[axis], depthTest: false, transparent: true, opacity: 0.9});
     const arrow = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8), mat()), tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 12), mat());
     shaft.position.y = 0.45; tip.position.y = 1.05; arrow.add(shaft, tip);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.025, 8, 48), mat());
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.04, 8, 48), mat());
     if (axis === "x") { arrow.rotation.z = -Math.PI / 2; ring.rotation.y = Math.PI / 2; } else if (axis === "z") { arrow.rotation.x = Math.PI / 2; } else ring.rotation.x = Math.PI / 2;
     for (const [o, kind] of [[arrow, "slide"], [ring, "turn"]]) { o.traverse(c => { c.userData.handle = {kind, axis}; c.renderOrder = 10; }); gizmo.add(o); }
   }
@@ -64,7 +64,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const w = canvas.clientWidth || 600, h = canvas.clientHeight || 400;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
     place();
-    gizmo.scale.setScalar(look.dist * 0.16);
+    gizmo.scale.setScalar(look.dist * 0.09);   // (the handles are 9% of the distance to the camera: they stay the same size on the screen, and small enough not to hide the part)
     renderer.render(scene, camera);
   }
 
