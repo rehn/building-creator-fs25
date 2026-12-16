@@ -1341,5 +1341,10 @@
   "Bevel": "Fasa",
   "Loop cuts": "Antal snitt",
   "Loop cut": "Loop cut",
-  "Double click to rename": "Dubbelklicka för att byta namn"
+  "Double click to rename": "Dubbelklicka för att byta namn",
+  "Slide by (m)": "Sladda (m)",
+  "Slide back": "Sladda tillbaka",
+  "Slide on": "Sladda framåt",
+  "Slide the chosen edges along the edges across them. A loop cut leaves its new edges chosen": "Skjut de valda kanterna längs kanterna som korsar dem. Ett loop cut lämnar sina nya kanter valda",
+  "Bevel segments (1 is flat, more is round)": "Fasens segment (1 är rak, fler är rund)"
 }
