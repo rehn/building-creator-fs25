@@ -2,9 +2,10 @@
 // x, y, z, turned about its own middle (rotX, rotZ, then rotY last: R = Ry * Rx * Rz), with a colour. This file is the model: sanitize, a mesh per part and the i3d export.
 // Pure, no DOM. It imports the i3d writer only, never the house editor (editor.mjs, model.mjs): the two views share the export code, not each other.
 import { I3dDoc, tg, shape, boxMesh, v3 } from "../editor/i3d.mjs";
+import { cleanMesh, meshGeometry, meshFaceIds, meshBounds, meshFromGeometry, planarUv } from "./mesh.mjs";
 
 export const FORMAT = "fs25-builder", VERSION = 1, MAX_PARTS = 200, MAX_MATERIALS = 32, MAX_GROUPS = 64;
-export const SHAPES = ["box", "cylinder", "cone", "sphere", "pipe", "bend"];
+export const SHAPES = ["box", "cylinder", "cone", "sphere", "pipe", "bend", "mesh"];
 const DEFAULT_COLOR = "#9aa3a8";
 
 const num = (v, d) => { v = +v; return Number.isFinite(v) ? v : d; };
@@ -31,6 +32,11 @@ function cleanPart(raw, id) {
     part.bendR = round(clamp(num(raw.bendR, 1), part.r * 1.1, 50)); part.bendA = round(clamp(num(raw.bendA, 90), 5, 180));
     part.h = round(clamp((part.bendR + part.r) * (part.bendA >= 90 ? 1 : Math.sin(part.bendA * Math.PI / 180)), 0.01, 100));   // (its real height: the turn is about h/2)
   }
+  if (part.shape === "mesh") {   // (its own vertices and faces; the size is what they cover, h up from y = 0, which is where meshEdit keeps the mesh)
+    part.mesh = cleanMesh(raw.mesh);
+    const b = meshBounds(part.mesh);
+    part.w = round(clamp(b.max[0] - b.min[0], 0.01, 1000)); part.d = round(clamp(b.max[2] - b.min[2], 0.01, 1000)); part.h = round(clamp(b.max[1], 0.01, 1000));
+  }
   if (part.shape === "sphere") part.h = round(clamp(part.r * 2, 0.01, 50));   // (a ball is turned about its middle, which is r up: h is what placedMesh and groundPart use)
   return part;
 }
@@ -42,11 +48,14 @@ const CONE_FACES = [["side", "Side"], ["bottom", "Bottom"]];
 const SPHERE_FACES = [["surface", "Surface"]];
 const PIPE_FACES = [["outer", "Outside"], ["inner", "Inside"], ["top", "Top"], ["bottom", "Bottom"]];
 const BEND_FACES = [["outer", "Outside"], ["inner", "Inside"], ["start", "Start"], ["end", "End"]];
-const facesOf = shape => ({cylinder: CYLINDER_FACES, cone: CONE_FACES, sphere: SPHERE_FACES, pipe: PIPE_FACES, bend: BEND_FACES}[shape] || BOX_FACES);
-export const partFaces = part => facesOf(part.shape).map(([id, label]) => ({id, label}));
+/** A mesh part's faces are named "f" + their id (stable: a face keeps its material when others are added or go). */
+const meshFacesOf = part => (part.mesh ? part.mesh.f : []).map(f => [`f${f.id}`, `Face ${f.id}`]);
+const facesOf = (shape, part) => (shape === "mesh" ? meshFacesOf(part) : ({cylinder: CYLINDER_FACES, cone: CONE_FACES, sphere: SPHERE_FACES, pipe: PIPE_FACES, bend: BEND_FACES}[shape] || BOX_FACES));
+export const partFaces = part => facesOf(part.shape, part).map(([id, label]) => ({id, label}));
 
 /** For each triangle of partMesh(part) the face it is on. */
 export function faceOfTriangle(part) {
+  if (part.shape === "mesh") return meshFaceIds(part.mesh).map(id => `f${id}`);
   if (part.shape === "cylinder") return [...Array(part.seg * 2).fill("side"), ...Array(part.seg).fill("bottom"), ...Array(part.seg).fill("top")];
   if (part.shape === "cone") return [...Array(part.seg).fill("side"), ...Array(part.seg).fill("bottom")];
   if (part.shape === "pipe") return ["outer", "inner", "top", "bottom"].flatMap(f => Array(part.seg * 2).fill(f));
@@ -56,15 +65,15 @@ export function faceOfTriangle(part) {
 }
 
 /** The faces of a part keep only what exists: a face its shape has, pointing at a material row that exists. */
-function cleanFaces(shape, raw, materialIds) {
-  const out = {}, has = new Set(facesOf(shape).map(f => f[0]));
+function cleanFaces(part, raw, materialIds) {
+  const out = {}, has = new Set(facesOf(part.shape, part).map(f => f[0]));
   if (raw && typeof raw === "object" && !Array.isArray(raw)) for (const [f, m] of Object.entries(raw)) if (has.has(f) && typeof m === "number" && materialIds.has(m)) out[f] = m;
   return out;
 }
 
 /** The quarter turns of faces' textures: {faceId: 90 | 180 | 270}, only for faces the shape has (0 is the same as none). */
-function cleanRot(shape, raw) {
-  const out = {}, has = new Set(facesOf(shape).map(f => f[0]));
+function cleanRot(part, raw) {
+  const out = {}, has = new Set(facesOf(part.shape, part).map(f => f[0]));
   if (raw && typeof raw === "object" && !Array.isArray(raw)) for (const [f, d] of Object.entries(raw)) if (has.has(f) && (d === 90 || d === 180 || d === 270)) out[f] = d;
   return out;
 }
@@ -106,7 +115,7 @@ export function sanitize(raw) {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const parts = (Array.isArray(o.parts) ? o.parts : []).filter(p => p && typeof p === "object" && !Array.isArray(p)).slice(0, MAX_PARTS);
   const materials = cleanMaterials(o.materials), ids = new Set(materials.map(m => m.id)), groups = cleanGroups(o.groups), groupIds = new Set(groups.map(g => g.id));
-  return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, groups, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); if (groupIds.has(p.group)) c.group = p.group; if (p.hidden === true) c.hidden = true; c.faces = cleanFaces(c.shape, p.faces, ids); c.faceRot = cleanRot(c.shape, p.faceRot); return c; })};
+  return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, groups, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); if (groupIds.has(p.group)) c.group = p.group; if (p.hidden === true) c.hidden = true; c.faces = cleanFaces(c, p.faces, ids); c.faceRot = cleanRot(c, p.faceRot); return c; })};
 }
 
 /** An earlier or later state (undo, redo) with the item the prop has now: the link to the item it was saved as is not an edit, so it is not undone. */
@@ -138,7 +147,7 @@ export function partUv(model, part) {
   for (const [f, verts] of seen) {
     const row = faceMaterial(model, part, f);
     if (!row || !row.texture) continue;
-    const ids = [...verts], x = v => g.p[v * 3], y = v => g.p[v * 3 + 1], z = v => g.p[v * 3 + 2], per = {
+    const ids = [...verts], x = v => g.p[v * 3], y = v => g.p[v * 3 + 1], z = v => g.p[v * 3 + 2], per = part.shape === "mesh" ? v => planarUv([x(v), y(v), z(v)], [g.n[v * 3], g.n[v * 3 + 1], g.n[v * 3 + 2]]) : {
       nx: v => [z(v), y(v)], px: v => [-z(v), y(v)], nz: v => [-x(v), y(v)], pz: v => [x(v), y(v)], py: v => [x(v), -z(v)], ny: v => [x(v), z(v)],
       top: v => [x(v), -z(v)], bottom: v => [x(v), z(v)],
       side: v => [-Math.round((v >> 1)) / part.seg * 2 * Math.PI * part.r, y(v)],
@@ -312,6 +321,7 @@ export function partMesh(part) {
   if (part.shape === "sphere") return sphereMesh(part.r, part.seg);
   if (part.shape === "pipe") return pipeMesh(part.r, part.t, part.h, part.seg);
   if (part.shape === "bend") return bendMesh(part.r, part.t, part.bendR, part.bendA, part.seg);
+  if (part.shape === "mesh") return meshGeometry(part.mesh);
   const g = boxMesh([part.w, part.h, part.d]);
   for (let k = 1; k < g.p.length; k += 3) g.p[k] += part.h / 2;
   return g;
@@ -388,7 +398,7 @@ export function addPart(model, extra = {}) {
   return sanitize({...m, parts: [...m.parts, named]});
 }
 /** What a new part of a shape is called: cube01, cube02 ... (the lowest number no part has) */
-const BASE_NAME = {box: "cube", cylinder: "cylinder", cone: "cone", sphere: "sphere", pipe: "tube", bend: "bend"};
+const BASE_NAME = {mesh: "mesh", box: "cube", cylinder: "cylinder", cone: "cone", sphere: "sphere", pipe: "tube", bend: "bend"};
 export function nextName(parts, shape) {
   const base = BASE_NAME[shape] || shape, used = new Set(parts.map(p => p.name));
   let n = 1; while (used.has(base + String(n).padStart(2, "0"))) n++;
@@ -417,6 +427,33 @@ export function groundPart(model, id) {
   const g = placedMesh(p);
   let lo = Infinity; for (let k = 1; k < g.p.length; k += 3) lo = Math.min(lo, g.p[k]);
   return updatePart(m, id, {y: 0 - lo});   // (0 - lo, so a part already on the ground gets 0 and not -0)
+}
+
+/* ---------- Editable meshes ---------- */
+/** The part id as a mesh part: the same look (a box becomes 6 quads, any other shape its triangles), the materials of its faces kept. A part that already is one is not changed. */
+export function toMeshPart(model, id) {
+  const m = sanitize(model), p = m.parts.find(q => q.id === id);
+  if (!p || p.shape === "mesh") return m;
+  const g = partMesh(p), names = faceOfTriangle(p), {mesh, names: faceNames} = meshFromGeometry(g, names, 0);
+  const faces = {}, faceRot = {};
+  mesh.f.forEach((f, k) => { const n = faceNames[k]; if (p.faces[n]) faces[`f${f.id}`] = p.faces[n]; });
+  return updatePart(m, id, {shape: "mesh", mesh, faces, faceRot});
+}
+/**
+ * The mesh of part id changed by op(mesh) -> mesh | {mesh, made}; the mesh is then put back on y = 0 and centred on x and z, and the part moved so that nothing seems to move (also
+ * turned: the part turns about its middle, which changes with its size). Faces in made ({newId: fromId}) get the material and texture turn of the face they come from.
+ */
+export function editMesh(model, id, op) {
+  const m = sanitize(model), p = m.parts.find(q => q.id === id);
+  if (!p || p.shape !== "mesh") return m;
+  const r = op(p.mesh), mesh = r && r.mesh ? r.mesh : r, made = (r && r.made) || {};
+  const b = meshBounds(mesh), s = [(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2];
+  const v = mesh.v.map((x, k) => x - s[k % 3]), h = Math.max(0.01, b.max[1] - b.min[1]);
+  const R = turnMatrix(p), d = [s[0], s[1] + h / 2 - p.h / 2, s[2]], shift = [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
+  const c = [p.x + shift[0], p.y + p.h / 2 + shift[1], p.z + shift[2]];
+  const faces = {...p.faces}, faceRot = {...p.faceRot};
+  for (const [to, from] of Object.entries(made)) { if (p.faces[`f${from}`]) faces[`f${to}`] = p.faces[`f${from}`]; if (p.faceRot[`f${from}`]) faceRot[`f${to}`] = p.faceRot[`f${from}`]; }
+  return updatePart(m, id, {mesh: {...mesh, v}, x: c[0], y: c[1] - h / 2, z: c[2], faces, faceRot});
 }
 
 /* ---------- Groups of parts (folders with a name) ---------- */

@@ -2,9 +2,10 @@
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { Fragment, useEffect, useRef, useState } from "react";
-import { addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { toMeshPart, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
+import { moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -89,7 +90,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
 
   useEffect(() => {
     if (!canvas.current) return;
-    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot) });
+    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by) });
     view.current = v;
     v.show(model, selection, face); v.frame(model);
     onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
@@ -99,7 +100,13 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { view.current?.setMode(mode); }, [mode]);
-  useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null); }, [model, selection, face, mode, loaded]);
+  // mesh editing (a mesh part chosen alone): vertices or faces to choose and change, see the mesh card
+  const [edit, setEdit] = useState<{ kind: "vertex" | "face" } | null>(null);
+  const [meshSel, setMeshSel] = useState<number[]>([]);
+  const [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01);
+  const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
+  useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel]);
+  useEffect(() => { setEdit(null); setMeshSel([]); }, [chosen]);   // (choosing another part ends the editing)
   useEffect(() => { api.textures().then(setLibrary).catch(() => setLibrary([])); }, []);
   // the pictures of the textures the materials use, fetched once each and handed to the view
   useEffect(() => {
@@ -139,6 +146,26 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     return () => window.removeEventListener("keydown", keys);
   }, []);
   const part = model.parts.find(p => p.id === chosen) ?? null;
+  // mesh editing
+  const startEdit = () => { if (!part) return; if (part.shape !== "mesh") change(toMeshPart(model, part.id)); setEdit({ kind: "face" }); setMeshSel([]); };
+  const stopEdit = () => { setEdit(null); setMeshSel([]); };
+  const vertsOfChoice = (p: Part, kind: "vertex" | "face", ids: number[]) => kind === "vertex" ? ids : [...new Set(p.mesh!.f.filter(f => ids.includes(f.id)).flatMap(f => f.v))];
+  const meshOp = (op: Parameters<typeof editMesh>[2], keep = true) => { if (!editPart) return; change(editMesh(model, editPart.id, op)); if (!keep) setMeshSel([]); };
+  const setKind = (kind: "vertex" | "face") => { setEdit({ kind }); setMeshSel([]); };
+  const meshAll = () => editPart && edit && setMeshSel(edit.kind === "vertex" ? Array.from({ length: editPart.mesh!.v.length / 3 }, (_, i) => i) : editPart.mesh!.f.map(f => f.id));
+  const meshDelete = () => { if (!editPart || !edit || !meshSel.length) return; const ids = edit.kind === "face" ? meshSel : editPart.mesh!.f.filter(f => f.v.some(v => meshSel.includes(v))).map(f => f.id); meshOp(m => deleteFaces(m, ids), false); };
+  const editPick = useRef<(ids: number[], add: boolean) => void>(() => {});
+  editPick.current = (ids, add) => setMeshSel(sel => add ? ids.reduce((acc, id) => toggleId(acc, id), sel) : ids);
+  const editSlide = useRef<(by: number[]) => void>(() => {});
+  editSlide.current = by => {
+    const m = modelRef.current, p = m.parts.find(q => q.id === pickedRef.current);
+    if (!p || p.shape !== "mesh" || !editRef.current) return;
+    const R = turnMatrix(p), local = [0, 1, 2].map(i => R[0][i] * by[0] + R[1][i] * by[1] + R[2][i] * by[2]);   // (the world step turned back into the part's own axes: R transposed)
+    const vids = vertsOfChoice(p, editRef.current.kind, meshSelRef.current);
+    if (vids.length) commit(editMesh(m, p.id, mesh => moveVertices(mesh, vids, local)));
+  };
+  const editRef = useRef(edit); editRef.current = edit;
+  const meshSelRef = useRef(meshSel); meshSelRef.current = meshSel;
   const add = (shape: Part["shape"]) => {
     const next = addPart(model, { shape, x: model.parts.length * 0.6 });
     change(next); setChosen(next.parts[next.parts.length - 1]?.id ?? null); setFace(null);
@@ -148,14 +175,23 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const removeChosen = () => { if (!selection.length) return; change(removeParts(model, selection)); setSelection([]); setFace(null); };
   const duplicateGroup = () => { if (!selection.length) return; const r = duplicateParts(model, selection); change(r.model); setSelection(r.ids); setFace(null); };
   const selectAll = () => { setSelection(model.parts.map(p => p.id)); setFace(null); };
-  const keysRef = useRef({ removeChosen, duplicateGroup, selectAll });
-  keysRef.current = { removeChosen, duplicateGroup, selectAll };
+  const keysRef = useRef({ removeChosen, duplicateGroup, selectAll, editing: false, meshDelete, meshAll, stopEdit, toggleEdit: () => {}, setKind });
+  keysRef.current = { removeChosen, duplicateGroup, selectAll, editing: !!editPart, meshDelete, meshAll, stopEdit, toggleEdit: () => (editPart ? stopEdit() : startEdit()), setKind };
   // Delete, Ctrl+A (all parts), Ctrl+D (duplicate) and Escape (choose none), except in a field
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null, typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || (el.tagName === "INPUT" && !["range", "checkbox", "radio", "color", "button", "submit"].includes((el as HTMLInputElement).type)));
       if (typing) return;
       const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      if (k === "tab" && (keysRef.current.editing || pickedRef.current !== null)) { e.preventDefault(); keysRef.current.toggleEdit(); return; }
+      if (keysRef.current.editing) {   // (mesh editing has its own keys: Delete removes the faces, Ctrl+A chooses all, 1 and 2 switch between vertices and faces, Escape ends it)
+        if (k === "delete" || k === "backspace") { e.preventDefault(); keysRef.current.meshDelete(); }
+        else if (ctrl && k === "a") { e.preventDefault(); keysRef.current.meshAll(); }
+        else if (k === "1") keysRef.current.setKind("vertex");
+        else if (k === "2") keysRef.current.setKind("face");
+        else if (k === "escape") keysRef.current.stopEdit();
+        return;
+      }
       if (k === "delete" || k === "backspace") { e.preventDefault(); keysRef.current.removeChosen(); }
       else if (ctrl && k === "a") { e.preventDefault(); keysRef.current.selectAll(); }
       else if (ctrl && k === "d") { e.preventDefault(); keysRef.current.duplicateGroup(); }
@@ -491,10 +527,44 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               <label className="field">Colour <input type="color" value={part.color} onChange={e => set({ color: e.target.value })} /></label>
               <label className="check"><input type="checkbox" checked={part.collision} onChange={e => set({ collision: e.target.checked })} /> Solid (players and vehicles cannot pass through)</label>
               <div className="row">
+                <button type="button" aria-pressed={!!editPart} title={t("Change the part's own vertices and faces: extrude, inset, subdivide, move. A part that is not a mesh is made one (undo brings it back). Tab")} onClick={() => (editPart ? stopEdit() : startEdit())}>{editPart ? t("Done editing") : t("Edit mesh")}</button>
                 <button type="button" onClick={() => { const n = duplicatePart(model, part.id); change(n); setChosen(n.parts[n.parts.length - 1].id); setFace(null); }}>Duplicate</button>
                 <button type="button" className="danger" onClick={() => { change(removePart(model, part.id)); setChosen(null); setFace(null); }}>Delete</button>
               </div>
             </section>
+            {editPart && edit && (
+              <section className="hx-card" aria-label="Mesh">
+                <h3 className="hx-card-h">{t("Edit mesh")}</h3>
+                <div className="seg" role="group" aria-label={t("What a click chooses")}>
+                  <button type="button" aria-pressed={edit.kind === "vertex"} onClick={() => setKind("vertex")}>{t("Vertices")}</button>
+                  <button type="button" aria-pressed={edit.kind === "face"} onClick={() => setKind("face")}>{t("Faces")}</button>
+                </div>
+                <p className="hint">{t("Chosen: {n}. Click to choose, shift or ctrl adds, shift or ctrl and a rectangle takes several, drag an arrow to move the choice.", { n: meshSel.length })}</p>
+                <div className="row">
+                  <button type="button" onClick={meshAll}>{t("Choose all")}</button>
+                  <button type="button" disabled={!meshSel.length} onClick={() => setMeshSel([])}>{t("Choose none")}</button>
+                </div>
+                {edit.kind === "face" ? (
+                  <>
+                    <label className="field">{t("Extrude by (m)")} <input type="number" step={0.05} value={extrudeBy} onChange={e => setExtrudeBy(Number(e.target.value) || 0)} /></label>
+                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => extrudeFaces(m, meshSel, extrudeBy))}>{t("Extrude")}</button></div>
+                    <label className="field">{t("Inset by (m)")} <input type="number" step={0.05} min={0} value={insetBy} onChange={e => setInsetBy(Math.max(0, Number(e.target.value) || 0))} /></label>
+                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => insetFaces(m, meshSel, insetBy))}>{t("Inset")}</button></div>
+                    <div className="row">
+                      <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => subdivideFaces(m, meshSel))}>{t("Subdivide")}</button>
+                      <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => flipFaces(m, meshSel))}>{t("Flip")}</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <label className="field">{t("Weld closer than (m)")} <input type="number" step={0.005} min={0} value={mergeBy} onChange={e => setMergeBy(Math.max(0, Number(e.target.value) || 0))} /></label>
+                    <div className="row"><button type="button" onClick={() => meshOp(m => mergeVertices(m, mergeBy), false)}>{t("Weld vertices")}</button></div>
+                  </>
+                )}
+                <div className="row"><button type="button" className="danger" disabled={!meshSel.length} onClick={meshDelete}>{edit.kind === "face" ? t("Delete faces") : t("Delete the faces of the vertices")}</button></div>
+                <p className="hint">{t("Keys: Tab ends editing, 1 vertices, 2 faces, Ctrl+A chooses all, Delete removes the faces, Escape ends editing. The mesh changes when you let go of the arrow.")}</p>
+              </section>
+            )}
             <section className="hx-card" aria-label="Position">
               <h3 className="hx-card-h">{t("Position")}</h3>
               {(["x", "y", "z", "rotX", "rotY", "rotZ"] as const).map(field)}
@@ -503,11 +573,11 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               </div>
             </section>
             {toolsCard}
-            <section className="hx-card" aria-label="Size">
+            {part.shape !== "mesh" && <section className="hx-card" aria-label="Size">
               <h3 className="hx-card-h">{t("Size")}</h3>
               {(part.shape === "sphere" ? (["r", "seg"] as const) : part.shape === "pipe" ? (["r", "t", "h", "seg"] as const) : part.shape === "bend" ? (["r", "t", "bendR", "bendA", "seg"] as const)
                 : part.shape === "cylinder" || part.shape === "cone" ? (["r", "h", "seg"] as const) : (["w", "h", "d"] as const)).map(field)}
-            </section>
+            </section>}
             <section className="hx-card" aria-label="Faces">
               <h3 className="hx-card-h">{t("Faces")}</h3>
               <p className="hint">Switch the view to Material, then click a face in it, or pick it here, to give it a material.</p>

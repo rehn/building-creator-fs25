@@ -1,0 +1,18 @@
+// The modeller's mesh editing UI wiring (the page needs a browser, so the source is read): the card, the keys and the view's edit mode.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = f => readFileSync(new URL(f, import.meta.url), "utf8"), builder = read("../src/builder/Builder.tsx"), view = read("../src/builder/view.mjs");
+
+test("the part card has an Edit mesh button and Tab toggles it; the mesh card has the operations", () => {
+  assert.match(builder, /t\("Edit mesh"\)/);
+  assert.match(builder, /k === "tab"/);
+  for (const op of ["extrudeFaces", "insetFaces", "subdivideFaces", "flipFaces", "mergeVertices", "deleteFaces"]) assert.ok(builder.includes(`${op}(`), op);
+});
+
+test("the view has an edit mode: show() takes an edit argument, picks vertices and faces, and the arrow handle reports a slide", () => {
+  assert.match(view, /function show\(model, selectedId, selectedFace = null, edit = null\)/);
+  assert.match(view, /onEditPick/); assert.match(view, /onEditSlide/);
+  assert.match(view, /editInside/); assert.match(view, /editPickAt/);
+});

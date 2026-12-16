@@ -79,7 +79,7 @@ test("cone and sphere: placed (turned) and grounded like any part, and exported 
 const hollow = (g, r, ri) => { for (let k = 0; k < g.p.length; k += 3) { const d = Math.hypot(g.p[k], g.p[k + 2]); assert.ok(d >= ri - 1e-9 && d <= r + 1e-9, "inside the wall"); } };
 
 test("SHAPES: pipe and bend", () => {
-  assert.deepEqual(SHAPES, ["box", "cylinder", "cone", "sphere", "pipe", "bend"]);
+  assert.deepEqual(SHAPES, ["box", "cylinder", "cone", "sphere", "pipe", "bend", "mesh"]);
   assert.equal(one({shape: "pipe"}).shape, "pipe");
   assert.equal(one({shape: "bend"}).shape, "bend");
 });
