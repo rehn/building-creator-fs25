@@ -120,7 +120,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
       const id = m.texture?.id;
       if (!id || asked.current.has(id)) continue;
       asked.current.add(id);
-      (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough })) : loadDiffuse(id)).then(d => { view.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(() => asked.current.delete(id));
+      (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough })) : loadDiffuse(id)).then(d => { view.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(e => { console.error("texture", id, e); asked.current.delete(id); });
     }
   }, [model.materials]);
 

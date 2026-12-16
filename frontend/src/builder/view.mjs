@@ -196,7 +196,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); tex.needsUpdate = true;
       return tex;
     };
-    const tex = make(rgba);
+    const tex = make(rgba); tex.userData = {};   // (three r128's Texture has no userData of its own)
     if (normal) tex.userData.normal = make(normal);   // (a realistic material: its normal and roughness maps go with the picture)
     if (rough) tex.userData.rough = make(rough);
     const old = textures.get(id); old?.dispose(); old?.userData.normal?.dispose(); old?.userData.rough?.dispose();
