@@ -1,13 +1,13 @@
 export const SNAP: number;
 export function snapTo(v: number, step?: number): number;
 export function rayPlane(origin: number[], dir: number[], point: number[], normal: number[]): number[] | null;
-export function dragTarget(start: number[], from: number[], to: number[], vertical?: boolean): number[];
+export function dragTarget(start: number[], from: number[], to: number[], vertical?: boolean, step?: number): number[];
 export function rectsOverlap(a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }): boolean;
 export function screenRect(pts: number[][]): { x0: number; y0: number; x1: number; y1: number };
 export function toggleId(ids: number[], id: number): number[];
 export function rangeIds(a: number, b: number): number[];
 export const ANGLE_STEP: number;
 export function axisParam(origin: number[], dir: number[], p0: number[], axis: number[]): number | null;
-export function slideAlong(now: { origin: number[]; dir: number[] }, start: { origin: number[]; dir: number[] }, at: number[], axis: number[]): number;
+export function slideAlong(now: { origin: number[]; dir: number[] }, start: { origin: number[]; dir: number[] }, at: number[], axis: number[], step?: number): number;
 export function turnAngle(now: { origin: number[]; dir: number[] }, start: { origin: number[]; dir: number[] }, centre: number[], axis: "x" | "y" | "z"): number | null;
-export function snapAngle(deg: number): number;
+export function snapAngle(deg: number, step?: number): number;

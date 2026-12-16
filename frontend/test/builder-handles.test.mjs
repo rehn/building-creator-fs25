@@ -38,3 +38,12 @@ test("snapAngle: to steps of 5 degrees, -0 is 0", () => {
   assert.equal(snapAngle(-2), 0);
   assert.ok(Object.is(snapAngle(-1), 0));
 });
+
+test("the steps can be set: a move in 25 cm, 0 for free; a turn in 15 degrees", async () => {
+  const { dragTarget } = await import("../src/builder/drag.mjs");
+  assert.deepEqual(dragTarget([0, 0, 0], [0, 0, 0], [0.37, 0, 0.12], false, 0.25), [0.25, 0, 0]);
+  assert.deepEqual(dragTarget([0, 0, 0], [0, 0, 0], [0.123, 0, 0], false, 0), [0.123, 0, 0]);
+  near(slideAlong({origin: [3.02, 5, 0], dir: [0, -1, 0]}, {origin: [1, 5, 0], dir: [0, -1, 0]}, [0, 0, 0], [1, 0, 0], 0.5), 2, "slide in halves");
+  assert.equal(snapAngle(20, 15), 15);
+  assert.equal(snapAngle(23.4, 0), 23.4);
+});

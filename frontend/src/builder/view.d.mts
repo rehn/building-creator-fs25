@@ -6,6 +6,10 @@ export interface BuilderView {
   hasTexture(id: string): boolean;
   /** "object": a click chooses a part and a drag moves it; "material": a click chooses a face of a part. */
   setMode(mode: "object" | "material"): void;
+  /** the steps of a move (metres) and a turn (degrees) that dragging snaps to; 0 is free */
+  setSnap(move: number, angle: number): void;
+  setWireframe(on: boolean): void;
+  setLook(name: "front" | "side" | "top" | "corner"): void;
   snapshot(): string | null;
   picture(size: number): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
   dispose(): void;
