@@ -52,6 +52,9 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const dragged = useRef<number[]>([]);   // (the parts being dragged in the tree)
   const anchor = useRef<number | null>(null);   // (where a range in the tree starts)
   const [node, setNode] = useState<Node>("root");
+  // the left panel's tab: the parts (a tree) or the materials (a list; the chosen one has its card on the right)
+  const [side, setSide] = useState<"parts" | "materials">("parts");
+  const [materialId, setMaterialId] = useState<number | null>(null);
   const [closed, setClosed] = useState(false);
   const bench = useRef<HTMLDivElement>(null);
   const panels = usePanelSizes(bench);
@@ -229,7 +232,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     setGroupNode(r.id); setSelection(selection.length ? selection : []);
   };
   // the right-click menu of a row in the tree (a part or a group): rename, new group, duplicate, delete, hide
-  type Menu = { x: number; y: number; part: number } | { x: number; y: number; group: number };
+  type Menu = { x: number; y: number; part: number } | { x: number; y: number; group: number } | { x: number; y: number; root: true } | { x: number; y: number; material: number };
   const [menu, setMenu] = useState<Menu | null>(null);
   useEffect(() => {
     if (!menu) return;
@@ -243,11 +246,19 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     setMenu({ x: e.clientX, y: e.clientY, part: id });
   };
   const groupMenu = (id: number) => (e: React.MouseEvent) => { e.preventDefault(); chooseGroup(id); setMenu({ x: e.clientX, y: e.clientY, group: id }); };
+  const rootMenu = (e: React.MouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, root: true }); };
+  const materialMenu = (id: number) => (e: React.MouseEvent) => { e.preventDefault(); setMaterialId(id); setMenu({ x: e.clientX, y: e.clientY, material: id }); };
   const renameFromMenu = async (m: Menu) => {
-    const current = "part" in m ? model.parts.find(p => p.id === m.part)?.name : model.groups.find(g => g.id === m.group)?.name;
+    if ("root" in m) return;
+    const current = "part" in m ? model.parts.find(p => p.id === m.part)?.name : "group" in m ? model.groups.find(g => g.id === m.group)?.name : model.materials.find(x => x.id === m.material)?.name;
     const name = await promptDialog(t("Name"), current ?? "", { title: t("Rename"), confirm: t("Rename"), maxLength: 60 });
     if (name === null || !name.trim()) return;
-    change("part" in m ? updatePart(modelRef.current, m.part, { name }) : renameGroup(modelRef.current, m.group, name));
+    change("part" in m ? updatePart(modelRef.current, m.part, { name }) : "group" in m ? renameGroup(modelRef.current, m.group, name) : updateMaterial(modelRef.current, m.material, { name }));
+  };
+  const newMaterial = (from?: number) => {
+    const src = from === undefined ? undefined : model.materials.find(x => x.id === from), next = addMaterial(model, src ? { ...src, name: `${src.name} copy` } : { name: `Material ${model.materials.length + 1}` });
+    if (next.materials.length === model.materials.length) return;
+    change(next); setMaterialId(next.materials[next.materials.length - 1].id);
   };
   const duplicateGroupRow = (id: number) => {
     const g = model.groups.find(x => x.id === id), mine = model.parts.filter(p => p.group === id).map(p => p.id);
@@ -276,11 +287,69 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     if (ids.length) change(setGroupOf(model, ids, groupId));
   };
 
+  const activeMaterial = model.materials.find(m => m.id === materialId) ?? model.materials[0] ?? null;
+  const materialsCard = (
+      <section className="hx-card" aria-label="Materials">
+        <h3 className="hx-card-h" translate="no">{activeMaterial?.name}</h3>
+        {model.materials.length === 0 && <p className="hint">A material is a colour you can put on any face. Add one, then choose a face and pick it.</p>}
+        <ul className="builder-list">
+          {model.materials.filter(m => m.id === activeMaterial?.id).map(m => (
+            <li key={m.id} className="builder-material">
+              <div className="builder-material-head">
+                <input type="color" aria-label="Colour" value={m.color} onChange={e => {
+                  // (a building surface is drawn in the row's colour: its texture id says the colour)
+                  const s = m.texture && parseSurfaceTextureId(m.texture.id);
+                  change(updateMaterial(model, m.id, s ? { color: e.target.value, texture: { ...m.texture!, id: surfaceTextureId(s.kind, e.target.value) } } : { color: e.target.value }));
+                }} />
+                <input type="text" translate="no" aria-label="Name" maxLength={60} value={m.name} onChange={e => change(updateMaterial(model, m.id, { name: e.target.value }))} />
+                <button type="button" className="danger" aria-label="Delete this material" onClick={() => change(removeMaterial(model, m.id))}>×</button>
+              </div>
+              <label className="field">Texture
+                <select value={m.texture ? (parseSurfaceTextureId(m.texture.id) ? "surface:" + parseSurfaceTextureId(m.texture.id)!.kind : m.texture.id) : ""} onChange={e => {
+                  const v = e.target.value, fit = m.texture?.fit ?? false, tx = library.find(x => x.id === v);
+                  const texture = v.startsWith("surface:") ? { id: surfaceTextureId(v.slice(8), m.color), meters: surfaceTextureMeters(v.slice(8)), fit } : tx ? { id: tx.id, meters: tx.meters, fit } : null;
+                  change(updateMaterial(model, m.id, { texture }));
+                }}>
+                  <option value="">Colour only</option>
+                  {m.texture && !parseSurfaceTextureId(m.texture.id) && !library.some(x => x.id === m.texture!.id) && <option value={m.texture.id}>{"A texture that is gone"}</option>}
+                  <optgroup label={t("Surfaces of the buildings")}>
+                    {SURFACE_TEXTURES.map(s => <option key={s.kind} value={"surface:" + s.kind}>{t(s.label)}</option>)}
+                  </optgroup>
+                  {library.length > 0 && <optgroup label={t("My textures")}>{library.map(tx => <option key={tx.id} value={tx.id}>{tx.name}</option>)}</optgroup>}
+                </select>
+              </label>
+              {m.texture && parseSurfaceTextureId(m.texture.id) && <p className="hint">The colour above is the colour of this surface.</p>}
+              <RangeField key={`${m.id}-smooth`} label="Shine (0 matt, 1 glossy)" unit="" step={0.05} min={0} max={1} value={m.smoothness} onCommit={v => change(updateMaterial(model, m.id, { smoothness: v }))} />
+              <RangeField key={`${m.id}-metal`} label="Metal (0 none, 1 bare metal)" unit="" step={0.05} min={0} max={1} value={m.metalness} onCommit={v => change(updateMaterial(model, m.id, { metalness: v }))} />
+              {m.texture && <label className="check"><input type="checkbox" checked={m.texture.fit} onChange={e => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: m.texture!.meters, fit: e.target.checked } }))} /> Fit to face (the picture once over the whole face)</label>}
+              {m.texture && !m.texture.fit && <RangeField key={`${m.id}-meters`} label="Size of one repeat, in metres" step={0.05} min={0.05} max={10} value={m.texture.meters} onCommit={v => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: v, fit: false } }))} />}
+            </li>
+          ))}
+        </ul>
+      </section>
+  );
   return (
     <div className="modedit" ref={bench} style={panels.style}>
       <div id="rz1" {...panels.handle("panel", t("Resize the left panel"))} />
       <div id="rz2" {...panels.handle("details", t("Resize the details panel"))} />
       <aside className="hx-panel modedit-tree" aria-label={t("Parts")}>
+        <div className="starttabs sub" role="tablist" aria-label={t("Left panel")}>
+          <button type="button" role="tab" className={"starttab" + (side === "parts" ? " on" : "")} aria-selected={side === "parts"} onClick={() => setSide("parts")}>{t("Parts")} <small>{model.parts.length}</small></button>
+          <button type="button" role="tab" className={"starttab" + (side === "materials" ? " on" : "")} aria-selected={side === "materials"} onClick={() => setSide("materials")}>{t("Materials")} <small>{model.materials.length}</small></button>
+        </div>
+        {side === "materials" ? (
+          <>
+            <div className="mtree-menu">
+              <button type="button" disabled={model.materials.length >= MAX_MATERIALS} onClick={() => newMaterial()}>+ Material</button>
+            </div>
+            <ul className="tree" role="tree">
+              {model.materials.map(m => (
+                <TreeRow key={m.id} depth={0} label={m.name} on={activeMaterial?.id === m.id} onChoose={() => setMaterialId(m.id)} onMenu={materialMenu(m.id)}
+                  lead={<span className="swatch" style={{ background: m.color }} aria-hidden="true" />} />
+              ))}
+            </ul>
+          </>
+        ) : <>
         <div className="mtree-menu">
           <button type="button" onClick={() => add("box")}>+ Box</button>
           <button type="button" onClick={() => add("cylinder")}>+ Cylinder</button>
@@ -291,9 +360,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <button type="button" onClick={newGroup} title={t("A group is a folder with a name: chosen parts go into it, and drag parts onto it in the tree")}>{t("+ Group")}</button>
         </div>
         <ul className="tree" role="tree">
-          <TreeRow depth={0} label={t("The prop")} strong dnd={dropZone(null)} on={selection.length === 0 && node === "root" && groupNode === null} onChoose={() => chooseNode("root")} folded={closed} onFold={() => setClosed(c => !c)} />
+          <TreeRow depth={0} label={t("The prop")} strong dnd={dropZone(null)} onMenu={rootMenu} on={selection.length === 0 && node === "root" && groupNode === null} onChoose={() => chooseNode("root")} folded={closed} onFold={() => setClosed(c => !c)} />
           {!closed && <>
-            <TreeRow depth={1} label={t("Materials")} hint={String(model.materials.length)} on={selection.length === 0 && node === "materials" && groupNode === null} onChoose={() => chooseNode("materials")} />
             {model.groups.map(g => {
               const mine = model.parts.filter(p => p.group === g.id), open = !folded.includes(g.id);
               return (
@@ -318,6 +386,23 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <div className="hx-ctx" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={e => e.stopPropagation()}>
             {(() => {
               const item = (label: string, run: () => void, danger = false) => <button type="button" role="menuitem" className={danger ? "danger" : undefined} onClick={() => { setMenu(null); run(); }}>{label}</button>;
+              if ("root" in menu) {
+                const make = (label: string, shape: Part["shape"]) => item(label, () => add(shape));
+                return <>
+                  {item(t("New group"), emptyGroup)}
+                  <hr />
+                  {make(t("New box"), "box")}{make(t("New cylinder"), "cylinder")}{make(t("New cone"), "cone")}{make(t("New ball"), "sphere")}{make(t("New pipe"), "pipe")}{make(t("New bent pipe"), "bend")}
+                </>;
+              }
+              if ("material" in menu) {
+                const id = menu.material;
+                return <>
+                  {item(t("Rename"), () => renameFromMenu(menu))}
+                  {item(t("Duplicate"), () => newMaterial(id))}
+                  <hr />
+                  {item(t("Delete"), () => change(removeMaterial(model, id)), true)}
+                </>;
+              }
               if ("part" in menu) {
                 const p = model.parts.find(q => q.id === menu.part), hide = !!p && !isHidden(model, p);
                 return <>
@@ -344,10 +429,11 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
         )}
         {model.parts.length === 0 && <p className="hint">Add a box or a cylinder to start. Drag in the view to turn, scroll to zoom, click a part to choose it and drag it to move it (shift: up and down). Shift or ctrl adds parts to the choice, and a rectangle dragged over empty space with shift or ctrl held takes in the parts it covers.</p>}
         <p className="hint axes"><b style={{ color: "#d33" }}>x</b> red, <b style={{ color: "#2a2" }}>y</b> green (up), <b style={{ color: "#33d" }}>z</b> blue.</p>
+        </>}
       </aside>
 
       <aside className="hx-details modedit-props" aria-label={t("Properties")}>
-        {groupOfNode ? (
+        {side === "materials" ? (activeMaterial ? materialsCard : <p className="hint">A material is a colour you can put on any face. Add one, then choose a face and pick it.</p>) : groupOfNode ? (
           <>
             <section className="hx-card" aria-label="Group">
               <h3 className="hx-card-h" translate="no">{groupOfNode.name}</h3>
@@ -444,48 +530,6 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               )}
             </section>
           </>
-        ) : node === "materials" ? (
-          <section className="hx-card" aria-label="Materials">
-            <h3 className="hx-card-h">{t("Materials")}</h3>
-            {model.materials.length === 0 && <p className="hint">A material is a colour you can put on any face. Add one, then choose a face and pick it.</p>}
-            <ul className="builder-list">
-              {model.materials.map(m => (
-                <li key={m.id} className="builder-material">
-                  <div className="builder-material-head">
-                    <input type="color" aria-label="Colour" value={m.color} onChange={e => {
-                      // (a building surface is drawn in the row's colour: its texture id says the colour)
-                      const s = m.texture && parseSurfaceTextureId(m.texture.id);
-                      change(updateMaterial(model, m.id, s ? { color: e.target.value, texture: { ...m.texture!, id: surfaceTextureId(s.kind, e.target.value) } } : { color: e.target.value }));
-                    }} />
-                    <input type="text" translate="no" aria-label="Name" maxLength={60} value={m.name} onChange={e => change(updateMaterial(model, m.id, { name: e.target.value }))} />
-                    <button type="button" className="danger" aria-label="Delete this material" onClick={() => change(removeMaterial(model, m.id))}>×</button>
-                  </div>
-                  <label className="field">Texture
-                    <select value={m.texture ? (parseSurfaceTextureId(m.texture.id) ? "surface:" + parseSurfaceTextureId(m.texture.id)!.kind : m.texture.id) : ""} onChange={e => {
-                      const v = e.target.value, fit = m.texture?.fit ?? false, tx = library.find(x => x.id === v);
-                      const texture = v.startsWith("surface:") ? { id: surfaceTextureId(v.slice(8), m.color), meters: surfaceTextureMeters(v.slice(8)), fit } : tx ? { id: tx.id, meters: tx.meters, fit } : null;
-                      change(updateMaterial(model, m.id, { texture }));
-                    }}>
-                      <option value="">Colour only</option>
-                      {m.texture && !parseSurfaceTextureId(m.texture.id) && !library.some(x => x.id === m.texture!.id) && <option value={m.texture.id}>{"A texture that is gone"}</option>}
-                      <optgroup label={t("Surfaces of the buildings")}>
-                        {SURFACE_TEXTURES.map(s => <option key={s.kind} value={"surface:" + s.kind}>{t(s.label)}</option>)}
-                      </optgroup>
-                      {library.length > 0 && <optgroup label={t("My textures")}>{library.map(tx => <option key={tx.id} value={tx.id}>{tx.name}</option>)}</optgroup>}
-                    </select>
-                  </label>
-                  {m.texture && parseSurfaceTextureId(m.texture.id) && <p className="hint">The colour above is the colour of this surface.</p>}
-                  <RangeField key={`${m.id}-smooth`} label="Shine (0 matt, 1 glossy)" unit="" step={0.05} min={0} max={1} value={m.smoothness} onCommit={v => change(updateMaterial(model, m.id, { smoothness: v }))} />
-                  <RangeField key={`${m.id}-metal`} label="Metal (0 none, 1 bare metal)" unit="" step={0.05} min={0} max={1} value={m.metalness} onCommit={v => change(updateMaterial(model, m.id, { metalness: v }))} />
-                  {m.texture && <label className="check"><input type="checkbox" checked={m.texture.fit} onChange={e => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: m.texture!.meters, fit: e.target.checked } }))} /> Fit to face (the picture once over the whole face)</label>}
-                  {m.texture && !m.texture.fit && <RangeField key={`${m.id}-meters`} label="Size of one repeat, in metres" step={0.05} min={0.05} max={10} value={m.texture.meters} onCommit={v => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: v, fit: false } }))} />}
-                </li>
-              ))}
-            </ul>
-            <div className="row">
-              <button type="button" disabled={model.materials.length >= MAX_MATERIALS} onClick={() => change(addMaterial(model, { name: `Material ${model.materials.length + 1}` }))}>+ Material</button>
-            </div>
-          </section>
         ) : (
           <section className="hx-card" aria-label="The prop">
             <h3 className="hx-card-h">{t("The prop")}</h3>
