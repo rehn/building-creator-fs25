@@ -53,7 +53,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
   const handleMeshes = () => { const out = []; gizmo.traverse(c => { if (c.userData.handle && c.isMesh && c.visible && c.parent.visible) out.push(c); }); return out; };
   const look = {theta: 0.7, phi: 1.05, dist: 9, target: new THREE.Vector3(0, 1, 0)};
-  let meshes = [], snap = SNAP, angleStep = ANGLE_STEP, wire = false;   // (snap: the step of a move in metres, 0 = none; angleStep: of a turn in degrees)
+  let meshes = [], tool = "move", snap = SNAP, angleStep = ANGLE_STEP, wire = false;   // (snap: the step of a move in metres, 0 = none; angleStep: of a turn in degrees)
   const textures = new Map();   // texture id -> THREE.Texture (setTexture)
 
   function place() {
@@ -64,7 +64,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const w = canvas.clientWidth || 600, h = canvas.clientHeight || 400;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
     place();
-    gizmo.scale.setScalar(look.dist * 0.09);   // (the handles are 9% of the distance to the camera: they stay the same size on the screen, and small enough not to hide the part)
+    gizmo.scale.setScalar(look.dist * (tool === "rotate" && !(shown && shown[3]) ? 0.13 : 0.09));   // (a share of the distance to the camera, so the handles stay the same size on the screen: the arrows small enough not to hide the part, the rings, which are alone and have to be grabbed, a little bigger)
     renderer.render(scene, camera);
   }
 
@@ -114,7 +114,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       if (edit && chosen.length === 1 && part.id === chosen[0] && part.shape === "mesh") { mesh.add(editOverlay(part, edit)); editObj = mesh; mesh.userData.part = part; }
       group.add(mesh); meshes.push(mesh);
     }
-    for (const c of gizmo.children) c.visible = !edit || c.userData.handle?.kind !== "turn";   // (the rings turn parts: not in mesh editing)
+    // one set of handles at a time: the arrows to move or the rings to turn (the toolbar's choice); mesh editing only moves
+    for (const c of gizmo.children) c.visible = (edit || tool === "move") === (c.userData.handle?.kind === "slide");
     gizmo.visible = mode === "object" && chosen.length > 0;
     if (edit) {
       const at = editObj ? editSelectionCentre(editObj, edit) : null;
@@ -379,6 +380,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     show, frame, setTexture,
     /** The steps a move and a turn snap to (metres, 0 = free; degrees, 0 = free) and whether the parts are drawn as wires: the toolbar's settings. */
     setSnap(move, angle) { snap = Math.max(0, move); angleStep = Math.max(0, angle); },
+    /** Which handles are shown: "move" (the arrows) or "rotate" (the rings). */
+    setTool(name) { tool = name === "rotate" ? "rotate" : "move"; if (shown) show(...shown); },
     setWireframe(on) { wire = !!on; if (shown) show(...shown); },
     /** Looks at the project from "front" (along -z), "side" (from +x), "top" or "corner" (the start view), keeping the distance. */
     setLook(name) {
