@@ -5,11 +5,12 @@ import * as THREE from "three";
 import { partMesh, partUv, faceOfTriangle, faceColor, faceMaterial } from "./model.mjs";
 import { rayPlane, dragTarget, rectsOverlap, screenRect, slideAlong, turnAngle, snapAngle } from "./drag.mjs";
 import { pivotOf, isHidden } from "./model.mjs";
+import { meshFaceIds } from "./mesh.mjs";
 
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
  * (in mode "object" no face: the part only; {add} is true with shift or ctrl held: the part is added to the choice or taken out of it); onSelect(ids, add) is told which parts a rectangle dragged
- * over empty space with shift or ctrl held took in; onSlide(ids, [dx, dy, dz]) and onTurn(ids, axis, degrees, pivot) are told what the handles at the middle of the choice did (arrows slide along an axis, rings turn about one); selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
-export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}} = {}) {
+ * over empty space with shift or ctrl held took in; onSlide(ids, [dx, dy, dz]) and onTurn(ids, axis, degrees, pivot) are told what the handles at the middle of the choice did (arrows slide along an axis, rings turn about one); edit (the 4th argument of show: {kind: "vertex" | "face", sel: ids} for the one chosen part, a mesh part) draws its vertices and edges and picks vertices or faces instead of parts: onEditPick(ids, add) is told what a click or a rectangle took, onEditSlide([dx, dy, dz]) how far the arrow handle moved the choice (world axes); selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
+export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}, onEditPick = () => {}, onEditSlide = () => {}} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
@@ -50,7 +51,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     if (axis === "x") { arrow.rotation.z = -Math.PI / 2; ring.rotation.y = Math.PI / 2; } else if (axis === "z") { arrow.rotation.x = Math.PI / 2; } else ring.rotation.x = Math.PI / 2;
     for (const [o, kind] of [[arrow, "slide"], [ring, "turn"]]) { o.traverse(c => { c.userData.handle = {kind, axis}; c.renderOrder = 10; }); gizmo.add(o); }
   }
-  const handleMeshes = () => { const out = []; gizmo.traverse(c => { if (c.userData.handle && c.isMesh) out.push(c); }); return out; };
+  const handleMeshes = () => { const out = []; gizmo.traverse(c => { if (c.userData.handle && c.isMesh && c.visible && c.parent.visible) out.push(c); }); return out; };
   const look = {theta: 0.7, phi: 1.05, dist: 9, target: new THREE.Vector3(0, 1, 0)};
   let meshes = [];
   const textures = new Map();   // texture id -> THREE.Texture (setTexture)
@@ -68,9 +69,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
 
   /** Draws the project (each face in its own colour); the chosen part gets an outline, the chosen face an orange tint. Keeps the camera where it is. */
-  let shown = null;
-  function show(model, selectedId, selectedFace = null) {
-    shown = [model, selectedId, selectedFace];
+  let shown = null, editObj = null;
+  function show(model, selectedId, selectedFace = null, edit = null) {
+    shown = [model, selectedId, selectedFace, edit]; editObj = null;
     const chosen = (selectedId === null || selectedId === undefined ? [] : [].concat(selectedId)).filter(id => { const q = model.parts.find(x => x.id === id); return q && !isHidden(model, q); });
     for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
     group.clear(); meshes = [];
@@ -110,11 +111,79 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
         over.raycast = () => {};   // (a click goes to the face under it, not to the tint)
         mesh.add(over);
       }
+      if (edit && chosen.length === 1 && part.id === chosen[0] && part.shape === "mesh") { mesh.add(editOverlay(part, edit)); editObj = mesh; mesh.userData.part = part; }
       group.add(mesh); meshes.push(mesh);
     }
+    for (const c of gizmo.children) c.visible = !edit || c.userData.handle?.kind !== "turn";   // (the rings turn parts: not in mesh editing)
     gizmo.visible = mode === "object" && chosen.length > 0;
-    if (gizmo.visible) gizmo.position.set(...pivotOf(model, chosen, "centre"));
+    if (edit) {
+      const at = editObj ? editSelectionCentre(editObj, edit) : null;
+      gizmo.visible = mode === "object" && !!at; if (at) gizmo.position.copy(at);
+    } else if (gizmo.visible) gizmo.position.set(...pivotOf(model, chosen, "centre"));
     render();
+  }
+
+  // mesh editing: the vertices (points), the edges (lines) and the chosen faces (a tint) of the part, as children of its mesh so they are placed and turned with it
+  const vertsOf = (part, edit) => {
+    const f = part.mesh.f, set = new Set();
+    if (edit.kind === "face") { for (const q of f) if (edit.sel.includes(q.id)) q.v.forEach(i => set.add(i)); } else edit.sel.forEach(i => set.add(i));
+    return set;
+  };
+  const toObject = (part, m, i) => new THREE.Vector3(m.v[i * 3], m.v[i * 3 + 1] - part.h / 2, m.v[i * 3 + 2]);   // (the mesh is drawn with its middle at the object's origin)
+  function editOverlay(part, edit) {
+    const m = part.mesh, o = new THREE.Group(), chosenV = vertsOf(part, edit);
+    const pos = [], col = [];
+    for (let i = 0; i < m.v.length / 3; i++) { const v = toObject(part, m, i); pos.push(v.x, v.y, v.z); col.push(...(chosenV.has(i) ? [0.91, 0.47, 0.13] : [0.1, 0.1, 0.1])); }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const points = new THREE.Points(pg, new THREE.PointsMaterial({size: 9, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true}));
+    points.renderOrder = 8; points.raycast = () => {}; o.add(points);
+    const lines = [];
+    for (const f of m.f) f.v.forEach((a, k) => { const b = f.v[(k + 1) % f.v.length]; lines.push(pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2], pos[b * 3], pos[b * 3 + 1], pos[b * 3 + 2]); });
+    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lines, 3));
+    const edges = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({color: 0x222222, depthTest: false, transparent: true, opacity: 0.55}));
+    edges.renderOrder = 7; edges.raycast = () => {}; o.add(edges);
+    if (edit.kind === "face") {
+      const tri = [];
+      for (const f of m.f) if (edit.sel.includes(f.id)) for (let k = 1; k < f.v.length - 1; k++) for (const i of [f.v[0], f.v[k], f.v[k + 1]]) tri.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+      const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(tri, 3));
+      const tint = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({color: 0xe87722, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}));
+      tint.raycast = () => {}; o.add(tint);
+    }
+    return o;
+  }
+  /** The middle of the chosen vertices (or of the corners of the chosen faces) in the world, or null for none. */
+  function editSelectionCentre(obj, edit) {
+    const part = obj.userData.part, set = vertsOf(part, edit);
+    if (!set.size) return null;
+    obj.updateMatrixWorld(true);
+    const c = new THREE.Vector3();
+    for (const i of set) c.add(obj.localToWorld(toObject(part, part.mesh, i)));
+    return c.multiplyScalar(1 / set.size);
+  }
+  const screenOf = v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height, behind: p.z > 1}; };
+  /** The vertex numbers (kind "vertex") or face ids (kind "face", by the middle of the face) whose screen position is within the rectangle a-b (client pixels). */
+  function editInside(a, b) {
+    const part = editObj.userData.part, m = part.mesh, r = rectOf(a, b), out = [];
+    editObj.updateMatrixWorld(true);
+    const at = i => screenOf(editObj.localToWorld(toObject(part, m, i)));
+    if (shown[3].kind === "vertex") { for (let i = 0; i < m.v.length / 3; i++) { const s = at(i); if (!s.behind && s.x >= r.x0 && s.x <= r.x1 && s.y >= r.y0 && s.y <= r.y1) out.push(i); } return out; }
+    for (const f of m.f) {
+      const pts = f.v.map(at), cx = pts.reduce((s, q) => s + q.x, 0) / pts.length, cy = pts.reduce((s, q) => s + q.y, 0) / pts.length;
+      if (!pts.some(q => q.behind) && cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1) out.push(f.id);
+    }
+    return out;
+  }
+  /** The vertex (kind "vertex": the nearest within 12 px) or the face (kind "face": the one under the mouse) at a click. */
+  function editPickAt(e) {
+    const part = editObj.userData.part, m = part.mesh;
+    editObj.updateMatrixWorld(true);
+    if (shown[3].kind === "vertex") {
+      let best = null, bestD = 12;
+      for (let i = 0; i < m.v.length / 3; i++) { const s = screenOf(editObj.localToWorld(toObject(part, m, i))); if (s.behind) continue; const d = Math.hypot(s.x - e.clientX, s.y - e.clientY); if (d < bestD) { best = i; bestD = d; } }
+      return best;
+    }
+    const hit = rayOf(e).intersectObject(editObj, false)[0];
+    return hit ? meshFaceIds(m)[hit.faceIndex] ?? null : null;
   }
 
   /** A texture to draw faces with: the picture as RGBA (top row first, as a DDS decodes), repeating. Call show() again afterwards. */
@@ -158,8 +227,13 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const grab = gizmo.visible ? rayOf(e).intersectObjects(handleMeshes(), false)[0] : null;
     if (grab) {
       const ids = [].concat(shown[1] ?? []), r = rayOf(e).ray, centre = gizmo.position.toArray();
-      drag.handle = {...grab.object.userData.handle, ids, centre, start: {origin: r.origin.toArray(), dir: r.direction.toArray()}, by: 0,
+      drag.handle = {...grab.object.userData.handle, edit: !!shown[3], ids, centre, start: {origin: r.origin.toArray(), dir: r.direction.toArray()}, by: 0,
         was: meshes.filter(m => ids.includes(m.userData.id)).map(m => ({m, pos: m.position.clone(), quat: m.quaternion.clone()}))};
+      return;
+    }
+    if (shown[3] && editObj) {   // (mesh editing: a click takes a vertex or a face of the part, a rectangle with shift or ctrl takes several; no part is chosen or moved)
+      drag.edit = true; drag.add = e.shiftKey || e.ctrlKey || e.metaKey;
+      if (drag.add) drag.marquee = {x: e.clientX, y: e.clientY};
       return;
     }
     const hit = rayOf(e).intersectObjects(meshes, false)[0], part = hit && shown[0].parts.find(p => p.id === hit.object.userData.id);
@@ -250,10 +324,16 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     if (handle) {
       drag = null;
       if (handle.by === 0) { if (shown) show(...shown); return; }
+      if (handle.edit) { if (handle.kind === "slide") onEditSlide(AXES[handle.axis].map(v => v * handle.by)); return; }
       if (handle.kind === "slide") onSlide(handle.ids, AXES[handle.axis].map(v => v * handle.by)); else onTurn(handle.ids, handle.axis, handle.by, handle.centre);
       return;
     }
-    const click = drag.moved < 4, moved = drag.part && drag.part.current, part = drag.part, add = drag.add, marquee = drag.marquee; drag = null; canvas.style.cursor = ""; dropBox();
+    const click = drag.moved < 4, moved = drag.part && drag.part.current, part = drag.part, add = drag.add, marquee = drag.marquee, editing = drag.edit; drag = null; canvas.style.cursor = ""; dropBox();
+    if (editing && shown && shown[3] && editObj) {
+      if (marquee && !click) { onEditPick(editInside(marquee, {x: e.clientX, y: e.clientY}), true); return; }
+      if (click) { const hit = editPickAt(e); onEditPick(hit === null ? [] : [hit], !!add && hit !== null); }
+      return;
+    }
     if (marquee && !click) { onSelect(inside(marquee, {x: e.clientX, y: e.clientY}), true); return; }
     if (add !== undefined && click) { onPick(add, null, {add: true}); return; }
     if (part && click && part.add) { onPick(part.id, null, {add: true}); return; }   // (a click on a chosen part with shift or ctrl takes it out)
@@ -285,13 +365,13 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     /** A square picture (size px) of the middle of the view, without the selection marks, as pixels {width, height, rgba}: the shop picture and icon of the game mod (made into DDS by the page). */
     picture: size => new Promise(resolve => {
       try {
-        const keep = shown; if (keep) show(keep[0], null, null);
+        const keep = shown; if (keep) show(keep[0], null, null, null);
         render();
         const c = document.createElement("canvas"); c.width = c.height = size;
         const side = Math.min(canvas.width, canvas.height), x = c.getContext("2d");
         x.fillStyle = "#e9ece4"; x.fillRect(0, 0, size, size);
         x.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side, 0, 0, size, size);
-        if (keep) show(keep[0], keep[1], keep[2]);
+        if (keep) show(keep[0], keep[1], keep[2], keep[3]);
         resolve({width: size, height: size, rgba: x.getImageData(0, 0, size, size).data});
       } catch { resolve(null); }
     }),
