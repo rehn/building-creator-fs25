@@ -245,7 +245,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     for (const m of group.children) { m.updateMatrixWorld(true); box.expandByObject(m); }
     if (!model.parts.length || box.isEmpty()) { look.target.set(0, 1, 0); look.dist = 9; render(); return; }
     box.getCenter(look.target);
-    look.dist = Math.max(3, box.getSize(new THREE.Vector3()).length() * 1.4);
+    look.dist = Math.max(3, box.getSize(new THREE.Vector3()).length() * 1.7);
     render();
   }
 

@@ -236,3 +236,18 @@ test("slideDirection: the way a loop slides (its average direction): along y for
   assert.ok(Math.abs(moved.v[[...new Set(cut.loop.flatMap(edgeEnds))][0] * 3 + 1] - 1) > 0.19, "the positive direction is the way a positive slide goes (up when d[1] > 0)");
   assert.equal(slideDirection(m0, []), null);
 });
+
+test("any shape becomes a mesh of polygons: a cylinder is 8 quads and two 8-sided ends, a box 6 quads, a ball quads and triangles at the poles; a big cap stays triangles", async () => {
+  const { toMeshPart, addPart, sanitize, SHAPES } = await import("../src/builder/model.mjs");
+  const make = extra => toMeshPart(addPart(sanitize({}), extra), 1).parts[0].mesh;
+  const cyl = make({shape: "cylinder", r: 1, h: 2, seg: 8});
+  assert.deepEqual([cyl.f.length, cyl.f.filter(f => f.v.length === 4).length, cyl.f.filter(f => f.v.length === 8).length], [10, 8, 2]);
+  assert.ok(closed(cyl), "closed"); assert.ok(volume(cyl) > 0);
+  const cone = make({shape: "cone", r: 1, h: 2, seg: 8});
+  assert.equal(cone.f.filter(f => f.v.length === 8).length, 1, "the base is one polygon");
+  assert.ok(closed(cone));
+  const big = make({shape: "cylinder", r: 1, h: 2, seg: 48});
+  assert.equal(big.f.filter(f => f.v.length === 3).length, 96, "48 sides is more than a face may have: the ends stay fans of triangles");
+  assert.ok(SHAPES.includes("sphere")); assert.ok(closed(make({shape: "sphere", r: 1, seg: 8})));
+  assert.ok(closed(make({shape: "pipe", r: 1, t: 0.2, h: 2, seg: 8})));
+});

@@ -76,18 +76,39 @@ export function meshFromGeometry(g, names, dy = 0) {
   };
   const tris = [];
   for (let t = 0; t < g.i.length / 3; t++) tris.push({name: names[t], v: [0, 1, 2].map(k => vert(g.i[t * 3 + k]))});
-  const used = new Set(), faces = [];
+  const pt = i => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]];
+  const normalOf = t => { const [p, q, r] = t.map(pt), u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], w = [r[0] - p[0], r[1] - p[1], r[2] - p[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n); return l > 1e-12 ? n.map(x => x / l) : [0, 0, 0]; };
+  const dotv = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  tris.forEach(t => { t.n = normalOf(t.v); });
+  const flatNames = new Set(), faces = [], taken = new Set(), names2 = [...new Set(tris.map(t => t.name))];
+  // a name whose triangles all lie in one plane and have one outline is ONE polygon (a box's side, the cap of a cylinder or cone), as long as it fits the limit
+  for (const name of names2) {
+    const group = tris.map((t, k) => ({t, k})).filter(x => x.t.name === name);
+    if (group.length < 2) continue;
+    const flat = group.every(({t}) => dotv(t.n, group[0].t.n) > 0.9999 && Math.abs(dotv(pt(t.v[0]), group[0].t.n) - dotv(pt(group[0].t.v[0]), group[0].t.n)) < 1e-5);
+    if (!flat) continue;
+    flatNames.add(name);   // (all in one plane: if it does not become one polygon it stays triangles, not quads that pair up a fan)
+    const directed = new Map();
+    for (const {t} of group) t.v.forEach((a, k) => directed.set(`${a}>${t.v[(k + 1) % 3]}`, [a, t.v[(k + 1) % 3]]));
+    const boundary = [...directed.values()].filter(([a, b]) => !directed.has(`${b}>${a}`)), next = new Map(boundary.map(([a, b]) => [a, b]));
+    if (!boundary.length || next.size !== boundary.length) continue;   // (a hole, or two outlines)
+    const loop = [boundary[0][0]];
+    while (next.get(loop[loop.length - 1]) !== loop[0] && loop.length <= boundary.length) loop.push(next.get(loop[loop.length - 1]));
+    if (loop.length !== boundary.length || loop.length > MAX_FACE_SIDES || loop.some(x => x === undefined)) continue;
+    faces.push({name, v: loop}); group.forEach(({k}) => taken.add(k));
+  }
+  // the rest: two triangles of a name that share an edge and lie in one plane are a quad, every other triangle is a face
   tris.forEach((a, ia) => {
-    if (used.has(ia)) return;
-    const ib = tris.findIndex((b, j) => j > ia && !used.has(j) && b.name === a.name && a.v.filter(x => b.v.includes(x)).length === 2);
-    used.add(ia);
+    if (taken.has(ia)) return;
+    const ib = flatNames.has(a.name) ? -1 : tris.findIndex((b, j) => j > ia && !taken.has(j) && b.name === a.name && dotv(a.n, b.n) > 0.9999 && a.v.filter(x => b.v.includes(x)).length === 2);
+    taken.add(ia);
     if (ib < 0) { faces.push({name: a.name, v: a.v}); return; }
-    used.add(ib);
+    taken.add(ib);
     const b = tris[ib];
     // rotate a so its shared edge (s, t) comes last in a's order: [x, s, t]; b has t, s in that order then y
     let ra = a.v; while (!b.v.includes(ra[1]) || !b.v.includes(ra[2])) ra = [ra[1], ra[2], ra[0]];
-    const [x, s, t] = ra, y = b.v.find(q => q !== s && q !== t);
-    faces.push({name: a.name, v: [x, s, y, t]});
+    const [x, s2, t2] = ra, y = b.v.find(q => q !== s2 && q !== t2);
+    faces.push({name: a.name, v: [x, s2, y, t2]});
   });
   const mesh = cleanMesh({v, f: faces.map((f, k) => ({id: k + 1, v: f.v}))});
   return {mesh, names: faces.map(f => f.name)};

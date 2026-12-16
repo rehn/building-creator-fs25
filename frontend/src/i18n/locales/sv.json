@@ -1346,7 +1346,6 @@
   "Slide back": "Sladda tillbaka",
   "Slide on": "Sladda framåt",
   "Slide the chosen edges along the edges across them. A loop cut leaves its new edges chosen": "Skjut de valda kanterna längs kanterna som korsar dem. Ett loop cut lämnar sina nya kanter valda",
-  "Bevel segments (1 is flat, more is round)": "Fasens segment (1 är rak, fler är rund)",
   "Handles in the view": "Handtag i vyn",
   "Show the arrows: drag one to move the choice along an axis": "Visa pilarna: dra i en för att flytta valet längs en axel",
   "Show the rings: drag one to turn the choice about an axis": "Visa ringarna: dra i en för att vrida valet runt en axel",
@@ -1357,5 +1356,7 @@
   "Slide a loop": "Sladda en loop",
   "The three arrows of the axes": "De tre axelpilarna",
   "Move on axes": "Flytta på axlarna",
-  "Bevel vertices": "Fasa hörn"
+  "Bevel vertices": "Fasa hörn",
+  "Segments": "Segment",
+  "One segment is flat, more are round": "Ett segment är rakt, fler är runda"
 }
