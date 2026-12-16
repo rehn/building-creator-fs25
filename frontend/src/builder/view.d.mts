@@ -9,6 +9,8 @@ export interface BuilderView {
   /** the steps of a move (metres) and a turn (degrees) that dragging snaps to; 0 is free */
   setSnap(move: number, angle: number): void;
   setWireframe(on: boolean): void;
+  /** the handles shown: "move" (arrows) or "rotate" (rings) */
+  setTool(name: "move" | "rotate"): void;
   setLook(name: "front" | "side" | "top" | "corner"): void;
   snapshot(): string | null;
   picture(size: number): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;

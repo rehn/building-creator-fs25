@@ -107,6 +107,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
   useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel]);
   // the toolbar over the view: the steps of a move and a turn, wires, looking from the front, side or top
+  const [tool, setTool] = useState<"move" | "rotate">("move");
+  useEffect(() => { view.current?.setTool(tool); }, [tool]);
   const [snapMove, setSnapMove] = useState(0.05), [snapAngle, setSnapAngle] = useState(5), [wire, setWire] = useState(false);
   useEffect(() => { view.current?.setSnap(snapMove, snapAngle); }, [snapMove, snapAngle]);
   useEffect(() => { view.current?.setWireframe(wire); }, [wire]);
@@ -677,6 +679,10 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <div className="seg" role="group" aria-label={t("What a click in the view does")}>
             <button type="button" aria-pressed={mode === "object"} title={t("Click a part to choose it, drag it to move it (shift: up and down). Drag an arrow to slide the choice along an axis and a ring to turn it about one")} onClick={() => setMode("object")}>Object</button>
             <button type="button" aria-pressed={mode === "material"} title={t("Click a face to give it a material")} onClick={() => setMode("material")}>Material</button>
+          </div>
+          <div className="seg" role="group" aria-label={t("Handles in the view")}>
+            <button type="button" aria-pressed={tool === "move"} title={t("Show the arrows: drag one to move the choice along an axis")} onClick={() => setTool("move")}>{t("Move")}</button>
+            <button type="button" aria-pressed={tool === "rotate"} disabled={!!editPart} title={t("Show the rings: drag one to turn the choice about an axis")} onClick={() => setTool("rotate")}>{t("Rotate")}</button>
           </div>
           <button type="button" aria-pressed={!!editPart} disabled={!part} title={t("Change the part's own vertices and faces: extrude, inset, subdivide, move. A part that is not a mesh is made one (undo brings it back). Tab")} onClick={() => (editPart ? stopEdit() : startEdit())}>{t("Edit mesh")}</button>
           <div className="seg" role="group" aria-label={t("Look from")}>

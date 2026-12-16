@@ -16,3 +16,10 @@ test("a chosen part has tabs: Part, Shape, Position and Faces (with its count), 
   for (const k of ['"part"', '"shape"', '"position"', '"faces"']) assert.ok(builder.includes(`partTab === ${k}`), k);
   assert.match(builder, /setPartTab\("shape"\)/);
 });
+
+test("the toolbar chooses the handles: Move shows the arrows, Rotate the rings, one set at a time; mesh editing only moves", () => {
+  assert.match(builder, /setTool\("rotate"\)/);
+  assert.match(builder, /view\.current\?\.setTool\(tool\)/);
+  assert.match(view, /setTool\(name\)/);
+  assert.match(view, /\(edit \|\| tool === "move"\) === \(c\.userData\.handle\?\.kind === "slide"\)/);
+});
