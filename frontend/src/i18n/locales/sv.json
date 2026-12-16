@@ -1277,5 +1277,9 @@
   "Delete group and parts": "Ta bort gruppen och delarna",
   "None": "Ingen",
   "The parts of a group are one folder in the exported file, named like the group. Drag parts onto it in the tree, or choose a group for a part in its card. Turning and copying below work on all its parts.": "Delarna i en grupp är en mapp i den exporterade filen, med gruppens namn. Dra delar till den i trädet, eller välj grupp för en del i dess kort. Vridning och kopiering nedan gäller alla dess delar.",
-  "Ungroup": "Lös upp gruppen"
+  "Ungroup": "Lös upp gruppen",
+  "Show": "Visa",
+  "Hide": "Dölj",
+  "New group": "Ny grupp",
+  "New group from the choice": "Ny grupp av valet"
 }

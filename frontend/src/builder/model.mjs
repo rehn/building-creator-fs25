@@ -97,7 +97,7 @@ function cleanGroups(raw) {
   const rows = (Array.isArray(raw) ? raw : []).filter(g => g && typeof g === "object" && !Array.isArray(g)).slice(0, MAX_GROUPS), used = new Set(), out = [];
   for (const g of rows) {
     const id = Number.isInteger(g.id) && g.id > 0 && !used.has(g.id) ? g.id : Math.max(0, ...used) + 1;
-    used.add(id); out.push({id, name: text(g.name, `group${String(id).padStart(2, "0")}`)});
+    used.add(id); out.push({id, name: text(g.name, `group${String(id).padStart(2, "0")}`), ...(g.hidden === true ? {hidden: true} : {})});
   }
   return out;
 }
@@ -106,7 +106,7 @@ export function sanitize(raw) {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const parts = (Array.isArray(o.parts) ? o.parts : []).filter(p => p && typeof p === "object" && !Array.isArray(p)).slice(0, MAX_PARTS);
   const materials = cleanMaterials(o.materials), ids = new Set(materials.map(m => m.id)), groups = cleanGroups(o.groups), groupIds = new Set(groups.map(g => g.id));
-  return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, groups, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); if (groupIds.has(p.group)) c.group = p.group; c.faces = cleanFaces(c.shape, p.faces, ids); c.faceRot = cleanRot(c.shape, p.faceRot); return c; })};
+  return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, groups, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); if (groupIds.has(p.group)) c.group = p.group; if (p.hidden === true) c.hidden = true; c.faces = cleanFaces(c.shape, p.faces, ids); c.faceRot = cleanRot(c.shape, p.faceRot); return c; })};
 }
 
 /** An earlier or later state (undo, redo) with the item the prop has now: the link to the item it was saved as is not an edit, so it is not undone. */
@@ -440,6 +440,12 @@ export function removeGroup(model, id, {withParts = false} = {}) {
   const m = sanitize(model);
   return sanitize({...m, groups: m.groups.filter(g => g.id !== id), parts: withParts ? m.parts.filter(p => p.group !== id) : m.parts.map(p => p.group === id ? {...p, group: undefined} : p)});
 }
+/** Is the part not drawn: hidden itself, or in a hidden group? (Only the view: the export has every part.) */
+export const isHidden = (model, part) => part.hidden === true || !!model.groups.find(g => g.id === part.group)?.hidden;
+/** The parts in ids hidden (hidden = true) or shown again. */
+export const setHidden = (model, ids, hidden) => { const m = sanitize(model), set = new Set(ids); return sanitize({...m, parts: m.parts.map(p => set.has(p.id) ? {...p, hidden: hidden || undefined} : p)}); };
+/** Group id hidden or shown again (its parts keep their own flag). */
+export const setGroupHidden = (model, id, hidden) => { const m = sanitize(model); return sanitize({...m, groups: m.groups.map(g => g.id === id ? {...g, hidden: hidden || undefined} : g)}); };
 /** The parts in ids put in group groupId (null: in none). */
 export function setGroupOf(model, ids, groupId) {
   const m = sanitize(model), set = new Set(ids);

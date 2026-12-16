@@ -12,11 +12,12 @@ export interface Part {
   collision: boolean;
   /** the id of the group (folder) it is in; none: in no group */
   group?: number;
+  hidden?: boolean;
 }
 export interface MaterialTexture { id: string; meters: number; fit: boolean }
 export interface Material { id: number; name: string; color: string; texture: MaterialTexture | null; smoothness: number; metalness: number }
 export interface Face { id: string; label: string }
-export interface Group { id: number; name: string }
+export interface Group { id: number; name: string; hidden?: boolean }
 export interface BuilderProject { format: string; version: number; kind: "prop"; item: { id: string } | null; materials: Material[]; groups: Group[]; parts: Part[] }
 export const FORMAT: string;
 export const VERSION: number;
@@ -62,5 +63,8 @@ export function copyName(parts: Part[], name: string, suffix?: string): string;
 export function addGroup(model: unknown, name?: string): { model: BuilderProject; id: number | null };
 export function renameGroup(model: unknown, id: number, name: string): BuilderProject;
 export function removeGroup(model: unknown, id: number, opts?: { withParts?: boolean }): BuilderProject;
+export function isHidden(model: BuilderProject, part: Part): boolean;
+export function setHidden(model: unknown, ids: number[], hidden: boolean): BuilderProject;
+export function setGroupHidden(model: unknown, id: number, hidden: boolean): BuilderProject;
 export function setGroupOf(model: unknown, ids: number[], groupId: number | null): BuilderProject;
 export function inGroups(model: BuilderProject, entries: { part: Part; node: unknown }[]): unknown[];

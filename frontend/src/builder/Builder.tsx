@@ -2,7 +2,7 @@
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { Fragment, useEffect, useRef, useState } from "react";
-import { addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { api, type Texture } from "@/lib/api";
@@ -12,6 +12,7 @@ import { SURFACE_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextu
 import { RangeField } from "@/components/RangeField";
 import { TreeRow } from "@/components/TreeRow";
 import { usePanelSizes } from "@/components/usePanelSizes";
+import { promptDialog } from "@/components/dialog.mjs";
 import { t } from "@/i18n/index.mjs";
 
 export type BuilderModel = BuilderProject;
@@ -227,6 +228,38 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     change(selection.length ? setGroupOf(r.model, selection, r.id) : r.model);
     setGroupNode(r.id); setSelection(selection.length ? selection : []);
   };
+  // the right-click menu of a row in the tree (a part or a group): rename, new group, duplicate, delete, hide
+  type Menu = { x: number; y: number; part: number } | { x: number; y: number; group: number };
+  const [menu, setMenu] = useState<Menu | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null), key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("pointerdown", close); window.addEventListener("keydown", key); window.addEventListener("blur", close);
+    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", key); window.removeEventListener("blur", close); };
+  }, [menu]);
+  const partMenu = (id: number) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (!selection.includes(id)) { setChosen(id); setGroupNode(null); setFace(null); anchor.current = id; }   // (a right click on a part outside the choice chooses it)
+    setMenu({ x: e.clientX, y: e.clientY, part: id });
+  };
+  const groupMenu = (id: number) => (e: React.MouseEvent) => { e.preventDefault(); chooseGroup(id); setMenu({ x: e.clientX, y: e.clientY, group: id }); };
+  const renameFromMenu = async (m: Menu) => {
+    const current = "part" in m ? model.parts.find(p => p.id === m.part)?.name : model.groups.find(g => g.id === m.group)?.name;
+    const name = await promptDialog(t("Name"), current ?? "", { title: t("Rename"), confirm: t("Rename"), maxLength: 60 });
+    if (name === null || !name.trim()) return;
+    change("part" in m ? updatePart(modelRef.current, m.part, { name }) : renameGroup(modelRef.current, m.group, name));
+  };
+  const duplicateGroupRow = (id: number) => {
+    const g = model.groups.find(x => x.id === id), mine = model.parts.filter(p => p.group === id).map(p => p.id);
+    if (!g) return;
+    const made = addGroup(model, `${g.name} copy`);
+    if (made.id === null) return;
+    const r = duplicateParts(made.model, mine);
+    change(setGroupOf(r.model, r.ids, made.id)); setGroupNode(made.id); setSelection(r.ids);
+  };
+  const emptyGroup = () => { const r = addGroup(model); if (r.id !== null) { change(r.model); setGroupNode(r.id); setSelection([]); } };
+  // the eye: hide or show a part (all the choice when it is in it) or a group
+  const partEye = (p: Part) => ({ hidden: isHidden(model, p), onToggle: () => change(setHidden(model, selection.includes(p.id) ? selection : [p.id], !p.hidden)) });
   // dragging parts in the tree: a part that is chosen takes the whole choice with it
   const dragPart = (id: number) => ({
     draggable: true,
@@ -266,20 +299,49 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               return (
                 <Fragment key={`g${g.id}`}>
                   <TreeRow depth={1} label={g.name} hint={String(mine.length)} strong on={groupNode === g.id} onChoose={() => chooseGroup(g.id)} folded={!open}
-                    onFold={() => setFolded(f => open ? [...f, g.id] : f.filter(x => x !== g.id))} dnd={dropZone(g.id)} />
+                    onFold={() => setFolded(f => open ? [...f, g.id] : f.filter(x => x !== g.id))} dnd={dropZone(g.id)} onMenu={groupMenu(g.id)}
+                    eye={{ hidden: !!g.hidden, onToggle: () => change(setGroupHidden(model, g.id, !g.hidden)) }} />
                   {open && mine.map(p => (
-                    <TreeRow key={p.id} depth={2} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)}
+                    <TreeRow key={p.id} depth={2} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)} onMenu={partMenu(p.id)} eye={partEye(p)}
                       lead={<span className="swatch" style={{ background: p.color }} aria-hidden="true" />} />
                   ))}
                 </Fragment>
               );
             })}
             {model.parts.filter(p => !model.groups.some(g => g.id === p.group)).map(p => (
-              <TreeRow key={p.id} depth={1} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)}
+              <TreeRow key={p.id} depth={1} label={p.name} on={selection.includes(p.id)} onChoose={e => choosePart(p.id, e)} dnd={dragPart(p.id)} onMenu={partMenu(p.id)} eye={partEye(p)}
                 lead={<span className="swatch" style={{ background: p.color }} aria-hidden="true" />} />
             ))}
           </>}
         </ul>
+        {menu && (
+          <div className="hx-ctx" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={e => e.stopPropagation()}>
+            {(() => {
+              const item = (label: string, run: () => void, danger = false) => <button type="button" role="menuitem" className={danger ? "danger" : undefined} onClick={() => { setMenu(null); run(); }}>{label}</button>;
+              if ("part" in menu) {
+                const p = model.parts.find(q => q.id === menu.part), hide = !!p && !isHidden(model, p);
+                return <>
+                  {item(t("Rename"), () => renameFromMenu(menu))}
+                  {item(selection.length > 1 ? t("New group from the choice") : t("New group"), newGroup)}
+                  {item(t("Duplicate"), duplicateGroup)}
+                  {item(hide ? t("Hide") : t("Show"), () => change(setHidden(model, selection, hide)))}
+                  <hr />
+                  {item(t("Delete"), removeChosen, true)}
+                </>;
+              }
+              const g = model.groups.find(x => x.id === menu.group);
+              return <>
+                {item(t("Rename"), () => renameFromMenu(menu))}
+                {item(t("New group"), emptyGroup)}
+                {item(t("Duplicate"), () => duplicateGroupRow(menu.group))}
+                {item(g?.hidden ? t("Show") : t("Hide"), () => change(setGroupHidden(model, menu.group, !g?.hidden)))}
+                {item(t("Ungroup"), () => { change(removeGroup(model, menu.group)); setGroupNode(null); setSelection([]); })}
+                <hr />
+                {item(t("Delete group and parts"), () => { change(removeGroup(model, menu.group, { withParts: true })); setGroupNode(null); setSelection([]); }, true)}
+              </>;
+            })()}
+          </div>
+        )}
         {model.parts.length === 0 && <p className="hint">Add a box or a cylinder to start. Drag in the view to turn, scroll to zoom, click a part to choose it and drag it to move it (shift: up and down). Shift or ctrl adds parts to the choice, and a rectangle dragged over empty space with shift or ctrl held takes in the parts it covers.</p>}
         <p className="hint axes"><b style={{ color: "#d33" }}>x</b> red, <b style={{ color: "#2a2" }}>y</b> green (up), <b style={{ color: "#33d" }}>z</b> blue.</p>
       </aside>

@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { partMesh, partUv, faceOfTriangle, faceColor, faceMaterial } from "./model.mjs";
 import { rayPlane, dragTarget, rectsOverlap, screenRect, slideAlong, turnAngle, snapAngle } from "./drag.mjs";
-import { pivotOf } from "./model.mjs";
+import { pivotOf, isHidden } from "./model.mjs";
 
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
  * (in mode "object" no face: the part only; {add} is true with shift or ctrl held: the part is added to the choice or taken out of it); onSelect(ids, add) is told which parts a rectangle dragged
@@ -71,10 +71,11 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   let shown = null;
   function show(model, selectedId, selectedFace = null) {
     shown = [model, selectedId, selectedFace];
-    const chosen = selectedId === null || selectedId === undefined ? [] : [].concat(selectedId);
+    const chosen = (selectedId === null || selectedId === undefined ? [] : [].concat(selectedId)).filter(id => { const q = model.parts.find(x => x.id === id); return q && !isHidden(model, q); });
     for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
     group.clear(); meshes = [];
     for (const part of model.parts) {
+      if (isHidden(model, part)) continue;   // (hidden in the tree: not drawn, not hit, but still in the model)
       const g = partMesh(part), geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(g.p, 3));
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(g.n, 3));
