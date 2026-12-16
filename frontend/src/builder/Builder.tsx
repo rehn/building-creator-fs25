@@ -6,7 +6,7 @@ import { toMeshPart, editMesh, turnMatrix, addGroup, addMaterial, addPart, dupli
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
-import { slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -90,7 +90,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
 
   useEffect(() => {
     if (!canvas.current) return;
-    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by) });
+    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by), onEditSlideLoop: by => editSlideLoop.current(by) });
     view.current = v;
     v.show(model, selection, face); v.frame(model);
     onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
@@ -103,9 +103,17 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   // mesh editing (a mesh part chosen alone): vertices or faces to choose and change, see the mesh card
   const [edit, setEdit] = useState<{ kind: "vertex" | "edge" | "face" } | null>(null);
   const [meshSel, setMeshSel] = useState<number[]>([]);
-  const [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01);
+  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01);
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
-  useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel]);
+  // chosen edges that can slide (a loop) get one arrow along the way they slide, in the world, instead of the axis arrows
+  const slideDirWorld = (() => {
+    if (!editPart || !edit || edit.kind !== "edge" || edgeHandle !== "slide" || !meshSel.length) return undefined;
+    const d = slideDirection(editPart.mesh!, meshSel);
+    if (!d) return undefined;
+    const R = turnMatrix(editPart);
+    return [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
+  })();
+  useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel, ...(slideDirWorld ? { slideDir: slideDirWorld } : {}) } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel, edgeHandle]);  // eslint-disable-line react-hooks/exhaustive-deps
   // the toolbar over the view: the steps of a move and a turn, wires, looking from the front, side or top
   const [tool, setTool] = useState<"move" | "rotate">("move");
   useEffect(() => { view.current?.setTool(tool); }, [tool]);
@@ -178,6 +186,11 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const R = turnMatrix(p), local = [0, 1, 2].map(i => R[0][i] * by[0] + R[1][i] * by[1] + R[2][i] * by[2]);   // (the world step turned back into the part's own axes: R transposed)
     const vids = vertsOfChoice(p, editRef.current.kind, meshSelRef.current);
     if (vids.length) commit(editMesh(m, p.id, mesh => moveVertices(mesh, vids, local)));
+  };
+  const editSlideLoop = useRef<(by: number) => void>(() => {});
+  editSlideLoop.current = by => {
+    const m = modelRef.current, p = m.parts.find(q => q.id === pickedRef.current);
+    if (p && p.shape === "mesh" && by) commit(editMesh(m, p.id, mesh => slideEdges(mesh, meshSelRef.current, by)));
   };
   const editRef = useRef(edit); editRef.current = edit;
   const meshSelRef = useRef(meshSel); meshSelRef.current = meshSel;
@@ -580,6 +593,10 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 </div>
                 {edit.kind === "edge" ? (
                   <>
+                    <div className="seg" role="group" aria-label={t("Handle for chosen edges")}>
+                      <button type="button" aria-pressed={edgeHandle === "slide"} title={t("One arrow that slides a loop of edges (after a loop cut) along the faces")} onClick={() => setEdgeHandle("slide")}>{t("Slide a loop")}</button>
+                      <button type="button" aria-pressed={edgeHandle === "axes"} title={t("The three arrows of the axes")} onClick={() => setEdgeHandle("axes")}>{t("Move on axes")}</button>
+                    </div>
                     <label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label>
                     <label className="field">{t("Bevel segments (1 is flat, more is round)")} <input type="number" step={1} min={1} max={16} value={bevelSeg} onChange={e => setBevelSeg(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label>
                     <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelEdges(m, meshSel, bevelBy, bevelSeg), false)}>{t("Bevel")}</button></div>
@@ -606,6 +623,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   <>
                     <label className="field">{t("Weld closer than (m)")} <input type="number" step={0.005} min={0} value={mergeBy} onChange={e => setMergeBy(Math.max(0, Number(e.target.value) || 0))} /></label>
                     <div className="row"><button type="button" onClick={() => meshOp(m => mergeVertices(m, mergeBy), false)}>{t("Weld vertices")}</button></div>
+                    <label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label>
+                    <div className="row"><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelVertices(m, meshSel, bevelBy), false)}>{t("Bevel vertices")}</button></div>
                   </>
                 )}
                 {edit.kind !== "edge" && <div className="row"><button type="button" className="danger" disabled={!meshSel.length} onClick={meshDelete}>{edit.kind === "face" ? t("Delete faces") : t("Delete the faces of the vertices")}</button></div>}

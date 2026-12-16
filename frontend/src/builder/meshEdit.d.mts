@@ -10,3 +10,5 @@ export function mergeVertices(m: Mesh, dist?: number): Mesh;
 export function loopCut(m: Mesh, edge: number, count?: number): MeshResult & { loop: number[] };
 export function bevelEdges(m: Mesh, edges: number[], width: number, segments?: number): MeshResult;
 export function slideEdges(m: Mesh, edges: number[], dist: number): Mesh;
+export function slideDirection(m: Mesh, edges: number[]): number[] | null;
+export function bevelVertices(m: Mesh, vertices: number[], width: number): MeshResult;

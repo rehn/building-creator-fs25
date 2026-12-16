@@ -234,19 +234,17 @@ export function bevelEdges(m, eids, width, segments = 1) {
 }
 
 /**
- * The edges eids (a loop, such as the one loopCut makes) slid `dist` metres along the edges across them: their vertices all move the same way, towards the side of the first edge's
- * first face when dist is positive, the other way when negative; each stays inside the edge it slides along. The mesh keeps its shape: the vertices stay on their faces.
+ * For the edges eids (a loop): for each vertex of it the neighbour it slides towards, the positive way and the negative way ({pos, neg}: Map vertex -> neighbour vertex). The positive side is
+ * the first chosen edge's first face; it is carried from edge to edge through the faces that share an unchosen edge at their vertex. A vertex where this cannot be told is left out.
  */
-export function slideEdges(m, eids, dist) {
-  const edges = new Map(meshEdges(m).map(e => [e.id, e])), byId = new Map(m.f.map(f => [f.id, f])), sel = new Set(eids.filter(id => edges.has(id)));
-  if (!sel.size || !dist) return m;
+function slideTargets(m, eids) {
+  const edges = new Map(meshEdges(m).map(e => [e.id, e])), byId = new Map(m.f.map(f => [f.id, f])), sel = new Set(eids.filter(id => edges.has(id))), pos = new Map(), neg = new Map();
+  if (!sel.size) return {pos, neg};
   const neigh = (f, c) => { const i = f.v.indexOf(c), n = f.v.length; return i < 0 ? [] : [f.v[(i + 1) % n], f.v[(i + n - 1) % n]]; };
   const free = (f, c) => neigh(f, c).filter(x => !sel.has(edgeId(c, x)));   // (the edges at c in face f that are not in the loop)
   const side = new Map();   // edge -> the face on its positive side
-  const todo = [...sel];
-  while (todo.length) {
-    const start = todo.find(id => !side.has(id));
-    if (start === undefined) break;
+  for (const start of sel) {
+    if (side.has(start)) continue;
     side.set(start, edges.get(start).faces[0]);
     const queue = [start];
     while (queue.length) {
@@ -257,22 +255,82 @@ export function slideEdges(m, eids, dist) {
         if (f2) { side.set(e2, f2.id); queue.push(e2); }
       }
     }
-    for (const id of [...todo]) if (side.has(id) || !sel.has(id)) todo.splice(todo.indexOf(id), 1);
-    if (todo.every(id => side.has(id))) break;
   }
-  const out = copy(m), moved = new Set();
   for (const e of sel) {
     if (!side.has(e)) continue;
-    const pos = byId.get(side.get(e)), neg = edges.get(e).faces.map(x => byId.get(x)).find(g => g.id !== pos.id);
+    const front = byId.get(side.get(e)), back = edges.get(e).faces.map(x => byId.get(x)).find(g => g.id !== front.id);
     for (const c of edgeEnds(e)) {
-      if (moved.has(c)) continue;
-      const toward = dist > 0 ? free(pos, c)[0] : neg ? free(neg, c)[0] : undefined;
-      if (toward === undefined) continue;
-      const d = sub(at(m, toward), at(m, c)), len = Math.hypot(...d), step = Math.min(Math.abs(dist), len);
-      if (len < 1e-9) continue;
-      for (let k = 0; k < 3; k++) out.v[c * 3 + k] = at(m, c)[k] + d[k] / len * step;
-      moved.add(c);
+      if (!pos.has(c)) { const x = free(front, c)[0]; if (x !== undefined) pos.set(c, x); }
+      if (!neg.has(c) && back) { const x = free(back, c)[0]; if (x !== undefined) neg.set(c, x); }
     }
   }
+  return {pos, neg};
+}
+
+/**
+ * The edges eids (a loop, such as the one loopCut makes) slid `dist` metres along the edges across them: their vertices all move the same way, towards the side of the first edge's
+ * first face when dist is positive, the other way when negative; each stays inside the edge it slides along. The mesh keeps its shape: the vertices stay on their faces.
+ */
+export function slideEdges(m, eids, dist) {
+  if (!dist) return m;
+  const {pos, neg} = slideTargets(m, eids), out = copy(m), targets = dist > 0 ? pos : neg;
+  for (const [c, x] of targets) {
+    const d = sub(at(m, x), at(m, c)), len = Math.hypot(...d);
+    if (len < 1e-9) continue;
+    const step = Math.min(Math.abs(dist), len);
+    for (let k = 0; k < 3; k++) out.v[c * 3 + k] = at(m, c)[k] + d[k] / len * step;
+  }
   return cleanMesh(out);
+}
+
+/** The way a positive slide of the edges eids goes: the average direction from their vertices to the ones they slide towards (a unit vector in the mesh's own axes), or null when they cannot slide. */
+export function slideDirection(m, eids) {
+  const {pos} = slideTargets(m, eids);
+  let sum = [0, 0, 0];
+  for (const [c, x] of pos) sum = add(sum, norm(sub(at(m, x), at(m, c))));
+  const len = Math.hypot(...sum);
+  return len > 1e-9 ? mul(sum, 1 / len) : null;
+}
+
+/**
+ * A bevel (chamfer) of the vertices vids: each is cut off by a plane `width` along its edges (held to under half of an edge): the vertex is replaced by one on each edge and a face
+ * fills the cut (a triangle at a corner of three edges). -> {mesh, made}: the new faces take their material from a face next to them.
+ */
+export function bevelVertices(m, vids, width) {
+  const n = m.v.length / 3, sel = new Set(vids.filter(v => Number.isInteger(v) && v >= 0 && v < n && m.f.some(f => f.v.includes(v))));
+  if (!sel.size || !(width > 0)) return {mesh: m, made: {}};
+  const edges = new Map(meshEdges(m).map(e => [e.id, e])), byId = new Map(m.f.map(f => [f.id, f])), out = copy(m), made = {}, along = new Map();
+  const lenOf = (a, b) => Math.hypot(...sub(at(m, a), at(m, b)));
+  const pv = (v, x) => {   // the vertex on edge v-x a short way from v
+    const key = v * 4096 + x;
+    if (!along.has(key)) { along.set(key, out.v.length / 3); out.v.push(...add(at(m, v), mul(norm(sub(at(m, x), at(m, v))), Math.min(width, 0.45 * lenOf(v, x))))); }
+    return along.get(key);
+  };
+  const corner = (f, i) => {
+    const v = f.v[i], k = f.v.length;
+    return sel.has(v) ? [pv(v, f.v[(i + k - 1) % k]), pv(v, f.v[(i + 1) % k])] : [v];
+  };
+  const newPoly = new Map(m.f.map(f => [f.id, f.v.flatMap((_, i) => corner(f, i))]));
+  for (const f of out.f) f.v = newPoly.get(f.id);
+  for (const v of sel) {
+    const round = [];
+    let f = m.f.find(x => x.v.includes(v));
+    const startFace = f;
+    for (let guard = 0; f && guard < 64; guard++) {
+      const i = f.v.indexOf(v), x = f.v[(i + 1) % f.v.length], e = edges.get(edgeId(v, x));
+      round.push({f, i});
+      if (!e || e.faces.length !== 2) { f = null; break; }
+      f = byId.get(e.faces.find(id => id !== f.id));
+      if (f === startFace) break;
+    }
+    if (!f || f !== startFace) continue;   // (an open fan: the hole is left)
+    const ring = round.flatMap(({f: g, i}) => corner(g, i)).filter((c, k, all) => c !== all[(k + 1) % all.length]);
+    if (new Set(ring).size < 3) continue;
+    const dir = new Set(out.f.flatMap(g => g.v.map((a, k) => `${a}>${g.v[(k + 1) % g.v.length]}`)));
+    let same = 0, opposite = 0;
+    ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length]; if (dir.has(`${a}>${b}`)) same++; if (dir.has(`${b}>${a}`)) opposite++; });
+    if (same > opposite) ring.reverse();
+    const cid = out.next++; out.f.push({id: cid, v: ring}); made[cid] = round[0].f.id;
+  }
+  return {mesh: deleteFaces(cleanMesh(out), []), made};
 }

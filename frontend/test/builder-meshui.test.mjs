@@ -32,3 +32,12 @@ test("the edge card has bevel segments, and a loop cut leaves its new edges chos
   assert.match(builder, /slideEdges\(m, meshSel, slideBy\)/);
   assert.match(builder, /slideEdges\(m, meshSel, -slideBy\)/);
 });
+
+test("vertex mode has Bevel vertices; edge mode chooses between one arrow that slides a loop and the axis arrows, and the view takes the drag", () => {
+  assert.match(builder, /bevelVertices\(m, meshSel, bevelBy\)/);
+  assert.match(builder, /slideDirection\(editPart\.mesh!, meshSel\)/);
+  assert.match(builder, /editSlideLoop\.current = by =>/);
+  assert.match(builder, /slideEdges\(mesh, meshSelRef\.current, by\)/);
+  assert.match(view, /kind: "slideloop"/);
+  assert.match(view, /onEditSlideLoop\(handle\.by\)/);
+});
