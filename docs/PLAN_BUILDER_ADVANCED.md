@@ -1,0 +1,45 @@
+# The advanced modeller: where we are and what is left (handover, 2026-12-16)
+
+Lars wants the props modeller (`frontend/src/builder`, the page `app/builder/[id]`) to become an **advanced editor** where he models detail himself (FS25 level), puts real textures on it, and exports it into mods. Order he agreed on: 1) layout, 2) better materials, 3) detail tools (mesh editing; mesh import later and secondary). This file says what exists, what is not done, and what a new session must know. The detailed notes per feature are in `docs/ARCHITECTURE.md` (search "Modeller ..."); this file is the map.
+
+## State at the end of this session
+
+- `main` holds everything below. Last tag pushed: **v0.22.33**. **Its CI never went green** (the Backend job could not pull `postgres:17-alpine` from Docker Hub: `429 Too Many Requests`, once also "incorrect username or password"; four runs). The code is the same as the green PR run, so nothing is wrong with it. So **v0.22.33 is not released and not deployed**: live is **v0.22.32** (helm revision 82). To finish: re-run the failed job of the tag's CI run (`gh run rerun <id> --failed`) when Docker Hub lets it, then `helm upgrade building-creator-fs25 oci://registry-1.docker.io/rehn/building-creator-fs25 --version 0.22.33 -n building-creator-fs25 --reuse-values --wait`. If the 429 is frequent, the fix is in `.github/workflows/ci.yml` (log in to Docker Hub for the service container, or use another registry); do not touch the repo's secrets without asking Lars.
+- Lars is now doing **local development without PRs or releases**. A later session should not assume the working tree equals `main`: look at `git status` and `git log` first.
+
+## What is built (all in `main`)
+
+Modeller shape and data: parts are boxes, cylinders, cones, balls, pipes, bent pipes, and **mesh** parts (own vertices and polygon faces).
+
+| Area | What | Where |
+|---|---|---|
+| Multi-select, group turn/mirror/revolve | shift/ctrl click, rectangle, Ctrl+A/D, Delete; turn about an axis and pivot, mirror, revolve copies | `builder/model.mjs` (`rotateParts`, `mirrorParts`, `revolveParts`), `Builder.tsx` tools card |
+| Groups, names | groups (one level) in the tree, drag and drop, names like cube01/tube01 | `model.mjs` (`groups`, `nextName`) |
+| Right-click menus, eye, rename in place | menus on part, group, prop row, material; eye hides a part/group in the view (it is still exported); double click / F2 / menu renames | `Builder.tsx`, `components/TreeRow.tsx` |
+| Layout | left tabs Parts / Materials; details tabs Part / Shape / Position / Faces; toolbar over the view: Object/Material, Move/Rotate handles, Edit mesh, looks (front/side/top/corner), Frame all, Wires, move step and turn step | `Builder.tsx`, `view.mjs`, `globals.css` (`.modedit-bar`) |
+| Handles in the view | arrows move along a world axis, rings turn; one set at a time (toolbar), 9%/13% of the camera distance | `view.mjs` (`gizmo`), `drag.mjs` (maths) |
+| Realistic materials | 17 ambientCG (CC0) PBR materials in `frontend/public/materials/<Id>/{color,normal,rough}.jpg`; atlas export takes smoothness from the roughness map | `builder/cgMaterials.mjs`, `lib/textureMaps.ts`, `scripts/fetch-materials.mjs`, `atlas.mjs` |
+| Mesh editing | a part can be made a mesh (`toMeshPart`; shapes become quads and n-gon caps); vertex / edge / face modes; move with arrows; extrude, inset, subdivide, flip, delete faces, weld, **bevel (edges, flat or round), bevel vertices, loop cut, slide (buttons or drag the orange arrow), make face from vertices** | `builder/mesh.mjs` (data, geometry, edges), `builder/meshEdit.mjs` (pure operations), `view.mjs` (edit overlay, picking), `Builder.tsx` (mesh card) |
+| Tank / manure heap functions | the mod's liquid manure tank (round) and heap, "look like" a prop | `editor/functions/liquidmanure.mjs`, `manureheap.mjs`, `modExport.mjs` |
+
+Tests: `cd frontend && node --test test/builder-*.test.mjs test/i18n*.test.mjs` (about 180 tests, a minute). The whole suite is slow (about 16 minutes), CI runs it.
+
+## What is left (suggested order)
+
+1. **Release v0.22.33** (see above).
+2. **Try it in the game.** Nothing of the modeller's mesh editing, the realistic materials or the new exports has been seen in Farming Simulator. Export a prop with an edited mesh, a bevel and a brick material into a mod and look at it. Known doubt: the normal maps are **OpenGL style (Y up)**; if bumps look inside out in the game, flip the green channel in the atlas (`atlas.mjs`) or in `scripts/fetch-materials.mjs`.
+3. **Mesh import (OBJ)** as a part (Lars: interesting, secondary). Needs: a parser (vertices, polygon faces, optional groups for materials), a `cleanMesh`-valid result (at most 2000 vertices and faces, 32 corners per face, so a size/triangle budget and a message), re-centring on y = 0 like `editMesh`, an upload in the part tree or menu. Start in `mesh.mjs`/`model.mjs` (a pure `meshFromObj(text)` with tests), then the UI.
+4. **More mesh tools** Lars may want: rounded vertex bevel, select edge loops / rings (alt-click), a live preview while dragging a slide, knife, bridge/merge faces, mirror modifier, smooth normals, UV editing (planar uvs in metres exist; a face's texture can only be turned in quarter turns), delete in edge mode.
+5. **Quality of the materials**: more materials, 2K maps (size!), metalness/AO/height maps, tinting a material with the row's colour, a roughness slider on top of the map.
+6. **Small things seen**: the fold arrow glyph is a box in the headless font only; a bent pipe made a mesh stays triangles (patches are not planar); a cap with more than 32 sides stays a fan; the toolbar settings and the details tab are not saved; the tree's drag and drop and a marquee over several parts were not checked in a browser; building as "heap/tank look" and the base tank's railing/stairs/pump (see `PLAN_FUNKTIONER.md`) are not built.
+
+## How a session works here (rules and traps)
+
+- Lars's rules (`~/.claude/CLAUDE.md` and `CLAUDE.md`): answer in **Swedish**; code, commits, PR text in **English**; TDD; one branch from the latest `main` per change; no commit/push unless asked; never `--force`; say honestly what was not tried in the game or the browser; do only what is asked and suggest the rest. The pod has no git identity: `git -c user.name="Lars Rehn" -c user.email="rehn.lars@gmail.com" commit ...`, commits end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`, PR bodies with the "Generated with Claude Code" line.
+- Normal flow when Lars says "merga när ci är klar, tagga och deploya": wait for `gh pr checks <n> --watch`, `gh pr merge <n> --merge --delete-branch`, `git tag vX.Y.Z && git push origin vX.Y.Z` (latest is above), wait for the tag's CI run, then the `helm upgrade` above.
+- **Stacked PRs**: if PR B is based on PR A's branch, merge A (without deleting its branch), then `gh pr edit B --base main`, then **close and reopen B**: CI does not run for a PR retargeted after it was opened. Delete A's branch last.
+- **i18n scanner** (`npm run i18n`, test `i18n-text`): a text in `t("...")` is NOT found if it starts with `{n}` or a digit, or contains `=` or `;` (we reworded several). Every new text needs Swedish in `src/i18n/locales/sv.json`; `en.json` is generated. Dynamic `t(variable)` is not scanned: use literals.
+- **three.js is r128**: `Texture` has no `userData` (we set `tex.userData = {}`), and `Raycaster` ignores `visible`: filter by hand.
+- `tsc`: `frontend/node_modules/.bin/tsc --noEmit -p .` (run it before pushing).
+- **Checking in a real browser** (worked in this pod, it found a real bug): Playwright with `chromium-headless-shell` (amd64) in a scratch dir, the missing system libraries from `apt-get download` unpacked with `dpkg -x` and `LD_LIBRARY_PATH`, a minimal fontconfig with `Geist-Regular.ttf` from `next/dist/compiled/@vercel/og`, args `--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`; the Go API built from `backend/cmd/server` on port 8091 (port 8080 is taken) with `PUBLIC_URL=http://localhost:3300 DATABASE_PATH=... LISTEN_ADDR=127.0.0.1:8091 ADMIN_EMAIL=...`, `next dev -p 3300` with `API_URL=http://127.0.0.1:8091`; sign up the admin email through `/api/auth/signup` (a 409 there only means "already exists"), create a prop with `POST /api/projects {name, data: {format: "fs25-builder", version: 1, kind: "prop", parts: [...]}}` and open `/builder/<id>`. `page.mouse.click` takes no `modifiers`: hold Shift with `page.keyboard.down("Shift")`. `next dev` writes a stray `frontend/AGENTS.md`: delete it. No `pkill`: kill by scanning `/proc/*/cmdline`. Details in the memory note `headless-browser-in-pod`.
+- Edit-mesh data rules: face ids are stable ("f" + id is the name its material is kept under), vertex numbers are not (operations that remove vertices clear the selection); an edge is one number (`edgeId`); every operation is pure and returns `{mesh, made}` where `made` maps new face ids to the face whose material they take; `editMesh(model, id, op)` re-fits the mesh onto y = 0 and keeps the part where it was.
