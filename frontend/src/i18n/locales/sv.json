@@ -1035,7 +1035,7 @@
   "Materials": "Material",
   "Object": "Objekt",
   "What a click in the view does": "Vad ett klick i vyn gör",
-  "Click a part to choose it, drag it to move it (shift: up and down)": "Klicka på en del för att välja den, dra den för att flytta den (shift: upp och ner)",
+  "Click a part to choose it, drag it to move it (shift: up and down). Drag an arrow to slide the choice along an axis and a ring to turn it about one": "Klicka på en del för att välja den, dra den för att flytta den (shift: upp och ner). Dra en pil för att skjuta valet längs en axel och en ring för att vrida det runt en",
   "Click a face to give it a material": "Klicka på en yta för att ge den ett material",
   "Colour only": "Bara färg",
   "Couldn't load the {kind} map ({status}).": "Kunde inte hämta {kind}-kartan ({status}).",

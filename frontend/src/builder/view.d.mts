@@ -10,4 +10,4 @@ export interface BuilderView {
   picture(size: number): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
   dispose(): void;
 }
-export function createBuilderView(canvas: HTMLCanvasElement, opts?: { onPick?: (id: number | null, face: string | null, how: { add: boolean }) => void; onSelect?: (ids: number[], add: boolean) => void; onMoveEnd?: (id: number, at: { x: number; y: number; z: number }) => void }): BuilderView;
+export function createBuilderView(canvas: HTMLCanvasElement, opts?: { onPick?: (id: number | null, face: string | null, how: { add: boolean }) => void; onSelect?: (ids: number[], add: boolean) => void; onMoveEnd?: (id: number, at: { x: number; y: number; z: number }) => void; onSlide?: (ids: number[], by: number[]) => void; onTurn?: (ids: number[], axis: "x" | "y" | "z", degrees: number, pivot: number[]) => void }): BuilderView;
