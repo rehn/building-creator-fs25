@@ -1,6 +1,6 @@
 import type { BuilderProject } from "./model.mjs";
 export interface BuilderView {
-  show(model: BuilderProject, selectedId: number | number[] | null, selectedFace?: string | null, edit?: { kind: "vertex" | "face"; sel: number[] } | null): void;
+  show(model: BuilderProject, selectedId: number | number[] | null, selectedFace?: string | null, edit?: { kind: "vertex" | "edge" | "face"; sel: number[] } | null): void;
   frame(model: BuilderProject): void;
   setTexture(id: string, picture: { width: number; height: number; rgba: Uint8Array | Uint8ClampedArray; normal?: Uint8Array | Uint8ClampedArray; rough?: Uint8Array | Uint8ClampedArray }): void;
   hasTexture(id: string): boolean;

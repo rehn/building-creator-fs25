@@ -99,3 +99,17 @@ export function cubeMesh([w, h, d]) {
   const g = boxMesh([w, h, d]);
   return meshFromGeometry(g, BOX_NAMES.flatMap(n => [n, n]), h / 2).mesh;
 }
+
+/** An edge (two vertex numbers, either order) as one number, and back: the smaller number first. Vertex numbers are below 4096 (MAX_VERTICES is 2000). */
+export const edgeId = (a, b) => Math.min(a, b) * 4096 + Math.max(a, b);
+export const edgeEnds = id => [Math.floor(id / 4096), id % 4096];
+/** Every edge of the mesh once: [{id, faces: [ids of the faces it is on]}], in the order the faces meet them. */
+export function meshEdges(m) {
+  const by = new Map();
+  for (const f of m.f) f.v.forEach((a, k) => {
+    const id = edgeId(a, f.v[(k + 1) % f.v.length]);
+    if (!by.has(id)) by.set(id, {id, faces: []});
+    by.get(id).faces.push(f.id);
+  });
+  return [...by.values()];
+}

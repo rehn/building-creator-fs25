@@ -16,3 +16,11 @@ test("the view has an edit mode: show() takes an edit argument, picks vertices a
   assert.match(view, /onEditPick/); assert.match(view, /onEditSlide/);
   assert.match(view, /editInside/); assert.match(view, /editPickAt/);
 });
+
+test("edge mode: the card has Bevel and Loop cut, key 2 is edges, the view picks the nearest edge and takes edges in a rectangle", () => {
+  assert.match(builder, /bevelEdges\(m, meshSel, bevelBy\)/);
+  assert.match(builder, /loopCut\(acc\.mesh, id, cutCount\)/);
+  assert.match(builder, /k === "2"\) keysRef\.current\.setKind\("edge"\)/);
+  assert.match(view, /kind === "edge"/);
+  assert.match(view, /meshEdges\(m\)/);
+});

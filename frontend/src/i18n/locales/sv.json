@@ -1322,7 +1322,6 @@
   "Weld vertices": "Smält ihop hörn",
   "Delete faces": "Ta bort ytor",
   "Delete the faces of the vertices": "Ta bort hörnens ytor",
-  "Keys: Tab ends editing, 1 vertices, 2 faces, Ctrl+A chooses all, Delete removes the faces, Escape ends editing. The mesh changes when you let go of the arrow.": "Tangenter: Tab avslutar redigeringen, 1 hörn, 2 ytor, Ctrl+A väljer alla, Delete tar bort ytorna, Escape avslutar redigeringen. Meshen ändras när du släpper pilen.",
   "View tools": "Vyverktyg",
   "Look from": "Titta från",
   "Corner": "Snett",
@@ -1335,5 +1334,11 @@
   "Part settings": "Delens inställningar",
   "Part": "Del",
   "Mesh": "Mesh",
-  "Vertices: {v}, faces: {f}": "Hörn: {v}, ytor: {f}"
+  "Vertices: {v}, faces: {f}": "Hörn: {v}, ytor: {f}",
+  "Keys: Tab ends editing, 1 vertices, 2 edges, 3 faces, Ctrl+A chooses all, Delete removes the faces, Escape ends editing. The mesh changes when you let go of the arrow.": "Tangenter: Tab avslutar redigeringen, 1 hörn, 2 kanter, 3 ytor, Ctrl+A väljer alla, Delete tar bort ytorna, Escape avslutar redigeringen. Meshen ändras när du släpper pilen.",
+  "Edges": "Kanter",
+  "Bevel width (m)": "Fasens bredd (m)",
+  "Bevel": "Fasa",
+  "Loop cuts": "Antal snitt",
+  "Loop cut": "Loop cut"
 }

@@ -100,3 +100,113 @@ export function mergeVertices(m, dist = 0.001) {
   }
   return deleteFaces({v: m.v, f: faces, next: m.next}, []);
 }
+
+/* ---------- Edges: loop cut and bevel ---------- */
+import { edgeId, edgeEnds, meshEdges } from "./mesh.mjs";
+
+/**
+ * A loop cut: the edge's ring of quads (the faces across the edge, and across their opposite edges, and so on until the ring closes or meets a face that is not a quad or has no neighbour)
+ * is cut by `count` lines parallel to the edge, evenly spaced. -> {mesh, made}; a face that is cut gives its first piece the id, the others take their material from it.
+ */
+export function loopCut(m, eid, count = 1) {
+  const n = Math.max(1, Math.min(16, Math.round(count))), edges = new Map(meshEdges(m).map(e => [e.id, e])), byId = new Map(m.f.map(f => [f.id, f])), start = edges.get(eid);
+  if (!start) return {mesh: m, made: {}};
+  const [a, b] = edgeEnds(eid), pieces = [], seen = new Set();
+  const walk = (face, p, q) => {   // enter `face` through the edge p-q; leave through the opposite one, and on into the next face
+    while (face && !seen.has(face.id) && face.v.length === 4) {
+      seen.add(face.id);
+      const i = face.v.findIndex((x, k) => (x === p && face.v[(k + 1) % 4] === q) || (x === q && face.v[(k + 1) % 4] === p)), v = k => face.v[(i + k) % 4];
+      const forward = v(0) === p, [p2, q2] = forward ? [v(3), v(2)] : [v(2), v(3)];
+      pieces.push({face, A: [p, q], B: [p2, q2]});
+      const next = edges.get(edgeId(p2, q2));
+      if (!next || next.faces.length !== 2) return;
+      face = byId.get(next.faces.find(x => x !== face.id)); p = p2; q = q2;
+    }
+  };
+  for (const fid of start.faces) walk(byId.get(fid), a, b);   // (an edge on the border of the mesh has one face: the ring is cut from there)
+  const out = copy(m), made = {}, cuts = new Map();
+  if (!room(m, pieces.length * n, pieces.length * n)) return {mesh: m, made};
+  const cutsOf = (p, q) => {   // the new vertices on edge p-q, listed from p to q
+    const id = edgeId(p, q);
+    if (!cuts.has(id)) {
+      const list = [];
+      for (let k = 1; k <= n; k++) { const t = k / (n + 1); list.push(out.v.length / 3); out.v.push(...add(at(m, p), mul(sub(at(m, q), at(m, p)), t))); }
+      cuts.set(id, {p, list});
+    }
+    const c = cuts.get(id);
+    return c.p === p ? c.list : [...c.list].reverse();
+  };
+  for (const {face, A, B} of pieces) {
+    const LA = [A[0], ...cutsOf(...A), A[1]], LB = [B[0], ...cutsOf(...B), B[1]], target = out.f.find(x => x.id === face.id), want = faceNormal(m, face).unit;
+    for (let k = 0; k <= n; k++) {
+      let quad = [LA[k], LA[k + 1], LB[k + 1], LB[k]];
+      if (dot(faceNormal(out, {v: quad}).unit, want) < 0) quad = quad.reverse();
+      if (k === 0) target.v = quad; else { const id = out.next++; out.f.push({id, v: quad}); made[id] = face.id; }
+    }
+  }
+  return {mesh: cleanMesh(out), made};
+}
+
+/**
+ * A bevel (chamfer) of the edges eids, `width` wide: each edge becomes a strip of one quad, the faces on both sides shrink away from it, and at a vertex the corner is filled
+ * (a triangle where three beveled edges meet, and so on). An edge that is not between exactly two faces is left alone; the width is held to under half of the edges it works on.
+ * -> {mesh, made}: the new strips and corners take their material from a face next to them.
+ */
+export function bevelEdges(m, eids, width) {
+  const edges = new Map(meshEdges(m).map(e => [e.id, e])), sel = new Set(eids.filter(id => edges.get(id) && edges.get(id).faces.length === 2));
+  if (!sel.size || !(width > 0)) return {mesh: m, made: {}};
+  const touched = new Set([...sel].flatMap(edgeEnds)), byId = new Map(m.f.map(f => [f.id, f])), out = copy(m), made = {};
+  const lenOf = (a, b) => Math.hypot(...sub(at(m, a), at(m, b))), unit = (a, b) => norm(sub(at(m, b), at(m, a)));
+  const along = new Map();   // the vertex a short way along an unselected edge from v
+  const pv = (v, x) => {
+    const key = v * 4096 + x;
+    if (!along.has(key)) { along.set(key, out.v.length / 3); out.v.push(...add(at(m, v), mul(unit(v, x), Math.min(width, 0.45 * lenOf(v, x))))); }
+    return along.get(key);
+  };
+  const faces = m.f.map(f => {
+    const n = f.v.length, corner = f.v.map((v, i) => {
+      const p = f.v[(i + n - 1) % n], q = f.v[(i + 1) % n], sp = sel.has(edgeId(p, v)), sq = sel.has(edgeId(v, q));
+      if (!touched.has(v)) return [v];
+      if (!sp && !sq) return [pv(v, p), pv(v, q)];
+      if (sp && !sq) return [pv(v, q)];
+      if (!sp && sq) return [pv(v, p)];
+      const d = Math.min(width, 0.45 * lenOf(v, p), 0.45 * lenOf(v, q)), id = out.v.length / 3;
+      out.v.push(...add(at(m, v), mul(add(unit(v, p), unit(v, q)), d)));
+      return [id];
+    });
+    return {face: f, corner};
+  });
+  const info = new Map(faces.map(x => [x.face.id, x]));
+  const next = () => out.next++;
+  const target = new Map(out.f.map(f => [f.id, f]));
+  for (const {face, corner} of faces) target.get(face.id).v = corner.flat();
+  // a strip for each selected edge
+  const place = (f, a, b) => { const i = f.v.findIndex((x, k) => x === a && f.v[(k + 1) % f.v.length] === b); return i; };
+  for (const id of sel) {
+    const [a, b] = edgeEnds(id), [f1, f2] = edges.get(id).faces.map(x => byId.get(x));
+    let [first, second] = place(f1, a, b) >= 0 ? [f1, f2] : [f2, f1], from = a, to = b;
+    const i = place(first, from, to), j = place(second, to, from), A = info.get(first.id).corner, B = info.get(second.id).corner, n1 = first.v.length, n2 = second.v.length;
+    const quad = [A[(i + 1) % n1][0], A[i][0], B[(j + 1) % n2][0], B[j][0]], fid = next();
+    out.f.push({id: fid, v: quad}); made[fid] = first.id;
+  }
+  // a cap at each touched vertex where the new faces leave a hole
+  for (const v of touched) {
+    const round = [];
+    let f = m.f.find(x => x.v.includes(v));
+    const startFace = f;
+    for (let guard = 0; f && guard < 64; guard++) {
+      const i = f.v.indexOf(v), x = f.v[(i + 1) % f.v.length], e = edges.get(edgeId(v, x));
+      round.push({f, i});
+      if (!e || e.faces.length !== 2) { f = null; break; }
+      f = byId.get(e.faces.find(id => id !== f.id));
+      if (f === startFace) break;
+    }
+    if (!f || f !== startFace) continue;   // (an open fan: the hole is left)
+    const ring = round.flatMap(({f: g, i}) => info.get(g.id).corner[i]).filter((c, k, all) => c !== all[(k + 1) % all.length]);
+    if (new Set(ring).size < 3) continue;
+    const sumN = round.reduce((s, {f: g}) => add(s, faceNormal(m, g).unit), [0, 0, 0]);
+    if (dot(faceNormal(out, {v: ring}).unit, sumN) < 0) ring.reverse();
+    const cid = next(); out.f.push({id: cid, v: ring}); made[cid] = round[0].f.id;
+  }
+  return {mesh: deleteFaces(cleanMesh(out), []), made};
+}
