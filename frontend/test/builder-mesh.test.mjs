@@ -203,3 +203,36 @@ test("slide the loop: its vertices move along the edges across it, all the same 
   function ys2(mm) { return [...new Set(cut.loop.flatMap(edgeEnds))].map(i => mm.v[i * 3 + 1]); }
   assert.ok(y2.every(v => v >= 0 && v <= 2), "held inside the edge it slides along");
 });
+
+/* ---------- bevel on vertices and a direction to drag a loop cut in (Lars, 2026-12-16) ---------- */
+import { bevelVertices, slideDirection } from "../src/builder/meshEdit.mjs";
+
+test("bevel one vertex of a cube: its corner is cut off by a triangle: 3 new vertices instead of 1, one more face, closed, a w^3/6 corner gone", () => {
+  const m0 = cube(), r = bevelVertices(m0, [0], 0.5), m = r.mesh;
+  assert.equal(m.v.length / 3, 8 - 1 + 3); assert.equal(m.f.length, 7);
+  assert.ok(closed(m), "closed");
+  near(volume(m0) - volume(m), 0.5 ** 3 / 6, "the corner that was cut off");
+  assert.equal(Object.keys(r.made).length, 1);
+  assert.equal(m.f.filter(f => f.v.length === 3).length, 1);
+});
+
+test("bevel all 8 vertices: 24 vertices, 14 faces (6 octagons and 8 triangles), closed", () => {
+  const m0 = cube(), m = bevelVertices(m0, [...Array(8).keys()], 0.4).mesh;
+  assert.equal(m.v.length / 3, 24); assert.equal(m.f.length, 14); assert.ok(closed(m));
+  assert.equal(m.f.filter(f => f.v.length === 8).length, 6);
+});
+
+test("bevel vertices ignores a vertex that is not there, and holds the width back to under half of the edges", () => {
+  assert.equal(bevelVertices(cube(), [99], 0.3).mesh.f.length, 6);
+  assert.equal(bevelVertices(cube(), [], 0.3).mesh.f.length, 6);
+  assert.ok(closed(bevelVertices(cube(), [...Array(8).keys()], 50).mesh));
+});
+
+test("slideDirection: the way a loop slides (its average direction): along y for the loop cut round the sides of a cube, null when there is nothing to slide", () => {
+  const m0 = cube(), vertical = meshEdges(m0).find(x => { const [a, b] = edgeEnds(x.id); return Math.abs(m0.v[a * 3 + 1] - m0.v[b * 3 + 1]) > 1; }).id, cut = loopCut(m0, vertical, 1);
+  const d = slideDirection(cut.mesh, cut.loop);
+  assert.ok(Math.abs(Math.abs(d[1]) - 1) < 1e-9 && Math.abs(d[0]) < 1e-9 && Math.abs(d[2]) < 1e-9, `along y: ${d}`);
+  const moved = slideEdges(cut.mesh, cut.loop, 0.2 * Math.sign(d[1]));
+  assert.ok(Math.abs(moved.v[[...new Set(cut.loop.flatMap(edgeEnds))][0] * 3 + 1] - 1) > 0.19, "the positive direction is the way a positive slide goes (up when d[1] > 0)");
+  assert.equal(slideDirection(m0, []), null);
+});

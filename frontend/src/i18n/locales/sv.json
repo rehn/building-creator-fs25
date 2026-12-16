@@ -1351,5 +1351,11 @@
   "Show the arrows: drag one to move the choice along an axis": "Visa pilarna: dra i en för att flytta valet längs en axel",
   "Show the rings: drag one to turn the choice about an axis": "Visa ringarna: dra i en för att vrida valet runt en axel",
   "Move": "Flytta",
-  "Rotate": "Vrid"
+  "Rotate": "Vrid",
+  "Handle for chosen edges": "Handtag för valda kanter",
+  "One arrow that slides a loop of edges (after a loop cut) along the faces": "En pil som sladdar en loop av kanter (efter ett loop cut) längs ytorna",
+  "Slide a loop": "Sladda en loop",
+  "The three arrows of the axes": "De tre axelpilarna",
+  "Move on axes": "Flytta på axlarna",
+  "Bevel vertices": "Fasa hörn"
 }
