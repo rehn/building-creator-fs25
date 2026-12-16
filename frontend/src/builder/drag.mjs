@@ -35,3 +35,28 @@ export function screenRect(pts) {
 export const toggleId = (ids, id) => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
 /** Every id from a to b, whichever is the bigger (a range in the tree). */
 export const rangeIds = (a, b) => Array.from({length: Math.abs(b - a) + 1}, (_, k) => Math.min(a, b) + k);
+
+/* ---------- Handles: slide along an axis, turn about one (rays are {origin, dir}) ---------- */
+export const ANGLE_STEP = 5;   // a turn goes in steps of 5 degrees
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub3 = (a, b) => a.map((v, i) => v - b[i]);
+/** Where on the axis line (through point p0, unit direction axis) a ray comes closest to it, as the distance from p0; null when the ray runs along the axis. */
+export function axisParam(origin, dir, p0, axis) {
+  const w = sub3(p0, origin), b = dot3(axis, dir), c = dot3(dir, dir), d = dot3(axis, w), e = dot3(dir, w), den = c - b * b;
+  return Math.abs(den) < 1e-9 * c ? null : (b * e - c * d) / den;
+}
+/** How far the mouse (ray `now`) has slid along the axis through `at` since it was taken (ray `start`), in steps of 5 cm; 0 when it cannot tell. */
+export function slideAlong(now, start, at, axis) {
+  const a = axisParam(start.origin, start.dir, at, axis), b = axisParam(now.origin, now.dir, at, axis);
+  return a === null || b === null ? 0 : snapTo(b - a);
+}
+/** The angle (degrees, right-handed about the axis "x", "y" or "z") the mouse has turned about the axis through `centre` from ray `start` to ray `now`; null when a ray misses the turning plane. */
+export function turnAngle(now, start, centre, axis) {
+  const n = {x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1]}[axis];
+  const a = rayPlane(start.origin, start.dir, centre, n), b = rayPlane(now.origin, now.dir, centre, n);
+  if (!a || !b) return null;
+  const u = sub3(a, centre), v = sub3(b, centre), cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  return Math.atan2(dot3(n, cross), dot3(u, v)) * 180 / Math.PI;
+}
+/** An angle to the nearest step of 5 degrees, -0 is 0. */
+export const snapAngle = deg => snapTo(deg, ANGLE_STEP);

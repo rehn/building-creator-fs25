@@ -77,9 +77,14 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     else commit(updatePart(m, id, at));
   };
 
+  const slid = useRef<(ids: number[], by: number[]) => void>(() => {});
+  slid.current = (ids, by) => commit(moveParts(modelRef.current, ids, by as [number, number, number]));
+  const turned = useRef<(ids: number[], axis: "x" | "y" | "z", deg: number, pivot: number[]) => void>(() => {});
+  turned.current = (ids, axis, deg, pivot) => commit(rotateParts(modelRef.current, ids, { axis, angle: deg, pivot }));
+
   useEffect(() => {
     if (!canvas.current) return;
-    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at) });
+    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot) });
     view.current = v;
     v.show(model, selection, face); v.frame(model);
     onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
@@ -430,7 +435,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
       <div className="modedit-stage">
         <canvas ref={canvas} aria-label="3D view of the parts" />
         <div className="seg modedit-modes" role="group" aria-label={t("What a click in the view does")}>
-          <button type="button" aria-pressed={mode === "object"} title={t("Click a part to choose it, drag it to move it (shift: up and down)")} onClick={() => setMode("object")}>Object</button>
+          <button type="button" aria-pressed={mode === "object"} title={t("Click a part to choose it, drag it to move it (shift: up and down). Drag an arrow to slide the choice along an axis and a ring to turn it about one")} onClick={() => setMode("object")}>Object</button>
           <button type="button" aria-pressed={mode === "material"} title={t("Click a face to give it a material")} onClick={() => setMode("material")}>Material</button>
         </div>
       </div>

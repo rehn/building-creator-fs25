@@ -3,12 +3,13 @@
 // three.js only; it knows nothing about the house editor. The model comes from model.mjs (partMesh gives each part's mesh).
 import * as THREE from "three";
 import { partMesh, partUv, faceOfTriangle, faceColor, faceMaterial } from "./model.mjs";
-import { rayPlane, dragTarget, rectsOverlap, screenRect } from "./drag.mjs";
+import { rayPlane, dragTarget, rectsOverlap, screenRect, slideAlong, turnAngle, snapAngle } from "./drag.mjs";
+import { pivotOf } from "./model.mjs";
 
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
  * (in mode "object" no face: the part only; {add} is true with shift or ctrl held: the part is added to the choice or taken out of it); onSelect(ids, add) is told which parts a rectangle dragged
- * over empty space with shift or ctrl held took in; selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
-export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}} = {}) {
+ * over empty space with shift or ctrl held took in; onSlide(ids, [dx, dy, dz]) and onTurn(ids, axis, degrees, pivot) are told what the handles at the middle of the choice did (arrows slide along an axis, rings turn about one); selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
+export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
@@ -38,6 +39,18 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 500);
   const group = new THREE.Group(); scene.add(group);
+  // the handles: an arrow and a ring for each axis, drawn over the parts, at the middle of the choice and the same size on the screen
+  const AXES = {x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1]}, COLORS = {x: 0xd33333, y: 0x22aa22, z: 0x3333dd};
+  const gizmo = new THREE.Group(); gizmo.visible = false; scene.add(gizmo);
+  for (const axis of ["x", "y", "z"]) {
+    const mat = () => new THREE.MeshBasicMaterial({color: COLORS[axis], depthTest: false, transparent: true, opacity: 0.9});
+    const arrow = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8), mat()), tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 12), mat());
+    shaft.position.y = 0.45; tip.position.y = 1.05; arrow.add(shaft, tip);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.025, 8, 48), mat());
+    if (axis === "x") { arrow.rotation.z = -Math.PI / 2; ring.rotation.y = Math.PI / 2; } else if (axis === "z") { arrow.rotation.x = Math.PI / 2; } else ring.rotation.x = Math.PI / 2;
+    for (const [o, kind] of [[arrow, "slide"], [ring, "turn"]]) { o.traverse(c => { c.userData.handle = {kind, axis}; c.renderOrder = 10; }); gizmo.add(o); }
+  }
+  const handleMeshes = () => { const out = []; gizmo.traverse(c => { if (c.userData.handle && c.isMesh) out.push(c); }); return out; };
   const look = {theta: 0.7, phi: 1.05, dist: 9, target: new THREE.Vector3(0, 1, 0)};
   let meshes = [];
   const textures = new Map();   // texture id -> THREE.Texture (setTexture)
@@ -49,7 +62,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   function render() {
     const w = canvas.clientWidth || 600, h = canvas.clientHeight || 400;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-    place(); renderer.render(scene, camera);
+    place();
+    gizmo.scale.setScalar(look.dist * 0.16);
+    renderer.render(scene, camera);
   }
 
   /** Draws the project (each face in its own colour); the chosen part gets an outline, the chosen face an orange tint. Keeps the camera where it is. */
@@ -95,6 +110,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       }
       group.add(mesh); meshes.push(mesh);
     }
+    gizmo.visible = mode === "object" && chosen.length > 0;
+    if (gizmo.visible) gizmo.position.set(...pivotOf(model, chosen, "centre"));
     render();
   }
 
@@ -129,6 +146,13 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   const down = e => {
     canvas.setPointerCapture(e.pointerId); drag = {x: e.clientX, y: e.clientY, moved: 0, part: null, add: undefined, marquee: null};
     if (mode !== "object" || !shown) return;
+    const grab = gizmo.visible ? rayOf(e).intersectObjects(handleMeshes(), false)[0] : null;
+    if (grab) {
+      const ids = [].concat(shown[1] ?? []), r = rayOf(e).ray, centre = gizmo.position.toArray();
+      drag.handle = {...grab.object.userData.handle, ids, centre, start: {origin: r.origin.toArray(), dir: r.direction.toArray()}, by: 0,
+        was: meshes.filter(m => ids.includes(m.userData.id)).map(m => ({m, pos: m.position.clone(), quat: m.quaternion.clone()}))};
+      return;
+    }
     const hit = rayOf(e).intersectObjects(meshes, false)[0], part = hit && shown[0].parts.find(p => p.id === hit.object.userData.id);
     if (!part) { if (e.shiftKey || e.ctrlKey || e.metaKey) drag.marquee = {x: e.clientX, y: e.clientY}; return; }
     const chosen = [].concat(shown[1] ?? []), add = e.shiftKey || e.ctrlKey || e.metaKey;
@@ -168,6 +192,23 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     }
     return out;
   }
+  // a handle is being dragged: the chosen parts and the handles follow the mouse (the model changes when the mouse is let go)
+  const dragHandle = (e, h) => {
+    const r = rayOf(e).ray, now = {origin: r.origin.toArray(), dir: r.direction.toArray()};
+    if (h.kind === "slide") {
+      h.by = slideAlong(now, h.start, h.centre, AXES[h.axis]);
+      const d = AXES[h.axis].map(v => v * h.by);
+      for (const w of h.was) w.m.position.copy(w.pos).add(new THREE.Vector3(...d));
+      gizmo.position.set(...h.centre.map((v, i) => v + d[i]));
+    } else {
+      const a = turnAngle(now, h.start, h.centre, h.axis);
+      if (a === null) return;
+      h.by = snapAngle(a);
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...AXES[h.axis]), h.by * Math.PI / 180), c = new THREE.Vector3(...h.centre);
+      for (const w of h.was) { w.m.position.copy(w.pos).sub(c).applyQuaternion(q).add(c); w.m.quaternion.copy(q).multiply(w.quat); }
+    }
+    render();
+  };
   const dragPart = (e, p) => {
     const vertical = e.shiftKey, ray = rayOf(e);
     // the plane the mouse moves in: the ground through where the part was taken, or (shift) a wall facing the camera
@@ -188,6 +229,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.handle) { if (drag.moved >= 2) dragHandle(e, drag.handle); return; }
     if (drag.marquee) { if (drag.moved >= 4) drawBox(drag.marquee, {x: e.clientX, y: e.clientY}); return; }
     if (drag.part) { if (drag.moved >= 4) { canvas.style.cursor = "move"; dragPart(e, drag.part); } return; }
     look.theta -= dx * 0.008; look.phi = Math.min(Math.PI - 0.05, Math.max(0.05, look.phi - dy * 0.008));
@@ -195,6 +237,13 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   };
   const up = e => {
     if (!drag) return;
+    const handle = drag.handle;
+    if (handle) {
+      drag = null;
+      if (handle.by === 0) { if (shown) show(...shown); return; }
+      if (handle.kind === "slide") onSlide(handle.ids, AXES[handle.axis].map(v => v * handle.by)); else onTurn(handle.ids, handle.axis, handle.by, handle.centre);
+      return;
+    }
     const click = drag.moved < 4, moved = drag.part && drag.part.current, part = drag.part, add = drag.add, marquee = drag.marquee; drag = null; canvas.style.cursor = ""; dropBox();
     if (marquee && !click) { onSelect(inside(marquee, {x: e.clientX, y: e.clientY}), true); return; }
     if (add !== undefined && click) { onPick(add, null, {add: true}); return; }
@@ -215,7 +264,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
 
   return {
     // A small picture for the project list (the server refuses a data URL over 300 KB, which a full-size canvas on a big or retina window is).
-    show, frame, setTexture, hasTexture, setMode: m => { mode = m === "material" ? "material" : "object"; }, snapshot: () => {
+    show, frame, setTexture, hasTexture, setMode: m => { mode = m === "material" ? "material" : "object"; gizmo.visible = gizmo.visible && mode === "object"; }, snapshot: () => {
       try {
         render();
         const W = 480, H = 300, c = document.createElement("canvas"); c.width = W; c.height = H;
