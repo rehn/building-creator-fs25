@@ -40,6 +40,7 @@ export function createMaterialPreview(canvas) {
   return {
     setTexture(id, {width, height, rgba, normal, rough, metal, ao}) {
       const tex = make(rgba, width, height); tex.userData = {};   // (three r128's Texture has no userData of its own)
+      for (let i = 3; i < rgba.length; i += 4) if (rgba[i] < 255) { tex.userData.hasAlpha = true; break; }   // (holes: the material cuts them out)
       if (normal) tex.userData.normal = make(normal, width, height);
       if (rough) tex.userData.rough = make(rough, width, height);
       if (metal) tex.userData.metal = make(metal, width, height);

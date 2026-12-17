@@ -11,7 +11,7 @@ import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
 import { CG_MATERIALS, cgTextureId, parseCgTextureId } from "./cgMaterials.mjs";
-import { SURFACE_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextureMeters } from "./surfaceTextures.mjs";
+import { SURFACE_TEXTURES, CUTOUT_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextureMeters } from "./surfaceTextures.mjs";
 import { MaterialPreview } from "./MaterialPreview";
 import { UvWindow } from "./UvWindow";
 import { RangeField } from "@/components/RangeField";
@@ -393,6 +393,9 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   {m.texture && !parseSurfaceTextureId(m.texture.id) && !parseCgTextureId(m.texture.id) && !library.some(x => x.id === m.texture!.id) && <option value={m.texture.id}>{"A texture that is gone"}</option>}
                   <optgroup label={t("Realistic materials")}>
                     {CG_MATERIALS.map(c => <option key={c.asset} value={cgTextureId(c.asset)}>{t(c.label)}</option>)}
+                  </optgroup>
+                  <optgroup label={t("With holes (the game cuts them out)")}>
+                    {CUTOUT_TEXTURES.map(c => <option key={c.kind} value={"surface:" + c.kind}>{t(c.label)}</option>)}
                   </optgroup>
                   <optgroup label={t("Surfaces of the buildings")}>
                     {SURFACE_TEXTURES.map(s => <option key={s.kind} value={"surface:" + s.kind}>{t(s.label)}</option>)}
