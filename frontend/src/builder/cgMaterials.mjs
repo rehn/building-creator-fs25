@@ -39,6 +39,8 @@ export const CG_MATERIALS = [
   {asset: "Fabric030", label: "Fabric, grey", meters: 0.5, metalness: 0, aoMap: true},
   {asset: "PavingStones070", label: "Cobblestones", meters: 1.5, metalness: 0, aoMap: true},
   {asset: "Moss002", label: "Moss", meters: 1, metalness: 0, aoMap: true},
+  {asset: "Metal011", label: "Galvanized sheet", meters: 1, metalness: 0.9, metalMap: true},
+  {asset: "Metal001", label: "Galvanized, spangled", meters: 1, metalness: 0.9, metalMap: true},
 ];
 
 const BY_ID = new Map(CG_MATERIALS.map(m => ["cg" + m.asset.toLowerCase(), m]));

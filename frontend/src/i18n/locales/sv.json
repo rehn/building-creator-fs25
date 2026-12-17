@@ -1343,6 +1343,8 @@
   "Fabric, grey": "Tyg, grått",
   "Cobblestones": "Kullersten",
   "Moss": "Mossa",
+  "Galvanized sheet": "Galvaniserad plåt",
+  "Galvanized, spangled": "Galvaniserad, blommig",
   "Edit mesh": "Redigera mesh",
   "Done editing": "Klar med redigeringen",
   "Change the part's own vertices and faces: extrude, inset, subdivide, move. A part that is not a mesh is made one (undo brings it back). Tab": "Ändra delens egna hörn och ytor: extrudera, dra in, dela, flytta. En del som inte är en mesh görs till en (ångra tar tillbaka den). Tab",
