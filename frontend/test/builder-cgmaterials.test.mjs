@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { CG_MATERIALS, cgTextureId, parseCgTextureId, cgMapUrls } from "../src/builder/cgMaterials.mjs";
 import { sanitize } from "../src/builder/model.mjs";
+import { standardParams } from "../src/builder/materialLook.mjs";
 import { atlasLayout, atlasPixels } from "../src/builder/atlas.mjs";
 
 test("every listed material has its three maps in public/materials, and a label, a size and a metalness", () => {
@@ -99,4 +100,51 @@ test("the look of a material (view and preview) gives a metalness map to the mat
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../src/builder/materialLook.mjs", import.meta.url), "utf8");
   assert.match(src, /metalnessMap/);
+});
+
+/* ambient occlusion maps: the specular green is the map (255 = open), softened by the row's occlusion (0 = off, 1 = the map) */
+test("the materials that have an occlusion map say so, and the map is there (and only then)", () => {
+  assert.ok(CG_MATERIALS.some(m => m.aoMap));
+  for (const m of CG_MATERIALS) assert.equal(existsSync(new URL(`../public/materials/${m.asset}/ao.jpg`, import.meta.url)), !!m.aoMap, m.asset);
+  assert.match(cgMapUrls("Bricks059").ao, /\/materials\/Bricks059\/ao\.jpg$/);
+});
+
+test("a material row has occlusion, 0 to 1 (1 to start with)", () => {
+  const m = sanitize({materials: [{}, {occlusion: 0.4}, {occlusion: 9}, {occlusion: -1}, {occlusion: "x"}]});
+  assert.deepEqual(m.materials.map(x => x.occlusion), [1, 0.4, 1, 0, 1]);
+});
+
+test("atlas: with an occlusion map the specular green is the map, softened by the row's occlusion; without one it stays 255", () => {
+  const n = 4, id = cgTextureId(CG_MATERIALS[0].asset);
+  const at = (occlusion, ao) => {
+    const m = sanitize({materials: [{texture: {id, meters: 1}, occlusion}], parts: [{faces: {pz: 1}}]});
+    const L = atlasLayout(m, {width: 4}), t = L.rows.find(r => r.kind === "texture");
+    const px = atlasPixels(L, () => ({size: n, diffuse: flatMap(n, [200, 200, 200]), normal: flatMap(n, [128, 128, 255]), rough: flatMap(n, [100, 100, 100]), ...(ao ? {ao: flatMap(n, [ao, ao, ao])} : {})}));
+    return px.specular[((t.y + 1) * L.width + 1) * 4 + 1];
+  };
+  assert.equal(at(1, null), 255);
+  assert.equal(at(1, 100), 100);
+  assert.equal(at(0.5, 100), 178);
+  assert.equal(at(0, 100), 255);
+});
+
+test("the look of a material gives an occlusion map and its strength to the view", () => {
+  const map = {userData: {rough: {}, ao: {a: 1}}}, p = standardParams({color: "#fff", smoothness: 0.3, metalness: 0, roughness: 1, tint: false, occlusion: 0.5}, map, "#000");
+  assert.deepEqual(p.aoMap, {a: 1}); assert.equal(p.aoMapIntensity, 0.5);
+  assert.equal(standardParams(null, {userData: {}}, "#000").aoMap, undefined);
+});
+
+/* 2K maps: the export can use them (the view keeps the 1K ones) */
+test("every material also has 2K maps in public/materials/<asset>/2k, the metalness and occlusion maps only where the 1K set has them", () => {
+  for (const m of CG_MATERIALS) {
+    for (const f of ["color", "normal", "rough"]) assert.ok(existsSync(new URL(`../public/materials/${m.asset}/2k/${f}.jpg`, import.meta.url)), `${m.asset}/2k/${f}.jpg`);
+    assert.equal(existsSync(new URL(`../public/materials/${m.asset}/2k/metal.jpg`, import.meta.url)), !!m.metalMap, m.asset + " metal");
+    assert.equal(existsSync(new URL(`../public/materials/${m.asset}/2k/ao.jpg`, import.meta.url)), !!m.aoMap, m.asset + " ao");
+  }
+});
+
+test("cgMapUrls gives the 1K maps, or the 2K ones when asked", () => {
+  assert.equal(cgMapUrls("Bricks059").color, "/materials/Bricks059/color.jpg");
+  const u = cgMapUrls("Bricks059", "2k");
+  assert.deepEqual([u.color, u.normal, u.rough, u.metal, u.ao].map(x => x.replace("/materials/Bricks059/", "")), ["2k/color.jpg", "2k/normal.jpg", "2k/rough.jpg", "2k/metal.jpg", "2k/ao.jpg"]);
 });

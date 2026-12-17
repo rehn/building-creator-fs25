@@ -567,3 +567,6 @@ button.menu-item:disabled { opacity: .5; cursor: default; }
 
 .uv-window { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .uv-window canvas { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; touch-action: none; cursor: crosshair; align-self: center; }
+
+.inline-field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.inline-field select { width: auto; }

@@ -100,12 +100,12 @@ function cleanTexture(t) {
   return {id: t.id, meters: meters > 0 ? Math.min(100, meters) : 1, fit: t.fit === true};
 }
 
-/** Material rows: {id, name, color, texture, smoothness (0-1, how shiny: the game's specular map red), metalness (0-1), tint (a realistic material: its picture times the colour), roughness (a realistic material: a factor 0-2 on its roughness map, 1 = as it is)}, ids kept when they are whole numbers and not taken, else the next free; at most MAX_MATERIALS. */
+/** Material rows: {id, name, color, texture, smoothness (0-1, how shiny: the game's specular map red), metalness (0-1), tint (a realistic material: its picture times the colour), roughness (a realistic material: a factor 0-2 on its roughness map, 1 = as it is), occlusion (a realistic material: how much of its ambient occlusion map shows, 0-1)}, ids kept when they are whole numbers and not taken, else the next free; at most MAX_MATERIALS. */
 function cleanMaterials(raw) {
   const rows = (Array.isArray(raw) ? raw : []).filter(m => m && typeof m === "object" && !Array.isArray(m)).slice(0, MAX_MATERIALS), used = new Set(), out = [];
   for (const m of rows) {
     const id = Number.isInteger(m.id) && m.id > 0 && !used.has(m.id) ? m.id : Math.max(0, ...used) + 1;
-    used.add(id); out.push({id, name: text(m.name, `material${id}`), color: color(m.color), texture: cleanTexture(m.texture), smoothness: unit(m.smoothness, 0.3), metalness: unit(m.metalness, 0), tint: m.tint === true, roughness: round(clamp(num(m.roughness, 1), 0, 2))});
+    used.add(id); out.push({id, name: text(m.name, `material${id}`), color: color(m.color), texture: cleanTexture(m.texture), smoothness: unit(m.smoothness, 0.3), metalness: unit(m.metalness, 0), tint: m.tint === true, roughness: round(clamp(num(m.roughness, 1), 0, 2)), occlusion: unit(m.occlusion, 1)});
   }
   return out;
 }

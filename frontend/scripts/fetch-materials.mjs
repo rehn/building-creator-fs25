@@ -14,7 +14,7 @@ const SIZE = 1024, QUALITY = 80;
 const out = new URL("../public/materials/", import.meta.url).pathname, work = mkdtempSync(join(tmpdir(), "acg-"));
 
 for (const id of IDS) {
-  if (existsSync(join(out, id, "color.jpg")) && (existsSync(join(out, id, "metal.jpg")) || existsSync(join(out, id, "no-metal")))) continue;
+  if (existsSync(join(out, id, "color.jpg")) && (existsSync(join(out, id, "metal.jpg")) || existsSync(join(out, id, "no-metal"))) && (existsSync(join(out, id, "ao.jpg")) || existsSync(join(out, id, "no-ao")))) continue;
   const zip = join(work, id + ".zip"), dir = join(work, id);
   execFileSync("curl", ["-sfL", "-o", zip, `https://ambientcg.com/get?file=${id}_1K-JPG.zip`]);
   execFileSync("python3", ["-m", "zipfile", "-e", zip, dir]);
@@ -31,5 +31,30 @@ for (const id of IDS) {
   const mf = find("_Metalness.jpg");
   if (mf) await sharp(join(dir, mf)).resize(SIZE, SIZE).greyscale().jpeg({ quality: QUALITY, mozjpeg: true }).toFile(join(out, id, "metal.jpg"));
   else writeFileSync(join(out, id, "no-metal"), "");
-  console.log(id, mf ? "(metalness map)" : "");
+  // an ambient occlusion map (grey, 255 = open, darker in cracks and joints) likewise
+  const af = find("_AmbientOcclusion.jpg");
+  if (af) await sharp(join(dir, af)).resize(SIZE, SIZE).greyscale().jpeg({ quality: QUALITY, mozjpeg: true }).toFile(join(out, id, "ao.jpg"));
+  else writeFileSync(join(out, id, "no-ao"), "");
+  console.log(id, mf ? "(metalness map)" : "", af ? "(occlusion map)" : "");
+}
+
+// The 2K maps (public/materials/<id>/2k/, for the export's "Texture quality 2K"; the view and the preview use the 1K ones above): the same maps at 2048 pixels, the metalness and occlusion maps only where the 1K set has them.
+for (const id of IDS) {
+  const dir2k = join(out, id, "2k");
+  if (existsSync(join(dir2k, "color.jpg"))) continue;
+  const zip = join(work, id + "_2k.zip"), dir = join(work, id + "_2k");
+  execFileSync("curl", ["-sfL", "-o", zip, `https://ambientcg.com/get?file=${id}_2K-JPG.zip`]);
+  execFileSync("python3", ["-m", "zipfile", "-e", zip, dir]);
+  const find = suffix => readdirSync(dir).find(f => f.endsWith(suffix));
+  mkdirSync(dir2k, { recursive: true });
+  const maps = [["_Color.jpg", "color", true], ["_NormalGL.jpg", "normal", true], ["_Roughness.jpg", "rough", true], ["_Metalness.jpg", "metal", existsSync(join(out, id, "metal.jpg"))], ["_AmbientOcclusion.jpg", "ao", existsSync(join(out, id, "ao.jpg"))]];
+  for (const [suffix, name, wanted] of maps) {
+    if (!wanted) continue;
+    const f = find(suffix);
+    if (!f) throw new Error(`${id} 2K has no ${suffix}`);
+    let img = sharp(join(dir, f)).resize(2048, 2048);
+    if (name !== "color" && name !== "normal") img = img.greyscale();
+    await img.jpeg({ quality: QUALITY, mozjpeg: true }).toFile(join(dir2k, name + ".jpg"));
+  }
+  console.log(id, "2K");
 }

@@ -132,7 +132,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
       const id = m.texture?.id;
       if (!id || asked.current.has(id)) continue;
       asked.current.add(id);
-      (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough, metal: m.metal })) : loadDiffuse(id)).then(d => { view.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(e => { console.error("texture", id, e); asked.current.delete(id); });
+      (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough, metal: m.metal, ao: m.ao })) : loadDiffuse(id)).then(d => { view.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(e => { console.error("texture", id, e); asked.current.delete(id); });
     }
   }, [model.materials]);
 
@@ -405,6 +405,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               {m.texture && parseCgTextureId(m.texture.id) && <label className="check"><input type="checkbox" checked={m.tint} onChange={e => change(updateMaterial(model, m.id, { tint: e.target.checked }))} /> {t("Tint with the colour above")}</label>}
               {m.texture && parseCgTextureId(m.texture.id) && <RangeField key={`${m.id}-rough`} label="Roughness (1 as the material, 0 smooth, 2 rough)" unit="" step={0.05} min={0} max={2} value={m.roughness} onCommit={v => change(updateMaterial(model, m.id, { roughness: v }))} />}
               {!(m.texture && parseCgTextureId(m.texture.id)) && <RangeField key={`${m.id}-smooth`} label="Shine (0 matt, 1 glossy)" unit="" step={0.05} min={0} max={1} value={m.smoothness} onCommit={v => change(updateMaterial(model, m.id, { smoothness: v }))} />}
+              {m.texture && parseCgTextureId(m.texture.id)?.aoMap && <RangeField key={`${m.id}-ao`} label={t("Occlusion (0 none, 1 as the material's map: shade in cracks and joints)")} unit="" step={0.05} min={0} max={1} value={m.occlusion} onCommit={v => change(updateMaterial(model, m.id, { occlusion: v }))} />}
               <RangeField key={`${m.id}-metal`} label={m.texture && parseCgTextureId(m.texture.id)?.metalMap ? t("Metal (0 none, 1 as the metal map of the material)") : t("Metal (0 none, 1 bare metal)")} unit="" step={0.05} min={0} max={1} value={m.metalness} onCommit={v => change(updateMaterial(model, m.id, { metalness: v }))} />
               {m.texture && <label className="check"><input type="checkbox" checked={m.texture.fit} onChange={e => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: m.texture!.meters, fit: e.target.checked } }))} /> Fit to face (the picture once over the whole face)</label>}
               {m.texture && !m.texture.fit && <RangeField key={`${m.id}-meters`} label="Size of one repeat, in metres" step={0.05} min={0.05} max={10} value={m.texture.meters} onCommit={v => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: v, fit: false } }))} />}

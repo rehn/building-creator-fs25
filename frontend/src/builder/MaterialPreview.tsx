@@ -20,7 +20,7 @@ export function MaterialPreview({ row }: { row: Material }) {
     const p = preview.current;
     if (!p || !id || p.hasTexture(id) || asked.current.has(id)) return;
     asked.current.add(id);
-    (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough, metal: m.metal })) : loadDiffuse(id))
+    (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough, metal: m.metal, ao: m.ao })) : loadDiffuse(id))
       .then(d => { preview.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(e => { console.error("texture", id, e); asked.current.delete(id); });
   }, [id]);
   useEffect(() => { preview.current?.show(row); }, [row, loaded]);
