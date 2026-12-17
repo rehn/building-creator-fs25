@@ -81,7 +81,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       const g = partMesh(part), geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(g.p, 3));
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(g.n, 3));
-      geo.setAttribute("uv", new THREE.Float32BufferAttribute(partUv(model, part), 2));   // (in repeats for a face in a textured material)
+      const partUvs = partUv(model, part);
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(partUvs, 2));
+      geo.setAttribute("uv2", new THREE.Float32BufferAttribute(partUvs, 2));   // (an occlusion map reads the second uv set)   // (in repeats for a face in a textured material)
       geo.setIndex(g.i);
       geo.translate(0, -part.h / 2, 0);   // (a part turns about its middle, which is where the mesh is placed)
       // one material per face (the faces are runs of triangles in the mesh): its texture if it is loaded, else its colour
@@ -214,7 +216,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
 
   /** A texture to draw faces with: the picture as RGBA (top row first, as a DDS decodes), repeating. Call show() again afterwards. */
-  function setTexture(id, {width, height, rgba, normal, rough, metal}) {
+  function setTexture(id, {width, height, rgba, normal, rough, metal, ao}) {
     const make = pixels => {
       const flipped = new Uint8Array(width * height * 4);
       for (let y = 0; y < height; y++) flipped.set(pixels.subarray(y * width * 4, (y + 1) * width * 4), (height - 1 - y) * width * 4);   // (v goes up, a picture's first row is its top)
@@ -226,8 +228,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const tex = make(rgba); tex.userData = {};   // (three r128's Texture has no userData of its own)
     if (normal) tex.userData.normal = make(normal);   // (a realistic material: its normal and roughness maps go with the picture)
     if (rough) tex.userData.rough = make(rough);
+    if (ao) tex.userData.ao = make(ao);
     if (metal) tex.userData.metal = make(metal);   // (a metalness map: where the metal is; the row's Metal is how much)
-    const old = textures.get(id); old?.dispose(); old?.userData.normal?.dispose(); old?.userData.rough?.dispose(); old?.userData.metal?.dispose();
+    const old = textures.get(id); old?.dispose(); old?.userData.normal?.dispose(); old?.userData.rough?.dispose(); old?.userData.metal?.dispose(); old?.userData.ao?.dispose();
     textures.set(id, tex);
   }
   const hasTexture = id => textures.has(id);
@@ -421,7 +424,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("wheel", wheel); if (ro) ro.disconnect();
       for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
-      for (const t of textures.values()) { t.dispose(); t.userData.normal?.dispose(); t.userData.rough?.dispose(); t.userData.metal?.dispose(); }
+      for (const t of textures.values()) { t.dispose(); t.userData.normal?.dispose(); t.userData.rough?.dispose(); t.userData.metal?.dispose(); t.userData.ao?.dispose(); }
       scene.environment?.dispose();
       renderer.dispose();
     },

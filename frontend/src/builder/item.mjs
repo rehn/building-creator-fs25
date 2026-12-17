@@ -13,6 +13,8 @@ const round = v => Math.round(v * 1000) / 1000;
 /**
  * The item for a project. -> {files: Map(name -> string | Uint8Array) (i3d, .i3d.shapes, .obj), pictures: {diffuse, normal, specular} (the atlas files to add),
  * meta (as My items keeps it: i3d, obj, hidden = the collision shapes, box, mount "floor", turn 0, kinds [], use "piece", texture = the atlas's diffuse picture), layout, textures (ids of My textures it is made of)}.
+ * @param {unknown} model
+ * @param {{name?: string, width?: number}} [options] width: the atlas's texture width (a power of two, 1024 or 2048)
  */
 export function makeItem(model, {name = "item", width} = {}) {
   const m = sanitize(model), stem = itemStem(name);

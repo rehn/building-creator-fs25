@@ -9,6 +9,7 @@ export function standardParams(row, map, fallbackColor) {
     ...(map?.userData?.normal ? {normalMap: map.userData.normal} : {}),
     ...(rough ? {roughnessMap: rough} : {}),   // (with a roughness map the map gives the shine, as in the export)
     ...(map?.userData?.metal ? {metalnessMap: map.userData.metal} : {}),
+    ...(map?.userData?.ao ? {aoMap: map.userData.ao, aoMapIntensity: row.occlusion} : {}),   // (an occlusion map: three reads the red channel and the second uv set)
     roughness: rough ? row.roughness : 1 - smooth,
     metalness: row ? row.metalness : 0,
     envMapIntensity: 0.25 + 0.6 * smooth ** 2,
