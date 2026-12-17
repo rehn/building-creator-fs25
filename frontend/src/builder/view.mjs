@@ -226,6 +226,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       return tex;
     };
     const tex = make(rgba); tex.userData = {};   // (three r128's Texture has no userData of its own)
+    for (let i = 3; i < rgba.length; i += 4) if (rgba[i] < 255) { tex.userData.hasAlpha = true; break; }   // (holes: the material cuts them out)
     if (normal) tex.userData.normal = make(normal);   // (a realistic material: its normal and roughness maps go with the picture)
     if (rough) tex.userData.rough = make(rough);
     if (ao) tex.userData.ao = make(ao);
