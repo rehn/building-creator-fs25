@@ -12,6 +12,8 @@ import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
 import { CG_MATERIALS, cgTextureId, parseCgTextureId } from "./cgMaterials.mjs";
 import { SURFACE_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextureMeters } from "./surfaceTextures.mjs";
+import { MaterialPreview } from "./MaterialPreview";
+import { UvWindow } from "./UvWindow";
 import { RangeField } from "@/components/RangeField";
 import { TreeRow } from "@/components/TreeRow";
 import { usePanelSizes } from "@/components/usePanelSizes";
@@ -115,7 +117,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   })();
   useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel, ...(slideDirWorld ? { slideDir: slideDirWorld } : {}) } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel, edgeHandle]);  // eslint-disable-line react-hooks/exhaustive-deps
   // the toolbar over the view: the steps of a move and a turn, wires, looking from the front, side or top
-  const [tool, setTool] = useState<"move" | "rotate">("move");
+  const [tool, setTool] = useState<"move" | "rotate" | "none">("move");
   useEffect(() => { view.current?.setTool(tool); }, [tool]);
   const [snapMove, setSnapMove] = useState(0.05), [snapAngle, setSnapAngle] = useState(5), [wire, setWire] = useState(false);
   useEffect(() => { view.current?.setSnap(snapMove, snapAngle); }, [snapMove, snapAngle]);
@@ -130,7 +132,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
       const id = m.texture?.id;
       if (!id || asked.current.has(id)) continue;
       asked.current.add(id);
-      (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough })) : loadDiffuse(id)).then(d => { view.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(e => { console.error("texture", id, e); asked.current.delete(id); });
+      (parseCgTextureId(id) ? loadMaps(id).then(m => ({ width: m.size, height: m.size, rgba: m.diffuse, normal: m.normal, rough: m.rough, metal: m.metal })) : loadDiffuse(id)).then(d => { view.current?.setTexture(id, d); setLoaded(n => n + 1); }).catch(e => { console.error("texture", id, e); asked.current.delete(id); });
     }
   }, [model.materials]);
 
@@ -379,10 +381,11 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <input type="text" translate="no" aria-label="Name" maxLength={60} value={m.name} onChange={e => change(updateMaterial(model, m.id, { name: e.target.value }))} />
                 <button type="button" className="danger" aria-label="Delete this material" onClick={() => change(removeMaterial(model, m.id))}>×</button>
               </div>
+              <MaterialPreview row={m} />
               <label className="field">Texture
                 <select value={m.texture ? (parseSurfaceTextureId(m.texture.id) ? "surface:" + parseSurfaceTextureId(m.texture.id)!.kind : m.texture.id) : ""} onChange={e => {
                   const v = e.target.value, fit = m.texture?.fit ?? false, tx = library.find(x => x.id === v), cg = parseCgTextureId(v);
-                  if (cg) { change(updateMaterial(model, m.id, { texture: { id: v, meters: cg.meters, fit }, metalness: cg.metalness })); return; }   // (a realistic material comes with the metal it has)
+                  if (cg) { change(updateMaterial(model, m.id, { texture: { id: v, meters: cg.meters, fit }, metalness: cg.metalMap ? 1 : cg.metalness })); return; }   // (a realistic material comes with the metal it has; with a metalness map the map says where, so the row starts at full)
                   const texture = v.startsWith("surface:") ? { id: surfaceTextureId(v.slice(8), m.color), meters: surfaceTextureMeters(v.slice(8)), fit } : tx ? { id: tx.id, meters: tx.meters, fit } : null;
                   change(updateMaterial(model, m.id, { texture }));
                 }}>
@@ -398,9 +401,11 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 </select>
               </label>
               {m.texture && parseSurfaceTextureId(m.texture.id) && <p className="hint">The colour above is the colour of this surface.</p>}
-              {m.texture && parseCgTextureId(m.texture.id) && <p className="hint">{t("A photographed material (ambientCG, CC0): its picture, bumps and shine come from the material's own maps, so the colour and shine above are not used.")}</p>}
+              {m.texture && parseCgTextureId(m.texture.id) && <p className="hint">{t("A photographed material (ambientCG, CC0): its picture, bumps and shine come from the material's own maps, so the shine above is not used.")}</p>}
+              {m.texture && parseCgTextureId(m.texture.id) && <label className="check"><input type="checkbox" checked={m.tint} onChange={e => change(updateMaterial(model, m.id, { tint: e.target.checked }))} /> {t("Tint with the colour above")}</label>}
+              {m.texture && parseCgTextureId(m.texture.id) && <RangeField key={`${m.id}-rough`} label="Roughness (1 as the material, 0 smooth, 2 rough)" unit="" step={0.05} min={0} max={2} value={m.roughness} onCommit={v => change(updateMaterial(model, m.id, { roughness: v }))} />}
               {!(m.texture && parseCgTextureId(m.texture.id)) && <RangeField key={`${m.id}-smooth`} label="Shine (0 matt, 1 glossy)" unit="" step={0.05} min={0} max={1} value={m.smoothness} onCommit={v => change(updateMaterial(model, m.id, { smoothness: v }))} />}
-              <RangeField key={`${m.id}-metal`} label="Metal (0 none, 1 bare metal)" unit="" step={0.05} min={0} max={1} value={m.metalness} onCommit={v => change(updateMaterial(model, m.id, { metalness: v }))} />
+              <RangeField key={`${m.id}-metal`} label={m.texture && parseCgTextureId(m.texture.id)?.metalMap ? t("Metal (0 none, 1 as the metal map of the material)") : t("Metal (0 none, 1 bare metal)")} unit="" step={0.05} min={0} max={1} value={m.metalness} onCommit={v => change(updateMaterial(model, m.id, { metalness: v }))} />
               {m.texture && <label className="check"><input type="checkbox" checked={m.texture.fit} onChange={e => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: m.texture!.meters, fit: e.target.checked } }))} /> Fit to face (the picture once over the whole face)</label>}
               {m.texture && !m.texture.fit && <RangeField key={`${m.id}-meters`} label="Size of one repeat, in metres" step={0.05} min={0.05} max={10} value={m.texture.meters} onCommit={v => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: v, fit: false } }))} />}
             </li>
@@ -679,6 +684,9 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   </select>
                 </label>
               )}
+              {face && model.materials.find(m => m.id === part.faces[face])?.texture && !model.materials.find(m => m.id === part.faces[face])!.texture!.fit && (
+                <UvWindow model={model} part={part} face={face} textureId={model.materials.find(m => m.id === part.faces[face])!.texture!.id} onChange={change} />
+              )}
             </section>
             </>}
           </>
@@ -698,8 +706,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
             <button type="button" aria-pressed={mode === "material"} title={t("Click a face to give it a material")} onClick={() => setMode("material")}>Material</button>
           </div>
           <div className="seg" role="group" aria-label={t("Handles in the view")}>
-            <button type="button" aria-pressed={tool === "move"} title={t("Show the arrows: drag one to move the choice along an axis")} onClick={() => setTool("move")}>{t("Move")}</button>
-            <button type="button" aria-pressed={tool === "rotate"} disabled={!!editPart} title={t("Show the rings: drag one to turn the choice about an axis")} onClick={() => setTool("rotate")}>{t("Rotate")}</button>
+            <button type="button" aria-pressed={tool === "move"} title={t("Show the arrows: drag one to move the choice along an axis")} onClick={() => setTool(tool === "move" ? "none" : "move")}>{t("Move")}</button>
+            <button type="button" aria-pressed={tool === "rotate"} disabled={!!editPart} title={t("Show the rings: drag one to turn the choice about an axis")} onClick={() => setTool(tool === "rotate" ? "none" : "rotate")}>{t("Rotate")}</button>
           </div>
           <button type="button" aria-pressed={!!editPart} disabled={!part} title={t("Change the part's own vertices and faces: extrude, inset, subdivide, move. A part that is not a mesh is made one (undo brings it back). Tab")} onClick={() => (editPart ? stopEdit() : startEdit())}>{t("Edit mesh")}</button>
           <div className="seg" role="group" aria-label={t("Look from")}>

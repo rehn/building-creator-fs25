@@ -24,12 +24,12 @@ export async function loadDiffuse(id: string): Promise<{ width: number; height: 
 }
 
 /** The diffuse and normal maps (square RGBA); a built-in realistic material also has its roughness map (grey, in every channel). */
-export async function loadMaps(id: string): Promise<{ size: number; diffuse: Uint8ClampedArray; normal: Uint8ClampedArray; rough?: Uint8ClampedArray }> {
+export async function loadMaps(id: string): Promise<{ size: number; diffuse: Uint8ClampedArray; normal: Uint8ClampedArray; rough?: Uint8ClampedArray; metal?: Uint8ClampedArray }> {
   const s = surfaceTextureMaps(id), cg = parseCgTextureId(id);
   if (s) return s;
   if (cg) {
-    const u = cgMapUrls(cg.asset), [d, n, r] = await Promise.all([readPicture(u.color), readPicture(u.normal), readPicture(u.rough)]);
-    return { size: d.width, diffuse: d.rgba, normal: n.rgba, rough: r.rgba };
+    const u = cgMapUrls(cg.asset), [d, n, r, m] = await Promise.all([readPicture(u.color), readPicture(u.normal), readPicture(u.rough), cg.metalMap ? readPicture(u.metal) : null]);
+    return { size: d.width, diffuse: d.rgba, normal: n.rgba, rough: r.rgba, ...(m ? { metal: m.rgba } : {}) };
   }
   const [d, n] = await Promise.all((["diffuse", "normal"] as const).map(async k => decodeDds(new Uint8Array(await api.textureFile(id, k)))));
   return { size: d.width, diffuse: new Uint8ClampedArray(d.data), normal: new Uint8ClampedArray(n.data) };

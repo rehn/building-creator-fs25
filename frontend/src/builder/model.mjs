@@ -25,7 +25,7 @@ function cleanPart(raw, id) {
     w: round(clamp(num(raw.w, 1), 0.01, 50)), h: round(clamp(num(raw.h, 1), 0.01, 50)), d: round(clamp(num(raw.d, 1), 0.01, 50)),
     r: round(clamp(num(raw.r, 0.5), 0.01, 25)), seg: Math.round(clamp(num(raw.seg, 16), 6, 64)),
     color: color(raw.color),
-    faces: {}, faceRot: {}, collision: raw.collision !== false,
+    faces: {}, faceRot: {}, faceUv: {}, collision: raw.collision !== false,
   };
   if (part.shape === "pipe" || part.shape === "bend") part.t = round(Math.min(clamp(num(raw.t, 0.05), 0.005, 25), part.r * 0.9));   // (the wall leaves a hole)
   if (part.shape === "bend") {
@@ -78,6 +78,21 @@ function cleanRot(part, raw) {
   return out;
 }
 
+const UV_DEFAULT = {du: 0, dv: 0, su: 1, sv: 1, rot: 0};
+/** The uv edits of faces: {faceId: {du, dv (moves, in repeats of the texture), su, sv (scales, not 0, a negative one mirrors), rot (degrees)}}, only what differs from none, only for faces the shape has. */
+function cleanFaceUv(part, raw) {
+  const out = {}, has = new Set(facesOf(part.shape, part).map(f => f[0]));
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [f, e] of Object.entries(raw)) {
+    if (!has.has(f) || !e || typeof e !== "object") continue;
+    const scale = v => { v = num(v, 1); return v === 0 ? 1 : round(clamp(v, -20, 20)); };
+    const c = {du: round(clamp(num(e.du, 0), -30, 30)), dv: round(clamp(num(e.dv, 0), -30, 30)), su: scale(e.su), sv: scale(e.sv), rot: round(((num(e.rot, 0) % 360) + 360) % 360)}, kept = {};
+    for (const k of Object.keys(UV_DEFAULT)) if (c[k] !== UV_DEFAULT[k]) kept[k] = c[k];
+    if (Object.keys(kept).length) out[f] = kept;
+  }
+  return out;
+}
+
 /** A row's texture: one of the user's saved textures (a plain id), the real size of one repeat in metres and fit (the picture once over each whole face, for a logo or a sign: the size is not used); null for colour only. */
 function cleanTexture(t) {
   if (!t || typeof t !== "object" || typeof t.id !== "string" || !/^[a-z0-9]{1,64}$/.test(t.id)) return null;
@@ -85,12 +100,12 @@ function cleanTexture(t) {
   return {id: t.id, meters: meters > 0 ? Math.min(100, meters) : 1, fit: t.fit === true};
 }
 
-/** Material rows: {id, name, color, texture, smoothness (0-1, how shiny: the game's specular map red), metalness (0-1)}, ids kept when they are whole numbers and not taken, else the next free; at most MAX_MATERIALS. */
+/** Material rows: {id, name, color, texture, smoothness (0-1, how shiny: the game's specular map red), metalness (0-1), tint (a realistic material: its picture times the colour), roughness (a realistic material: a factor 0-2 on its roughness map, 1 = as it is)}, ids kept when they are whole numbers and not taken, else the next free; at most MAX_MATERIALS. */
 function cleanMaterials(raw) {
   const rows = (Array.isArray(raw) ? raw : []).filter(m => m && typeof m === "object" && !Array.isArray(m)).slice(0, MAX_MATERIALS), used = new Set(), out = [];
   for (const m of rows) {
     const id = Number.isInteger(m.id) && m.id > 0 && !used.has(m.id) ? m.id : Math.max(0, ...used) + 1;
-    used.add(id); out.push({id, name: text(m.name, `material${id}`), color: color(m.color), texture: cleanTexture(m.texture), smoothness: unit(m.smoothness, 0.3), metalness: unit(m.metalness, 0)});
+    used.add(id); out.push({id, name: text(m.name, `material${id}`), color: color(m.color), texture: cleanTexture(m.texture), smoothness: unit(m.smoothness, 0.3), metalness: unit(m.metalness, 0), tint: m.tint === true, roughness: round(clamp(num(m.roughness, 1), 0, 2))});
   }
   return out;
 }
@@ -115,7 +130,7 @@ export function sanitize(raw) {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const parts = (Array.isArray(o.parts) ? o.parts : []).filter(p => p && typeof p === "object" && !Array.isArray(p)).slice(0, MAX_PARTS);
   const materials = cleanMaterials(o.materials), ids = new Set(materials.map(m => m.id)), groups = cleanGroups(o.groups), groupIds = new Set(groups.map(g => g.id));
-  return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, groups, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); if (groupIds.has(p.group)) c.group = p.group; if (p.hidden === true) c.hidden = true; c.faces = cleanFaces(c, p.faces, ids); c.faceRot = cleanRot(c, p.faceRot); return c; })};
+  return {format: FORMAT, version: VERSION, kind: "prop", item: cleanItem(o.item), materials, groups, parts: parts.map((p, k) => { const c = cleanPart(p, k + 1); if (groupIds.has(p.group)) c.group = p.group; if (p.hidden === true) c.hidden = true; c.faces = cleanFaces(c, p.faces, ids); c.faceRot = cleanRot(c, p.faceRot); c.faceUv = cleanFaceUv(c, p.faceUv); return c; })};
 }
 
 /** An earlier or later state (undo, redo) with the item the prop has now: the link to the item it was saved as is not an edit, so it is not undone. */
@@ -136,12 +151,35 @@ export function faceMaterial(model, part, faceId) {
 
 const MAX_UV = 30;   // (the game wants uvs inside [-32, 32])
 
+/** Points [[u, v], ...] moved, scaled and turned as the uv edit t says ({du, dv, su, sv, rot}, what is missing is none): scaled and then turned anticlockwise (degrees) about the middle of the points, then moved. */
+export function transformUv(points, t = {}) {
+  const {du, dv, su, sv, rot} = {...UV_DEFAULT, ...t}, lo = [0, 1].map(k => Math.min(...points.map(p => p[k]))), hi = [0, 1].map(k => Math.max(...points.map(p => p[k])));
+  const cu = (lo[0] + hi[0]) / 2, cv = (lo[1] + hi[1]) / 2, a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return points.map(([u, v]) => { const x = (u - cu) * su, y = (v - cv) * sv; return [cu + du + x * c - y * s, cv + dv + x * s + y * c]; });
+}
+
+/** The face's place on the texture without the user's edits: {base: [[u, v], ...] one for each vertex of the face, tris: [[i, j, k], ...] indices into base}. What the UV window frames and edits. */
+export function faceUvIsland(model, part, faceId) {
+  const g = partMesh(part), uv = partUv(model, part, {plain: true}), names = faceOfTriangle(part), at = new Map(), base = [], tris = [];
+  names.forEach((f, t) => {
+    if (f !== faceId) return;
+    tris.push([0, 1, 2].map(k => { const v = g.i[t * 3 + k]; if (!at.has(v)) { at.set(v, base.length); base.push([uv[v * 2], uv[v * 2 + 1]]); } return at.get(v); }));
+  });
+  return {base, tris};
+}
+
+/** The project with the uv edit of face faceId of part partId changed by patch ({du, dv, su, sv, rot}, merged into what it has; a value that is the default is dropped). */
+export function setFaceUv(model, partId, faceId, patch) {
+  const m = sanitize(model);
+  return sanitize({...m, parts: m.parts.map(p => p.id !== partId ? p : {...p, faceUv: {...p.faceUv, [faceId]: {...p.faceUv[faceId], ...patch}}})});
+}
+
 /**
  * The uvs of a part's mesh (partMesh order, in its own frame: turning does not change them). A face drawn in a textured material gets uvs in
  * repeats, from its real size in metres: u along the face as seen from outside (left to right), v up (the wall's y; on a cap, away from you),
  * starting at 0 in the face's corner; a face too big for the limit is scaled down to fit. Other faces keep the mesh's own uvs.
  */
-export function partUv(model, part) {
+export function partUv(model, part, {plain = false} = {}) {   // (plain: without the faces' uv edits, part.faceUv)
   const g = partMesh(part), uv = [...g.uv], face = faceOfTriangle(part), seen = new Map();
   face.forEach((f, t) => { for (let k = 0; k < 3; k++) { const v = g.i[t * 3 + k]; if (!seen.has(f)) seen.set(f, new Set()); seen.get(f).add(v); } });
   for (const [f, verts] of seen) {
@@ -162,15 +200,24 @@ export function partUv(model, part) {
     const rot = part.faceRot[f] || 0;   // (a quarter turn of the texture on the face: u and v swap, one of them runs the other way)
     const fit = row.texture.fit;
     const raw = ids.map(v => per(v)).map(([a, b]) => rot === 90 ? [b, -a] : rot === 180 ? [-a, -b] : rot === 270 ? [-b, a] : [a, b]), lo = [0, 1].map(k => Math.min(...raw.map(r => r[k])));
+    let pts;
     if (fit) {   // the picture once over the face: 0 to 1 each way (turned first, so a turned picture still fills it)
       const hi = [0, 1].map(k => Math.max(...raw.map(r => r[k])));
-      ids.forEach((v, k) => { uv[v * 2] = hi[0] > lo[0] ? (raw[k][0] - lo[0]) / (hi[0] - lo[0]) : 0; uv[v * 2 + 1] = hi[1] > lo[1] ? (raw[k][1] - lo[1]) / (hi[1] - lo[1]) : 0; });
-      continue;
+      pts = raw.map(r => [hi[0] > lo[0] ? (r[0] - lo[0]) / (hi[0] - lo[0]) : 0, hi[1] > lo[1] ? (r[1] - lo[1]) / (hi[1] - lo[1]) : 0]);
+    } else {
+      let scale = 1 / row.texture.meters;
+      const extent = Math.max(...raw.map(r => Math.max(r[0] - lo[0], r[1] - lo[1])));
+      if (extent * scale > MAX_UV) scale = MAX_UV / extent;
+      pts = raw.map(r => [(r[0] - lo[0]) * scale, (r[1] - lo[1]) * scale]);
     }
-    let scale = 1 / row.texture.meters;
-    const extent = Math.max(...raw.map(r => Math.max(r[0] - lo[0], r[1] - lo[1])));
-    if (extent * scale > MAX_UV) scale = MAX_UV / extent;
-    ids.forEach((v, k) => { uv[v * 2] = (raw[k][0] - lo[0]) * scale; uv[v * 2 + 1] = (raw[k][1] - lo[1]) * scale; });
+    if (!plain && part.faceUv && part.faceUv[f]) {   // the user's move, scale and turn; the texture repeats, so whole repeats are taken off to start inside the first one (the atlas row wants v from 0 up)
+      pts = transformUv(pts, part.faceUv[f]);
+      const du = -Math.floor(Math.min(...pts.map(q => q[0]))), dv = -Math.floor(Math.min(...pts.map(q => q[1])));
+      pts = pts.map(q => [q[0] + du, q[1] + dv]);
+      const top = Math.max(...pts.map(q => Math.max(q[0], q[1])));
+      if (top > MAX_UV) pts = pts.map(q => [q[0] * MAX_UV / top, q[1] * MAX_UV / top]);
+    }
+    ids.forEach((v, k) => { uv[v * 2] = pts[k][0]; uv[v * 2 + 1] = pts[k][1]; });
   }
   return uv;
 }
@@ -435,9 +482,9 @@ export function toMeshPart(model, id) {
   const m = sanitize(model), p = m.parts.find(q => q.id === id);
   if (!p || p.shape === "mesh") return m;
   const g = partMesh(p), names = faceOfTriangle(p), {mesh, names: faceNames} = meshFromGeometry(g, names, 0);
-  const faces = {}, faceRot = {};
+  const faces = {}, faceRot = {}, faceUv = {};
   mesh.f.forEach((f, k) => { const n = faceNames[k]; if (p.faces[n]) faces[`f${f.id}`] = p.faces[n]; });
-  return updatePart(m, id, {shape: "mesh", mesh, faces, faceRot});
+  return updatePart(m, id, {shape: "mesh", mesh, faces, faceRot, faceUv});
 }
 /**
  * The mesh of part id changed by op(mesh) -> mesh | {mesh, made}; the mesh is then put back on y = 0 and centred on x and z, and the part moved so that nothing seems to move (also
@@ -451,9 +498,9 @@ export function editMesh(model, id, op) {
   const v = mesh.v.map((x, k) => x - s[k % 3]), h = Math.max(0.01, b.max[1] - b.min[1]);
   const R = turnMatrix(p), d = [s[0], s[1] + h / 2 - p.h / 2, s[2]], shift = [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
   const c = [p.x + shift[0], p.y + p.h / 2 + shift[1], p.z + shift[2]];
-  const faces = {...p.faces}, faceRot = {...p.faceRot};
-  for (const [to, from] of Object.entries(made)) { if (p.faces[`f${from}`]) faces[`f${to}`] = p.faces[`f${from}`]; if (p.faceRot[`f${from}`]) faceRot[`f${to}`] = p.faceRot[`f${from}`]; }
-  return updatePart(m, id, {mesh: {...mesh, v}, x: c[0], y: c[1] - h / 2, z: c[2], faces, faceRot});
+  const faces = {...p.faces}, faceRot = {...p.faceRot}, faceUv = {...p.faceUv};
+  for (const [to, from] of Object.entries(made)) { if (p.faces[`f${from}`]) faces[`f${to}`] = p.faces[`f${from}`]; if (p.faceRot[`f${from}`]) faceRot[`f${to}`] = p.faceRot[`f${from}`]; if (p.faceUv[`f${from}`]) faceUv[`f${to}`] = p.faceUv[`f${from}`]; }
+  return updatePart(m, id, {mesh: {...mesh, v}, x: c[0], y: c[1] - h / 2, z: c[2], faces, faceRot, faceUv});
 }
 
 /* ---------- Groups of parts (folders with a name) ---------- */

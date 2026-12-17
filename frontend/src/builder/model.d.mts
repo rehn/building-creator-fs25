@@ -10,6 +10,8 @@ export interface Part {
   faces: Record<string, number>;
   /** face id -> quarter turn of its texture (90, 180 or 270; none = 0) */
   faceRot: Record<string, number>;
+  /** face id -> the user’s uv edit of the face (only what differs from none) */
+  faceUv: Record<string, FaceUv>;
   /** solid for players and vehicles (default true) */
   collision: boolean;
   /** the id of the group (folder) it is in; none: in no group */
@@ -17,7 +19,7 @@ export interface Part {
   hidden?: boolean;
 }
 export interface MaterialTexture { id: string; meters: number; fit: boolean }
-export interface Material { id: number; name: string; color: string; texture: MaterialTexture | null; smoothness: number; metalness: number }
+export interface Material { id: number; name: string; color: string; texture: MaterialTexture | null; smoothness: number; metalness: number; tint: boolean; roughness: number }
 export interface Face { id: string; label: string }
 export interface Group { id: number; name: string; hidden?: boolean }
 export interface BuilderProject { format: string; version: number; kind: "prop"; item: { id: string } | null; materials: Material[]; groups: Group[]; parts: Part[] }
@@ -47,6 +49,11 @@ export function addMaterial(model: unknown, extra?: Partial<Material>): BuilderP
 export function updateMaterial(model: unknown, id: number, patch: Partial<Material>): BuilderProject;
 export function removeMaterial(model: unknown, id: number): BuilderProject;
 export function setFaceMaterial(model: unknown, partId: number, faceId: string, materialId: number | null): BuilderProject;
+/** a move (du, dv, in repeats of the texture), scale (su, sv, not 0, a negative one mirrors) and turn (rot, degrees) of a face’s texture */
+export interface FaceUv { du?: number; dv?: number; su?: number; sv?: number; rot?: number }
+export function setFaceUv(model: unknown, partId: number, faceId: string, patch: FaceUv): BuilderProject;
+export function transformUv(points: number[][], t?: FaceUv): number[][];
+export function faceUvIsland(model: unknown, part: Part, faceId: string): { base: number[][]; tris: number[][] };
 export function setFaceRotation(model: unknown, partId: number, faceId: string, deg: number): BuilderProject;
 export function updateParts(model: unknown, ids: number[], patch: Partial<Part>): BuilderProject;
 export function moveParts(model: unknown, ids: number[], by: [number, number, number]): BuilderProject;

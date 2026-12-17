@@ -13,7 +13,8 @@ const pow2 = n => { let p = 16; while (p < n) p *= 2; return p; };
 /** What a face is drawn in, for its row: {key, kind, color | textureId, smoothness, metalness} (a face without a material: the part's colour, smoothness 0.3, no metal). */
 function surfaceOf(m, p, id) {
   const mr = faceMaterial(m, p, id), s = mr ? mr.smoothness : 0.3, mt = mr ? mr.metalness : 0, shine = `:${s}:${mt}`;
-  return mr && mr.texture ? {key: "t:" + mr.texture.id + shine, kind: "texture", textureId: mr.texture.id, smoothness: s, metalness: mt}
+  const tint = mr && mr.tint ? mr.color : null, rough = mr ? mr.roughness : 1;   // (a realistic material: its picture times the row colour; a factor on its roughness map)
+  return mr && mr.texture ? {key: "t:" + mr.texture.id + shine + (tint ? ":" + tint : "") + (rough !== 1 ? ":r" + rough : ""), kind: "texture", textureId: mr.texture.id, smoothness: s, metalness: mt, tint, roughness: rough}
     : {key: "c:" + faceColor(m, p, id) + shine, kind: "color", color: faceColor(m, p, id), smoothness: s, metalness: mt};
 }
 
@@ -89,7 +90,9 @@ export function atlasPixels(layout, load) {
       if (!t) continue;   // (grey)
       const ly = ((y - r.y) % W + W) % W, sx = Math.floor(x * t.size / W), sy = Math.floor(ly * t.size / W), s = (sy * t.size + sx) * 4;
       for (const k of ["diffuse", "normal"]) out[k].set(t[k].subarray(s, s + 4), o);
-      if (t.rough) out.specular[o] = 255 - t.rough[s];   // (a photographed material has its own roughness map: the shine is 1 - roughness, the row's shine is not used)   // (a saved texture's own specular is not used: the material's shine is)
+      if (t.metal) out.specular[o + 2] = Math.round(t.metal[s] * r.metalness);   // (a metalness map says where the metal is, the row's Metal is how much)
+      if (t.rough && r.tint) { const c = hex(r.tint); for (let k = 0; k < 3; k++) out.diffuse[o + k] = Math.round(out.diffuse[o + k] * c[k] / 255); }
+      if (t.rough) out.specular[o] = 255 - Math.min(255, Math.round(t.rough[s] * r.roughness));   // (a photographed material has its own roughness map: the shine is 1 - roughness, the row's shine is not used)   // (a saved texture's own specular is not used: the material's shine is)
     }
   }
   return out;
