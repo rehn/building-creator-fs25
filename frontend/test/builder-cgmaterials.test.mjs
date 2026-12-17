@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { CG_MATERIALS, cgTextureId, parseCgTextureId } from "../src/builder/cgMaterials.mjs";
+import { CG_MATERIALS, cgTextureId, parseCgTextureId, cgMapUrls } from "../src/builder/cgMaterials.mjs";
 import { sanitize } from "../src/builder/model.mjs";
 import { atlasLayout, atlasPixels } from "../src/builder/atlas.mjs";
 
@@ -38,4 +38,65 @@ test("the view gives its textures a userData of their own (three r128's Texture 
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../src/builder/view.mjs", import.meta.url), "utf8");
   assert.match(src, /tex\.userData = \{\}/);
+});
+
+/* tint and roughness: a realistic material can be coloured by its row colour and made rougher or glossier than its own map says */
+const flatMap = (n, rgb) => { const a = new Uint8ClampedArray(n * n * 4); for (let i = 0; i < n * n; i++) a.set([...rgb, 255], i * 4); return a; };
+const cgPixel = extra => {
+  const id = cgTextureId(CG_MATERIALS[0].asset), n = 4;
+  const m = sanitize({materials: [{texture: {id, meters: 1}, color: "#ff8000", ...extra}], parts: [{faces: {pz: 1}}]});
+  const L = atlasLayout(m, {width: 4}), t = L.rows.find(r => r.kind === "texture");
+  const px = atlasPixels(L, () => ({size: n, diffuse: flatMap(n, [200, 200, 200]), normal: flatMap(n, [128, 128, 255]), rough: flatMap(n, [100, 100, 100])}));
+  const o = ((t.y + 1) * L.width + 1) * 4;
+  return {diffuse: [...px.diffuse.slice(o, o + 4)], specular: [...px.specular.slice(o, o + 4)]};
+};
+
+test("a material row has tint (off) and roughness (a factor 0 to 2, 1 to start with)", () => {
+  const m = sanitize({materials: [{}, {tint: true, roughness: 0.5}, {tint: "yes", roughness: 9}, {roughness: -1}, {roughness: "x"}]});
+  assert.deepEqual(m.materials.map(x => [x.tint, x.roughness]), [[false, 1], [true, 0.5], [false, 2], [false, 0], [false, 1]]);
+});
+
+test("atlas: without tint the picture is as it is, with tint it is multiplied by the row colour", () => {
+  assert.deepEqual(cgPixel({}).diffuse, [200, 200, 200, 255]);
+  assert.deepEqual(cgPixel({tint: true}).diffuse, [200, 100, 0, 255]);
+});
+
+test("atlas: the roughness factor scales the roughness of the map (shine = 1 - roughness * factor)", () => {
+  assert.equal(cgPixel({}).specular[0], 155);
+  assert.equal(cgPixel({roughness: 2}).specular[0], 55);
+  assert.equal(cgPixel({roughness: 0}).specular[0], 255);
+  assert.equal(cgPixel({roughness: 3}).specular[0], 55, "clamped to 2");
+});
+
+test("atlas: tint and roughness make a row of their own", () => {
+  const id = cgTextureId(CG_MATERIALS[0].asset), t = {id, meters: 1};
+  const m = sanitize({materials: [{texture: t}, {texture: t, tint: true, color: "#ff0000"}, {texture: t, roughness: 0.5}], parts: [{faces: {px: 1, nx: 2, py: 3}}]});
+  assert.equal(atlasLayout(m, {width: 64}).rows.filter(r => r.kind === "texture").length, 3);
+});
+
+/* metalness maps: a material that has one gets its blue channel from the map, times the row's Metal slider */
+test("the materials that have a metalness map say so, and the map is there (and only then)", () => {
+  assert.ok(CG_MATERIALS.some(m => m.metalMap));
+  for (const m of CG_MATERIALS) assert.equal(existsSync(new URL(`../public/materials/${m.asset}/metal.jpg`, import.meta.url)), !!m.metalMap, m.asset);
+  assert.match(cgMapUrls("Metal032").metal, /\/materials\/Metal032\/metal\.jpg$/);
+});
+
+test("atlas: with a metalness map the specular blue is the map times the row's metal, without one it is the row's metal", () => {
+  const n = 4, id = cgTextureId(CG_MATERIALS[0].asset);
+  const at = (metalness, metal) => {
+    const m = sanitize({materials: [{texture: {id, meters: 1}, metalness}], parts: [{faces: {pz: 1}}]});
+    const L = atlasLayout(m, {width: 4}), t = L.rows.find(r => r.kind === "texture");
+    const px = atlasPixels(L, () => ({size: n, diffuse: flatMap(n, [200, 200, 200]), normal: flatMap(n, [128, 128, 255]), rough: flatMap(n, [100, 100, 100]), ...(metal ? {metal: flatMap(n, [metal, metal, metal])} : {})}));
+    return px.specular[((t.y + 1) * L.width + 1) * 4 + 2];
+  };
+  assert.equal(at(0.5, null), 128);
+  assert.equal(at(1, 200), 200);
+  assert.equal(at(0.5, 200), 100);
+  assert.equal(at(0, 200), 0);
+});
+
+test("the look of a material (view and preview) gives a metalness map to the material", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/builder/materialLook.mjs", import.meta.url), "utf8");
+  assert.match(src, /metalnessMap/);
 });

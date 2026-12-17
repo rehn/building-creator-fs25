@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { partMesh, partUv, faceOfTriangle, faceColor, faceMaterial } from "./model.mjs";
 import { rayPlane, dragTarget, rectsOverlap, screenRect, slideAlong, turnAngle, snapAngle, SNAP, ANGLE_STEP } from "./drag.mjs";
 import { pivotOf, isHidden } from "./model.mjs";
+import { standardParams } from "./materialLook.mjs";
+import { skyEnvironment } from "./skyEnv.mjs";
 import { meshFaceIds, meshEdges, edgeEnds } from "./mesh.mjs";
 
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
@@ -16,17 +18,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xe9ece4);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x7d8a72, 0.4));
-  // something for shiny and metal surfaces to reflect (a sky, a bright horizon, a darker ground): without it metal is black and gloss invisible
-  const sky = document.createElement("canvas"); sky.width = 256; sky.height = 128;
-  const sg = sky.getContext("2d"), grad = sg.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, "#9ec3ee"); grad.addColorStop(0.45, "#ffffff"); grad.addColorStop(0.55, "#dfe3d8"); grad.addColorStop(1, "#6f7a68");
-  sg.fillStyle = grad; sg.fillRect(0, 0, 256, 128);
-  // a bright sun and a bright window band so a shiny surface shows something sharp to reflect (a smooth gradient alone hardly shows)
-  sg.fillStyle = "#f4f4f0"; sg.beginPath(); sg.arc(150, 34, 6, 0, 2 * Math.PI); sg.fill();
-  sg.fillStyle = "#3a4238"; sg.fillRect(0, 74, 256, 10);
-  const skyTex = new THREE.CanvasTexture(sky); skyTex.mapping = THREE.EquirectangularReflectionMapping;
-  const pmrem = new THREE.PMREMGenerator(renderer), envRT = pmrem.fromEquirectangular(skyTex);
-  scene.environment = envRT.texture; skyTex.dispose(); pmrem.dispose();
+  scene.environment = skyEnvironment(renderer);   // (something for shiny and metal surfaces to reflect)
   const sun = new THREE.DirectionalLight(0xffffff, 0.7);
   sun.position.set(6, 10, 8); scene.add(sun);
   scene.add(new THREE.GridHelper(40, 40, 0x8a9484, 0xc4cabd));
@@ -98,8 +90,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
         if (t < face.length && face[t] === face[start]) continue;
         const row = faceMaterial(model, part, face[start]), map = row && row.texture ? textures.get(row.texture.id) : null;
         geo.addGroup(start * 3, (t - start) * 3, mats.length);
-        const rough = map?.userData.rough;   // (with a roughness map the map gives the shine, as in the export)
-        mats.push(new THREE.MeshStandardMaterial({wireframe: wire, ...(map ? {map} : {color: faceColor(model, part, face[start])}), ...(map?.userData.normal ? {normalMap: map.userData.normal} : {}), ...(rough ? {roughnessMap: rough} : {}), roughness: rough ? 1 : 1 - (row ? row.smoothness : 0.3), metalness: row ? row.metalness : 0, envMapIntensity: 0.25 + 0.6 * (row ? row.smoothness : 0.3) ** 2}));
+        mats.push(new THREE.MeshStandardMaterial({wireframe: wire, ...standardParams(row, map, faceColor(model, part, face[start]))}));
         start = t;
       }
       const mesh = new THREE.Mesh(geo, mats);
@@ -127,10 +118,11 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     for (const c of gizmo.children) c.visible = (edit || tool === "move") === (c.userData.handle?.kind === "slide");
     const dirIn = edit && edit.slideDir ? new THREE.Vector3(...edit.slideDir).normalize() : null;
     if (dirIn) { for (const c of gizmo.children) c.visible = c === loopArrow; loopArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirIn); } else loopArrow.visible = false;
-    gizmo.visible = mode === "object" && chosen.length > 0;
+    const handles = tool !== "none" || !!dirIn;   // (tool "none": no arrows or rings, only a loop cut's own slide arrow)
+    gizmo.visible = handles && mode === "object" && chosen.length > 0;
     if (edit) {
       const at = editObj ? editSelectionCentre(editObj, edit) : null;
-      gizmo.visible = mode === "object" && !!at; if (at) gizmo.position.copy(at);
+      gizmo.visible = handles && mode === "object" && !!at; if (at) gizmo.position.copy(at);
     } else if (gizmo.visible) gizmo.position.set(...pivotOf(model, chosen, "centre"));
     render();
   }
@@ -222,7 +214,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
 
   /** A texture to draw faces with: the picture as RGBA (top row first, as a DDS decodes), repeating. Call show() again afterwards. */
-  function setTexture(id, {width, height, rgba, normal, rough}) {
+  function setTexture(id, {width, height, rgba, normal, rough, metal}) {
     const make = pixels => {
       const flipped = new Uint8Array(width * height * 4);
       for (let y = 0; y < height; y++) flipped.set(pixels.subarray(y * width * 4, (y + 1) * width * 4), (height - 1 - y) * width * 4);   // (v goes up, a picture's first row is its top)
@@ -234,7 +226,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const tex = make(rgba); tex.userData = {};   // (three r128's Texture has no userData of its own)
     if (normal) tex.userData.normal = make(normal);   // (a realistic material: its normal and roughness maps go with the picture)
     if (rough) tex.userData.rough = make(rough);
-    const old = textures.get(id); old?.dispose(); old?.userData.normal?.dispose(); old?.userData.rough?.dispose();
+    if (metal) tex.userData.metal = make(metal);   // (a metalness map: where the metal is; the row's Metal is how much)
+    const old = textures.get(id); old?.dispose(); old?.userData.normal?.dispose(); old?.userData.rough?.dispose(); old?.userData.metal?.dispose();
     textures.set(id, tex);
   }
   const hasTexture = id => textures.has(id);
@@ -395,8 +388,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     show, frame, setTexture,
     /** The steps a move and a turn snap to (metres, 0 = free; degrees, 0 = free) and whether the parts are drawn as wires: the toolbar's settings. */
     setSnap(move, angle) { snap = Math.max(0, move); angleStep = Math.max(0, angle); },
-    /** Which handles are shown: "move" (the arrows) or "rotate" (the rings). */
-    setTool(name) { tool = name === "rotate" ? "rotate" : "move"; if (shown) show(...shown); },
+    /** Which handles are shown: "move" (the arrows), "rotate" (the rings) or "none". */
+    setTool(name) { tool = name === "rotate" ? "rotate" : name === "none" ? "none" : "move"; if (shown) show(...shown); },
     setWireframe(on) { wire = !!on; if (shown) show(...shown); },
     /** Looks at the project from "front" (along -z), "side" (from +x), "top" or "corner" (the start view), keeping the distance. */
     setLook(name) {
@@ -428,8 +421,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("wheel", wheel); if (ro) ro.disconnect();
       for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
-      for (const t of textures.values()) { t.dispose(); t.userData.normal?.dispose(); t.userData.rough?.dispose(); }
-      envRT.dispose();
+      for (const t of textures.values()) { t.dispose(); t.userData.normal?.dispose(); t.userData.rough?.dispose(); t.userData.metal?.dispose(); }
+      scene.environment?.dispose();
       renderer.dispose();
     },
   };
