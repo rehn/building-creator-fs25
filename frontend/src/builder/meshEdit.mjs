@@ -379,15 +379,25 @@ export function scaleVertices(m, vids, s, centre) {
   return cleanMesh(out);
 }
 
-/** The vertices vids turned `degrees` about the mesh's own axis (0 x, 1 y, 2 z) through `centre` (default: their own middle), counter-clockwise seen from the end of the axis. */
+/** The vertices vids turned `degrees` (right-handed) about an axis through `centre` (default: their own middle): 0, 1 or 2 for the mesh's own x, y or z, or a direction [x, y, z] in the mesh's frame. */
 export function rotateVertices(m, vids, axis, degrees, centre) {
-  const ids = valid(m, vids);
-  if (!ids.length || ![0, 1, 2].includes(axis)) return m;
-  const c = centre || middleOf(m, ids), out = copy(m), r = degrees * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), u = (axis + 1) % 3, w = (axis + 2) % 3;
-  for (const i of ids) {
-    const p = at(m, i), a = p[u] - c[u], b = p[w] - c[w];
-    out.v[i * 3 + u] = c[u] + a * cs - b * sn; out.v[i * 3 + w] = c[w] + a * sn + b * cs;
+  const ids = valid(m, vids), k = Array.isArray(axis) ? norm(axis) : [0, 1, 2].includes(axis) ? [0, 1, 2].map(i => (i === axis ? 1 : 0)) : [0, 0, 0];
+  if (!ids.length || !dot(k, k)) return m;
+  const c = centre || middleOf(m, ids), out = copy(m), r = degrees * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  for (const i of ids) {   // (Rodrigues)
+    const v = sub(at(m, i), c), kv = cross(k, v), along = dot(k, v) * (1 - cs);
+    for (let a = 0; a < 3; a++) out.v[i * 3 + a] = c[a] + v[a] * cs + kv[a] * sn + k[a] * along;
   }
+  return cleanMesh(out);
+}
+
+/** The vertices vids stretched by `k` along the direction `dir` ([x, y, z] in the mesh's frame) about `centre` (default: their own middle); the other directions stay. */
+export function scaleAlong(m, vids, dir, k, centre) {
+  const ids = valid(m, vids), d = norm(dir);
+  if (!ids.length || !dot(d, d)) return m;
+  const c = centre || middleOf(m, ids), out = copy(m);
+  for (const i of ids) { const v = sub(at(m, i), c), g = (k - 1) * dot(v, d); for (let a = 0; a < 3; a++) out.v[i * 3 + a] = c[a] + v[a] + d[a] * g; }
   return cleanMesh(out);
 }
 

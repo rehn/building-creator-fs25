@@ -10,10 +10,10 @@ export interface BuilderView {
   setSnap(move: number, angle: number): void;
   setWireframe(on: boolean): void;
   /** the handles shown: "move" (arrows), "rotate" (rings) or "none" */
-  setTool(name: "move" | "rotate" | "none"): void;
+  setTool(name: "move" | "rotate" | "scale" | "none"): void;
   setLook(name: "front" | "side" | "top" | "corner"): void;
   snapshot(): string | null;
   picture(size: number): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
   dispose(): void;
 }
-export function createBuilderView(canvas: HTMLCanvasElement, opts?: { onPick?: (id: number | null, face: string | null, how: { add: boolean }) => void; onSelect?: (ids: number[], add: boolean) => void; onMoveEnd?: (id: number, at: { x: number; y: number; z: number }) => void; onSlide?: (ids: number[], by: number[]) => void; onEditPick?: (ids: number[], add: boolean) => void; onEditSlide?: (by: number[]) => void; onEditSlideLoop?: (by: number) => void; onTurn?: (ids: number[], axis: "x" | "y" | "z", degrees: number, pivot: number[]) => void }): BuilderView;
+export function createBuilderView(canvas: HTMLCanvasElement, opts?: { onPick?: (id: number | null, face: string | null, how: { add: boolean }) => void; onSelect?: (ids: number[], add: boolean) => void; onMoveEnd?: (id: number, at: { x: number; y: number; z: number }) => void; onSlide?: (ids: number[], by: number[]) => void; onEditPick?: (ids: number[], add: boolean) => void; onEditSlide?: (by: number[]) => void; onEditTurn?: (axis: "x" | "y" | "z", degrees: number) => void; onEditScale?: (axis: "x" | "y" | "z" | "all", factor: number) => void; onEditSlideLoop?: (by: number) => void; onTurn?: (ids: number[], axis: "x" | "y" | "z", degrees: number, pivot: number[]) => void }): BuilderView;
