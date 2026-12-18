@@ -65,6 +65,7 @@ export function groundParts(model: unknown, ids: number[]): BuilderProject;
 export function eulerOf(R: number[][]): { rotX: number; rotY: number; rotZ: number };
 export function centreOf(part: Part): [number, number, number];
 export function pivotOf(model: unknown, ids: number[], kind: string): [number, number, number];
+export function scaleParts(model: unknown, ids: number[], opts?: { axis?: "x" | "y" | "z" | "all"; k?: number; pivot?: number[] }): BuilderProject;
 export function rotateParts(model: unknown, ids: number[], opts?: { axis?: "x" | "y" | "z"; angle?: number; pivot?: number[] }): BuilderProject;
 export function mirrorParts(model: unknown, ids: number[], opts?: { axis?: "x" | "y" | "z"; at?: number; copy?: boolean }): { model: BuilderProject; ids: number[] };
 export function revolveParts(model: unknown, ids: number[], opts?: { axis?: "x" | "y" | "z"; pivot?: number[]; count?: number; sweep?: number }): { model: BuilderProject; ids: number[] };

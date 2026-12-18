@@ -2,6 +2,7 @@
 // x, y, z, turned about its own middle (rotX, rotZ, then rotY last: R = Ry * Rx * Rz), with a colour. This file is the model: sanitize, a mesh per part and the i3d export.
 // Pure, no DOM. It imports the i3d writer only, never the house editor (editor.mjs, model.mjs): the two views share the export code, not each other.
 import { I3dDoc, tg, shape, boxMesh, v3 } from "../editor/i3d.mjs";
+import { scaleAlong, scaleVertices } from "./meshEdit.mjs";
 import { cleanMesh, meshGeometry, meshFaceIds, meshBounds, meshFromGeometry, planarUv } from "./mesh.mjs";
 
 export const FORMAT = "fs25-builder", VERSION = 1, MAX_PARTS = 200, MAX_MATERIALS = 32, MAX_GROUPS = 64;
@@ -599,6 +600,35 @@ export function pivotOf(model, ids, kind) {
     for (let k = 0; k < g.p.length; k += 3) for (let i = 0; i < 3; i++) { const v = g.p[k + i] + (i === 0 ? p.x : i === 1 ? p.y : p.z); lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); }
   }
   return lo[0] === Infinity ? [0, 0, 0] : lo.map((v, i) => round((v + hi[i]) / 2));
+}
+/**
+ * The parts in ids scaled by k: along a world axis ("x", "y", "z") or every way ("all"), about the pivot. Their places scale (along that axis only) and so do their sizes: a box's w, h or d (the one of
+ * its own axes that lies nearest the world axis), a cylinder's, cone's or pipe's height (up) or radius (sideways), a ball and a bent pipe grow in every way; a mesh part's vertices are stretched along the
+ * axis exactly. Nothing for k = 1, k <= 0 or no such part.
+ */
+export function scaleParts(model, ids, {axis = "all", k = 1, pivot = [0, 0, 0]} = {}) {
+  let m = sanitize(model);
+  if (!(k > 0) || k === 1 || (axis !== "all" && !(axis in AXIS))) return m;
+  for (const id of ids) {
+    const p = m.parts.find(q => q.id === id);
+    if (!p) continue;
+    const c = centreOf(p), ci = axis === "all" ? -1 : AXIS[axis], c1 = c.map((v, i) => pivot[i] + (v - pivot[i]) * (ci < 0 || i === ci ? k : 1));
+    const R = turnMatrix(p), w = [0, 0, 0]; if (ci >= 0) w[ci] = 1;
+    const local = ci < 0 ? null : [0, 1, 2].map(i => R[0][i] * w[0] + R[1][i] * w[1] + R[2][i] * w[2]), li = local ? local.reduce((b, v, i) => (Math.abs(v) > Math.abs(local[b]) ? i : b), 0) : -1;
+    if (p.shape === "mesh") {
+      const all = Array.from({length: p.mesh.v.length / 3}, (_, i) => i);
+      m = editMesh(m, id, mesh => (local ? scaleAlong(mesh, all, local, k) : scaleVertices(mesh, all, k)));
+    } else {
+      const fields = {box: ["w", "h", "d"], cylinder: ["r", "h"], cone: ["r", "h"], pipe: ["r", "t", "h"], sphere: ["r"], bend: ["r", "t", "bendR"]}[p.shape] || [];
+      let use = fields;
+      if (li >= 0 && p.shape === "box") use = [["w", "h", "d"][li]];
+      else if (li >= 0 && ["cylinder", "cone", "pipe"].includes(p.shape)) use = li === 1 ? ["h"] : fields.filter(f => f !== "h");
+      m = updatePart(m, id, Object.fromEntries(use.map(f => [f, p[f] * k])));
+    }
+    const q = m.parts.find(x => x.id === id), c2 = centreOf(q);
+    m = moveParts(m, [id], c1.map((v, i) => v - c2[i]));
+  }
+  return m;
 }
 /** A part with its middle put at c and its turn matrix R. */
 const placeAt = (p, c, R) => ({...p, x: c[0], y: c[1] - p.h / 2, z: c[2], ...eulerOf(R)});

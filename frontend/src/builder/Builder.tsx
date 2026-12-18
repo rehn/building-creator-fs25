@@ -2,7 +2,7 @@
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { Fragment, useEffect, useRef, useState } from "react";
-import { toMeshPart, shapeBack, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
@@ -90,9 +90,12 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const turned = useRef<(ids: number[], axis: "x" | "y" | "z", deg: number, pivot: number[]) => void>(() => {});
   turned.current = (ids, axis, deg, pivot) => commit(rotateParts(modelRef.current, ids, { axis, angle: deg, pivot }));
 
+  const scaled = useRef<(ids: number[], axis: "x" | "y" | "z" | "all", k: number, pivot: number[]) => void>(() => {});
+  scaled.current = (ids, axis, k, pivot) => commit(scaleParts(modelRef.current, ids, { axis, k, pivot }));
+
   useEffect(() => {
     if (!canvas.current) return;
-    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by), onEditSlideLoop: by => editSlideLoop.current(by), onEditTurn: (axis, deg) => editTurn.current(axis, deg), onEditScale: (axis, k) => editScale.current(axis, k) });
+    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by), onEditSlideLoop: by => editSlideLoop.current(by), onScale: (ids, axis, k, pivot) => scaled.current(ids, axis, k, pivot), onEditTurn: (axis, deg) => editTurn.current(axis, deg), onEditScale: (axis, k) => editScale.current(axis, k) });
     view.current = v;
     v.show(model, selection, face); v.frame(model);
     onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
@@ -752,7 +755,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <div className="seg" role="group" aria-label={t("Handles in the view")}>
             <button type="button" aria-pressed={tool === "move"} title={t("Show the arrows: drag one to move the choice along an axis")} onClick={() => setTool(tool === "move" ? "none" : "move")}>{t("Move")}</button>
             <button type="button" aria-pressed={tool === "rotate"} title={t("Show the rings: drag one to turn the choice about an axis")} onClick={() => setTool(tool === "rotate" ? "none" : "rotate")}>{t("Rotate")}</button>
-            <button type="button" aria-pressed={tool === "scale"} disabled={!editPart} title={t("Show the cubes (mesh editing): drag one to stretch the chosen vertices along an axis, the one in the middle scales every way")} onClick={() => setTool(tool === "scale" ? "none" : "scale")}>{t("Scale")}</button>
+            <button type="button" aria-pressed={tool === "scale"} title={t("Show the cubes: drag one to stretch the choice along an axis (in mesh editing the chosen vertices), the one in the middle scales every way")} onClick={() => setTool(tool === "scale" ? "none" : "scale")}>{t("Scale")}</button>
           </div>
           <button type="button" aria-pressed={!!editPart} disabled={!part} title={t("Change the part's own vertices and faces: extrude, inset, subdivide, move. A part that is not a mesh is made one (undo brings it back). Tab")} onClick={() => (editPart ? stopEdit() : startEdit())}>{t("Edit mesh")}</button>
           <div className="seg" role="group" aria-label={t("Look from")}>
