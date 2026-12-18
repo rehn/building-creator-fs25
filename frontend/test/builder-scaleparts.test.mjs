@@ -24,9 +24,19 @@ test("all axes: every size of a box, the radius and height of a cylinder, a ball
   m = addPart(sanitize({}), {shape: "cylinder", r: 0.4, h: 2}); p = scaleParts(m, [1], {axis: "all", k: 2}).parts[0];
   near(p.r, 0.8, "r"); near(p.h, 4, "h");
   p = scaleParts(m, [1], {axis: "y", k: 2}).parts[0]; near(p.r, 0.4, "a stretch up leaves the radius"); near(p.h, 4, "and doubles the height");
-  p = scaleParts(m, [1], {axis: "x", k: 2}).parts[0]; near(p.r, 0.8, "a stretch sideways widens it"); near(p.h, 2, "…not the height");
-  m = addPart(sanitize({}), {shape: "sphere", r: 0.5}); near(scaleParts(m, [1], {axis: "x", k: 3}).parts[0].r, 1.5, "a ball only grows");
+  m = addPart(sanitize({}), {shape: "sphere", r: 0.5}); near(scaleParts(m, [1], {axis: "all", k: 3}).parts[0].r, 1.5, "a ball grows");
   m = addPart(sanitize({}), {shape: "pipe", r: 0.5, t: 0.1, h: 2}); p = scaleParts(m, [1], {axis: "all", k: 2}).parts[0]; near(p.t, 0.2, "wall"); near(p.r, 1, "r");
+});
+
+test("a round part stretched along one sideways axis widens only that way (it becomes a mesh, the radius cannot differ in x and z)", () => {
+  for (const shape of ["cylinder", "cone", "pipe", "sphere"]) {
+    const m = addPart(sanitize({}), {shape, r: 0.5, h: 2, t: 0.1}), q = m.parts[0], b0 = meshBounds({v: partMesh(q).p, f: []});
+    for (const [axis, i] of [["x", 0], ["z", 2]]) {
+      const p = scaleParts(m, [1], {axis, k: 3, pivot: centre(q)}).parts[0], b = meshBounds({v: partMesh(p).p, f: []});
+      assert.equal(p.shape, "mesh", shape);
+      for (let k = 0; k < 3; k++) near(b.max[k] - b.min[k], (b0.max[k] - b0.min[k]) * (k === i ? 3 : 1), `${shape} ${axis}: size ${k}`);
+    }
+  }
 });
 
 test("several parts: their places scale about the pivot as well, along that axis only", () => {
