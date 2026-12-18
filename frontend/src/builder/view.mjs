@@ -12,7 +12,7 @@ import { meshFaceIds, meshEdges, edgeEnds } from "./mesh.mjs";
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
  * (in mode "object" no face: the part only; {add} is true with shift or ctrl held: the part is added to the choice or taken out of it); onSelect(ids, add) is told which parts a rectangle dragged
  * over empty space with shift or ctrl held took in; onSlide(ids, [dx, dy, dz]) and onTurn(ids, axis, degrees, pivot) are told what the handles at the middle of the choice did (arrows slide along an axis, rings turn about one); edit (the 4th argument of show: {kind: "vertex" | "edge" | "face", sel: ids (an edge is an edgeId)} for the one chosen part, a mesh part) draws its vertices and edges and picks vertices or faces instead of parts: onEditPick(ids, add) is told what a click or a rectangle took, onEditSlide([dx, dy, dz]) how far the arrow handle moved the choice (world axes); with edit.slideDir (a world vector) one orange arrow along it takes the place of the axis arrows and onEditSlideLoop(metres) is told how far it was dragged (sliding a loop of edges); selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
-export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}, onEditPick = () => {}, onEditSlide = () => {}, onEditSlideLoop = () => {}} = {}) {
+export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}, onEditPick = () => {}, onEditSlide = () => {}, onEditSlideLoop = () => {}, onEditTurn = () => {}, onEditScale = () => {}} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
@@ -42,6 +42,15 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.04, 8, 48), mat());
     if (axis === "x") { arrow.rotation.z = -Math.PI / 2; ring.rotation.y = Math.PI / 2; } else if (axis === "z") { arrow.rotation.x = Math.PI / 2; } else ring.rotation.x = Math.PI / 2;
     for (const [o, kind] of [[arrow, "slide"], [ring, "turn"]]) { o.traverse(c => { c.userData.handle = {kind, axis}; c.renderOrder = 10; }); gizmo.add(o); }
+    // the scale handle of the axis (mesh editing): a shaft with a cube on the end
+    const cube = new THREE.Group(), cshaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8), mat()), cbox = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), mat());
+    cshaft.position.y = 0.45; cbox.position.y = 1.0; cube.add(cshaft, cbox);
+    if (axis === "x") cube.rotation.z = -Math.PI / 2; else if (axis === "z") cube.rotation.x = Math.PI / 2;
+    cube.traverse(c => { c.userData.handle = {kind: "scale", axis}; c.renderOrder = 10; }); gizmo.add(cube);
+  }
+  {   // the cube in the middle scales every way at once
+    const mid = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), new THREE.MeshBasicMaterial({color: 0xdddddd, depthTest: false, transparent: true, opacity: 0.95}));
+    mid.userData.handle = {kind: "scale", axis: "all"}; mid.renderOrder = 10; gizmo.add(mid);
   }
   // the arrow that slides a loop of edges (mesh editing, edit.slideDir): orange, along the way the loop slides
   const loopArrow = new THREE.Group();
@@ -65,7 +74,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const w = canvas.clientWidth || 600, h = canvas.clientHeight || 400;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
     place();
-    gizmo.scale.setScalar(look.dist * (tool === "rotate" && !(shown && shown[3]) ? 0.13 : 0.09));   // (a share of the distance to the camera, so the handles stay the same size on the screen: the arrows small enough not to hide the part, the rings, which are alone and have to be grabbed, a little bigger)
+    gizmo.scale.setScalar(look.dist * (tool === "rotate" ? 0.13 : 0.09));   // (a share of the distance to the camera, so the handles stay the same size on the screen: the arrows small enough not to hide the part, the rings, which are alone and have to be grabbed, a little bigger)
     renderer.render(scene, camera);
   }
 
@@ -117,7 +126,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       group.add(mesh); meshes.push(mesh);
     }
     // one set of handles at a time: the arrows to move or the rings to turn (the toolbar's choice); mesh editing only moves
-    for (const c of gizmo.children) c.visible = (edit || tool === "move") === (c.userData.handle?.kind === "slide");
+    for (const c of gizmo.children) c.visible = c.userData.handle?.kind === ({move: "slide", rotate: "turn", scale: edit ? "scale" : "none"}[tool] ?? "none");
     const dirIn = edit && edit.slideDir ? new THREE.Vector3(...edit.slideDir).normalize() : null;
     if (dirIn) { for (const c of gizmo.children) c.visible = c === loopArrow; loopArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirIn); } else loopArrow.visible = false;
     const handles = tool !== "none" || !!dirIn;   // (tool "none": no arrows or rings, only a loop cut's own slide arrow)
@@ -260,8 +269,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const grab = gizmo.visible ? rayOf(e).intersectObjects(handleMeshes(), false)[0] : null;
     if (grab) {
       const ids = [].concat(shown[1] ?? []), r = rayOf(e).ray, centre = gizmo.position.toArray();
-      drag.handle = {...grab.object.userData.handle, edit: !!shown[3], dir: shown[3] && shown[3].slideDir ? new THREE.Vector3(...shown[3].slideDir).normalize().toArray() : null, ids, centre, start: {origin: r.origin.toArray(), dir: r.direction.toArray()}, by: 0,
-        was: meshes.filter(m => ids.includes(m.userData.id)).map(m => ({m, pos: m.position.clone(), quat: m.quaternion.clone()}))};
+      drag.handle = {...grab.object.userData.handle, edit: !!shown[3], dir: shown[3] && shown[3].slideDir ? new THREE.Vector3(...shown[3].slideDir).normalize().toArray() : null, ids, centre, start: {origin: r.origin.toArray(), dir: r.direction.toArray()}, by: 0, px: [e.clientX, e.clientY],
+        was: meshes.filter(m => ids.includes(m.userData.id)).map(m => ({m, pos: m.position.clone(), quat: m.quaternion.clone(), base: m.matrix.clone()}))};
       return;
     }
     if (shown[3] && editObj) {   // (mesh editing: a click takes a vertex or a face of the part, a rectangle with shift or ctrl takes several; no part is chosen or moved)
@@ -320,6 +329,15 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       const d = AXES[h.axis].map(v => v * h.by);
       for (const w of h.was) w.m.position.copy(w.pos).add(new THREE.Vector3(...d));
       gizmo.position.set(...h.centre.map((v, i) => v + d[i]));
+    } else if (h.kind === "scale") {
+      // a factor from how far the mouse went along the axis (the cube in the middle: right and up on the screen), shown by stretching the part about the middle of the choice
+      const tip = gizmo.scale.x * 1.0;
+      h.by = h.axis === "all" ? Math.exp(((e.clientX - h.px[0]) - (e.clientY - h.px[1])) * 0.005) : Math.max(0.05, (tip + slideAlong(now, h.start, h.centre, AXES[h.axis], 0.0001)) / tip);
+      h.by = Math.round(h.by * 100) / 100;
+      const d = h.axis === "all" ? null : new THREE.Vector3(...AXES[h.axis]), c = new THREE.Vector3(...h.centre);
+      const S = d ? new THREE.Matrix4().set(1 + (h.by - 1) * d.x * d.x, (h.by - 1) * d.x * d.y, (h.by - 1) * d.x * d.z, 0, (h.by - 1) * d.y * d.x, 1 + (h.by - 1) * d.y * d.y, (h.by - 1) * d.y * d.z, 0, (h.by - 1) * d.z * d.x, (h.by - 1) * d.z * d.y, 1 + (h.by - 1) * d.z * d.z, 0, 0, 0, 0, 1) : new THREE.Matrix4().makeScale(h.by, h.by, h.by);
+      const M = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(S).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+      for (const w of h.was) { w.m.matrixAutoUpdate = false; w.m.matrix.copy(M).multiply(w.base); w.m.matrixWorldNeedsUpdate = true; }
     } else {
       const a = turnAngle(now, h.start, h.centre, h.axis);
       if (a === null) return;
@@ -365,8 +383,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const handle = drag.handle;
     if (handle) {
       drag = null;
-      if (handle.by === 0) { if (shown) show(...shown); return; }
-      if (handle.edit) { if (handle.kind === "slideloop") onEditSlideLoop(handle.by); else if (handle.kind === "slide") onEditSlide(AXES[handle.axis].map(v => v * handle.by)); return; }
+      if (handle.by === 0 || (handle.kind === "scale" && handle.by === 1)) { if (shown) show(...shown); return; }
+      if (handle.edit) { if (handle.kind === "slideloop") onEditSlideLoop(handle.by); else if (handle.kind === "slide") onEditSlide(AXES[handle.axis].map(v => v * handle.by)); else if (handle.kind === "turn") onEditTurn(handle.axis, handle.by); else if (handle.kind === "scale") { onEditScale(handle.axis, handle.by); if (shown) show(...shown); } return; }
+      if (handle.kind === "scale") { if (shown) show(...shown); return; }
       if (handle.kind === "slide") onSlide(handle.ids, AXES[handle.axis].map(v => v * handle.by)); else onTurn(handle.ids, handle.axis, handle.by, handle.centre);
       return;
     }
@@ -400,7 +419,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     /** The steps a move and a turn snap to (metres, 0 = free; degrees, 0 = free) and whether the parts are drawn as wires: the toolbar's settings. */
     setSnap(move, angle) { snap = Math.max(0, move); angleStep = Math.max(0, angle); },
     /** Which handles are shown: "move" (the arrows), "rotate" (the rings) or "none". */
-    setTool(name) { tool = name === "rotate" ? "rotate" : name === "none" ? "none" : "move"; if (shown) show(...shown); },
+    setTool(name) { tool = name === "rotate" ? "rotate" : name === "scale" ? "scale" : name === "none" ? "none" : "move"; if (shown) show(...shown); },
     setWireframe(on) { wire = !!on; if (shown) show(...shown); },
     /** Looks at the project from "front" (along -z), "side" (from +x), "top" or "corner" (the start view), keeping the distance. */
     setLook(name) {
