@@ -1,6 +1,6 @@
 import type { BuilderProject } from "./model.mjs";
 export interface BuilderView {
-  show(model: BuilderProject, selectedId: number | number[] | null, selectedFace?: string | null, edit?: { kind: "vertex" | "edge" | "face"; sel: number[]; slideDir?: number[] } | null): void;
+  show(model: BuilderProject, selectedId: number | number[] | null, selectedFace?: string | null, edit?: { kind: "vertex" | "edge" | "face"; sel: number[]; slideDir?: number[]; extrudeDir?: number[] } | null): void;
   frame(model: BuilderProject): void;
   setTexture(id: string, picture: { width: number; height: number; rgba: Uint8Array | Uint8ClampedArray; normal?: Uint8Array | Uint8ClampedArray; rough?: Uint8Array | Uint8ClampedArray; metal?: Uint8Array | Uint8ClampedArray; ao?: Uint8Array | Uint8ClampedArray }): void;
   hasTexture(id: string): boolean;
@@ -16,4 +16,4 @@ export interface BuilderView {
   picture(size: number): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
   dispose(): void;
 }
-export function createBuilderView(canvas: HTMLCanvasElement, opts?: { onPick?: (id: number | null, face: string | null, how: { add: boolean }) => void; onSelect?: (ids: number[], add: boolean) => void; onMoveEnd?: (id: number, at: { x: number; y: number; z: number }) => void; onSlide?: (ids: number[], by: number[]) => void; onEditPick?: (ids: number[], add: boolean) => void; onEditSlide?: (by: number[]) => void; onScale?: (ids: number[], axis: "x" | "y" | "z" | "all", factor: number, pivot: number[]) => void; onEditTurn?: (axis: "x" | "y" | "z", degrees: number) => void; onEditScale?: (axis: "x" | "y" | "z" | "all", factor: number) => void; onEditSlideLoop?: (by: number) => void; onTurn?: (ids: number[], axis: "x" | "y" | "z", degrees: number, pivot: number[]) => void }): BuilderView;
+export function createBuilderView(canvas: HTMLCanvasElement, opts?: { onPick?: (id: number | null, face: string | null, how: { add: boolean }) => void; onSelect?: (ids: number[], add: boolean) => void; onMoveEnd?: (id: number, at: { x: number; y: number; z: number }) => void; onSlide?: (ids: number[], by: number[]) => void; onEditPick?: (ids: number[], add: boolean) => void; onEditSlide?: (by: number[]) => void; onEditExtrude?: (distance: number) => void; onScale?: (ids: number[], axis: "x" | "y" | "z" | "all", factor: number, pivot: number[]) => void; onEditTurn?: (axis: "x" | "y" | "z", degrees: number) => void; onEditScale?: (axis: "x" | "y" | "z" | "all", factor: number) => void; onEditSlideLoop?: (by: number) => void; onTurn?: (ids: number[], axis: "x" | "y" | "z", degrees: number, pivot: number[]) => void }): BuilderView;

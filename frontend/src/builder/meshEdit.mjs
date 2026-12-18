@@ -442,3 +442,11 @@ export function mirrorMesh(m, axis, side = 1, eps = 1e-4) {
   for (const f of base.f) { const id = out.next++; out.f.push({id, v: f.v.map(i => (to.has(i) ? to.get(i) : i)).reverse()}); made[id] = f.id; }
   return {mesh: cleanMesh(out), made};
 }
+
+/** The way the faces fids face as one unit vector (their normals added, a bigger face counting more); null when they pull against each other or there are none. */
+export function facesDirection(m, fids) {
+  const set = new Set(fids), sum = [0, 0, 0];
+  for (const f of m.f) if (set.has(f.id)) { const {len, unit} = faceNormal(m, f); for (let k = 0; k < 3; k++) sum[k] += unit[k] * len; }
+  const l = Math.hypot(...sum);
+  return l > 1e-9 ? sum.map(x => x / l) : null;
+}
