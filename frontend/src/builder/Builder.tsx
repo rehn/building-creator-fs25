@@ -2,10 +2,12 @@
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { Fragment, useEffect, useRef, useState } from "react";
+import { MAX_VERTICES as MAX_MESH_VERTICES, MAX_FACES as MAX_MESH_FACES } from "./mesh.mjs";
 import { toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
+import { meshFromObj } from "./objMesh.mjs";
 import { facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
@@ -231,6 +233,21 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   };
   const editRef = useRef(edit); editRef.current = edit;
   const meshSelRef = useRef(meshSel); meshSelRef.current = meshSel;
+  // import an .obj as a mesh part (objMesh.mjs): the file's units, a message when it cannot be one
+  const objInput = useRef<HTMLInputElement>(null);
+  const [objUnits, setObjUnits] = useState(1), [objMsg, setObjMsg] = useState<string | null>(null);
+  const importObj = async (file: File) => {
+    const r = meshFromObj(await file.text(), { scale: objUnits });
+    if ("error" in r && r.error) {
+      setObjMsg(r.error === "empty" ? t("The file has no faces (f lines), so there is nothing to import.")
+        : r.error === "toomany" ? t("The mesh has {v} vertices and {f} faces, and a mesh part may have at most {mv} vertices and {mf} faces. Simplify it in a modelling program first.", { v: r.vertices, f: r.faces, mv: MAX_MESH_VERTICES, mf: MAX_MESH_FACES })
+        : t("The mesh is {size} m across and the most is {max} m. Choose the units of the file (centimetres, millimetres) or scale it down first.", { size: Math.round(r.size), max: 400 }));
+      return;
+    }
+    const next = addPart(model, { shape: "mesh", mesh: r.mesh, name: file.name.replace(/\.obj$/i, ""), x: model.parts.length * 0.6 });
+    if (next.parts.length === model.parts.length) { setObjMsg(t("The prop has as many parts as it can hold.")); return; }
+    setObjMsg(null); change(next); setChosen(next.parts[next.parts.length - 1]?.id ?? null); setFace(null);
+  };
   const add = (shape: Part["shape"]) => {
     const next = addPart(model, { shape, x: model.parts.length * 0.6 });
     change(next); setChosen(next.parts[next.parts.length - 1]?.id ?? null); setFace(null);
@@ -482,7 +499,13 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <button type="button" onClick={() => add("pipe")}>+ Pipe</button>
           <button type="button" onClick={() => add("bend")}>+ Bent pipe</button>
           <button type="button" onClick={newGroup} title={t("A group is a folder with a name: chosen parts go into it, and drag parts onto it in the tree")}>{t("+ Group")}</button>
+          <button type="button" onClick={() => objInput.current?.click()} title={t("Make a mesh part of an .obj file (vertices and faces, materials, uvs and normals are not read). Then edit it like any mesh")}>{t("Import OBJ")}</button>
+          <select aria-label={t("Units of the .obj file")} value={objUnits} onChange={e => setObjUnits(Number(e.target.value))}>
+            <option value={1}>{t("Metres")}</option><option value={0.01}>{t("Centimetres")}</option><option value={0.001}>{t("Millimetres")}</option>
+          </select>
+          <input ref={objInput} type="file" accept=".obj,text/plain" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importObj(f); }} />
         </div>
+        {objMsg && <p className="hint" role="alert">{objMsg}</p>}
         <ul className="tree" role="tree">
           <TreeRow depth={0} label={t("The prop")} strong dnd={dropZone(null)} onMenu={rootMenu} on={selection.length === 0 && node === "root" && groupNode === null} onChoose={() => chooseNode("root")} folded={closed} onFold={() => setClosed(c => !c)} />
           {!closed && <>
