@@ -516,7 +516,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
             })()}
           </div>
         )}
-        {model.parts.length === 0 && <p className="hint">Add a box or a cylinder to start. Drag in the view to turn, scroll to zoom, click a part to choose it and drag it to move it (shift: up and down). Shift or ctrl adds parts to the choice, and a rectangle dragged over empty space with shift or ctrl held takes in the parts it covers.</p>}
+        {model.parts.length === 0 && <p className="hint">Add a box or a cylinder to start. Drag in the view to turn (the right mouse button turns it anywhere, the middle button slides it), scroll to zoom, click a part to choose it and drag it to move it (shift: up and down). Shift or ctrl adds parts to the choice, and a rectangle dragged over empty space with shift or ctrl held takes in the parts it covers.</p>}
         <p className="hint axes"><b style={{ color: "#d33" }}>x</b> red, <b style={{ color: "#2a2" }}>y</b> green (up), <b style={{ color: "#33d" }}>z</b> blue.</p>
         </>}
       </aside>

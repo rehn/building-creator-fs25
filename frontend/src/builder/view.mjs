@@ -255,6 +255,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   };
   const down = e => {
     canvas.setPointerCapture(e.pointerId); drag = {x: e.clientX, y: e.clientY, moved: 0, part: null, add: undefined, marquee: null};
+    if (e.button !== 0) { drag.nav = e.button === 1 ? "pan" : "orbit"; e.preventDefault(); return; }   // (right button turns the view, middle button slides it; the left one picks and moves)
     if (mode !== "object" || !shown) return;
     const grab = gizmo.visible ? rayOf(e).intersectObjects(handleMeshes(), false)[0] : null;
     if (grab) {
@@ -348,6 +349,10 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.nav === "pan") {
+      const k = 2 * look.dist * Math.tan(camera.fov * Math.PI / 360) / canvas.clientHeight, right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      look.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k); render(); return;
+    }
     if (drag.handle) { if (drag.moved >= 2) dragHandle(e, drag.handle); return; }
     if (drag.marquee) { if (drag.moved >= 4) drawBox(drag.marquee, {x: e.clientX, y: e.clientY}); return; }
     if (drag.part) { if (drag.moved >= 4) { canvas.style.cursor = "move"; dragPart(e, drag.part); } return; }
@@ -356,6 +361,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   };
   const up = e => {
     if (!drag) return;
+    if (drag.nav) { drag = null; return; }
     const handle = drag.handle;
     if (handle) {
       drag = null;
@@ -383,6 +389,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   const wheel = e => { e.preventDefault(); look.dist = Math.min(200, Math.max(0.5, look.dist * Math.exp(e.deltaY * 0.001))); render(); };
   canvas.addEventListener("pointerdown", down); canvas.addEventListener("pointermove", move); canvas.addEventListener("pointerup", up);
   canvas.addEventListener("wheel", wheel, {passive: false});
+  const noMenu = e => e.preventDefault(); canvas.addEventListener("contextmenu", noMenu);
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(render) : null;
   if (ro) ro.observe(canvas);
   render();
@@ -423,7 +430,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     }),
     dispose() {
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up);
-      canvas.removeEventListener("wheel", wheel); if (ro) ro.disconnect();
+      canvas.removeEventListener("wheel", wheel); canvas.removeEventListener("contextmenu", noMenu); if (ro) ro.disconnect();
       for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
       for (const t of textures.values()) { t.dispose(); t.userData.normal?.dispose(); t.userData.rough?.dispose(); t.userData.metal?.dispose(); t.userData.ao?.dispose(); }
       scene.environment?.dispose();
