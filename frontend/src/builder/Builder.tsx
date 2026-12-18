@@ -2,7 +2,7 @@
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { Fragment, useEffect, useRef, useState } from "react";
-import { toMeshPart, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { toMeshPart, shapeBack, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
@@ -642,7 +642,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               <section className="hx-card" aria-label="Mesh">
                 <h3 className="hx-card-h">{t("Mesh")}</h3>
                 <p className="hint">{t("Vertices: {v}, faces: {f}", { v: part.mesh!.v.length / 3, f: part.mesh!.f.length })}</p>
-                <div className="row"><button type="button" onClick={startEdit}>{t("Edit mesh")}</button></div>
+                <div className="row"><button type="button" onClick={startEdit}>{t("Edit mesh")}</button>
+                  {part.from && <button type="button" title={t("Drops the mesh edits")} onClick={() => change(shapeBack(model, part.id))}>{t("Back to {shape}", { shape: t(part.from.shape) })}</button>}</div>
               </section>
             )}
             {part.shape !== "mesh" && <section className="hx-card" aria-label="Size">
