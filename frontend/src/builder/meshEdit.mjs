@@ -1,6 +1,6 @@
 // Editing an editable mesh (mesh.mjs): every operation takes a mesh and gives a new one. Pure, no DOM. Operations that add faces also say which face each new one comes from
 // ({made: {newId: fromId}}), so the model can give it the material of that face.
-import { cleanMesh, faceNormal, faceCentre, MAX_VERTICES, MAX_FACES } from "./mesh.mjs";
+import { cleanMesh, faceNormal, faceCentre, MAX_VERTICES, MAX_FACES, MAX_FACE_SIDES } from "./mesh.mjs";
 
 const at = (m, i) => [m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]];
 const add = (a, b) => a.map((x, k) => x + b[k]), sub = (a, b) => a.map((x, k) => x - b[k]), mul = (a, s) => a.map(x => x * s);
@@ -364,4 +364,71 @@ export function faceFromVertices(m, vids) {
   const out = copy(m), id = out.next++, sharedMost = m.f.map(f => ({f, k: f.v.filter(v => ids.includes(v)).length})).sort((x, y) => y.k - x.k)[0];
   out.f.push({id, v: ring});
   return {mesh: cleanMesh(out), made: sharedMost && sharedMost.k >= 2 ? {[id]: sharedMost.f.id} : {}};
+}
+
+/* ---------- Scale, rotate, fill holes, mirror ---------- */
+const middleOf = (m, vids) => mul(vids.reduce((s, i) => add(s, at(m, i)), [0, 0, 0]), 1 / vids.length);
+const valid = (m, vids) => [...new Set(vids.filter(v => Number.isInteger(v) && v >= 0 && v < m.v.length / 3))];
+
+/** The vertices vids scaled about `centre` (default: their own middle) by `s`: one number for all axes, or [sx, sy, sz] (the mesh's own axes). */
+export function scaleVertices(m, vids, s, centre) {
+  const ids = valid(m, vids), k = Array.isArray(s) ? s : [s, s, s];
+  if (!ids.length) return m;
+  const c = centre || middleOf(m, ids), out = copy(m);
+  for (const i of ids) for (let a = 0; a < 3; a++) out.v[i * 3 + a] = c[a] + (m.v[i * 3 + a] - c[a]) * k[a];
+  return cleanMesh(out);
+}
+
+/** The vertices vids turned `degrees` about the mesh's own axis (0 x, 1 y, 2 z) through `centre` (default: their own middle), counter-clockwise seen from the end of the axis. */
+export function rotateVertices(m, vids, axis, degrees, centre) {
+  const ids = valid(m, vids);
+  if (!ids.length || ![0, 1, 2].includes(axis)) return m;
+  const c = centre || middleOf(m, ids), out = copy(m), r = degrees * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), u = (axis + 1) % 3, w = (axis + 2) % 3;
+  for (const i of ids) {
+    const p = at(m, i), a = p[u] - c[u], b = p[w] - c[w];
+    out.v[i * 3 + u] = c[u] + a * cs - b * sn; out.v[i * 3 + w] = c[w] + a * sn + b * cs;
+  }
+  return cleanMesh(out);
+}
+
+/**
+ * Every open hole (a loop of edges that only one face uses) closed by a face of its own, facing out like its neighbours (3 to 32 corners; longer loops stay open). With vids only the holes
+ * one of those vertices is on. -> {mesh, made}: the new face takes the material of the face at the first edge of its loop.
+ */
+export function fillHoles(m, vids) {
+  const want = vids ? new Set(vids) : null, used = new Set(m.f.flatMap(f => f.v.map((a, k) => `${a}>${f.v[(k + 1) % f.v.length]}`)));
+  const holeEdges = new Map();   // (the edges a new face would run: b -> a for each open edge a -> b)
+  for (const f of m.f) f.v.forEach((a, k) => { const b = f.v[(k + 1) % f.v.length]; if (!used.has(`${b}>${a}`)) { if (!holeEdges.has(b)) holeEdges.set(b, []); holeEdges.get(b).push({to: a, face: f.id}); } });
+  const out = copy(m), made = {};
+  for (const start of [...holeEdges.keys()]) {
+    while (holeEdges.get(start)?.length) {
+      const loop = [start], first = holeEdges.get(start).shift(); let cur = first.to, ok = true;
+      while (cur !== start) {
+        const list = holeEdges.get(cur);
+        if (!list || !list.length || loop.length > MAX_FACE_SIDES) { ok = false; break; }
+        loop.push(cur); cur = list.shift().to;
+      }
+      if (!ok || loop.length < 3 || loop.length > MAX_FACE_SIDES || (want && !loop.some(v => want.has(v))) || out.f.length >= MAX_FACES) continue;
+      const id = out.next++;
+      out.f.push({id, v: loop}); made[id] = first.face;
+    }
+  }
+  return {mesh: cleanMesh(out), made};
+}
+
+/**
+ * The mesh mirrored across the plane at its largest (side 1) or smallest (side -1) coordinate on axis 0, 1 or 2, joined to it: the faces that lie in that plane (a wall that would be inside)
+ * are dropped, the vertices on the plane are shared by both halves, the mirrored faces run the other way round so they face out. -> {mesh, made}: a mirrored face takes the material of its source.
+ */
+export function mirrorMesh(m, axis, side = 1, eps = 1e-4) {
+  if (![0, 1, 2].includes(axis) || !m.v.length) return {mesh: m, made: {}};
+  const n = m.v.length / 3, coords = Array.from({length: n}, (_, i) => m.v[i * 3 + axis]), plane = side >= 0 ? Math.max(...coords) : Math.min(...coords);
+  const on = i => Math.abs(m.v[i * 3 + axis] - plane) <= eps;
+  const base = deleteFaces(m, m.f.filter(f => f.v.every(on)).map(f => f.id)), N = base.v.length / 3;
+  const flat = i => Math.abs(base.v[i * 3 + axis] - plane) <= eps, off = [...Array(N).keys()].filter(i => !flat(i));
+  if (!off.length || !room(base, off.length, base.f.length)) return {mesh: m, made: {}};
+  const out = copy(base), to = new Map(), made = {};
+  for (const i of off) { to.set(i, out.v.length / 3); const p = at(base, i); p[axis] = 2 * plane - p[axis]; out.v.push(...p); }
+  for (const f of base.f) { const id = out.next++; out.f.push({id, v: f.v.map(i => (to.has(i) ? to.get(i) : i)).reverse()}); made[id] = f.id; }
+  return {mesh: cleanMesh(out), made};
 }
