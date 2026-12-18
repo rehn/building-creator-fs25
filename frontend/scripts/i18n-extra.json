@@ -114,5 +114,11 @@
   "Milk",
   "Pallets",
   "Feeding robot",
-  "{type} does not read the {object}: the game ignores it."
+  "{type} does not read the {object}: the game ignores it.",
+  "box",
+  "cylinder",
+  "cone",
+  "sphere",
+  "pipe",
+  "bend"
 ]

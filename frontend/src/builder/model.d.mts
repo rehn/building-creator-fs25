@@ -2,6 +2,8 @@ export interface Part {
   id: number; name: string; shape: "box" | "cylinder" | "cone" | "sphere" | "pipe" | "bend" | "mesh";
   /** shape "mesh": its own vertices and faces (mesh.mjs) */
   mesh?: import("./mesh.mjs").Mesh;
+  /** shape "mesh" made from another shape: what it was (shapeBack) */
+  from?: { shape: Exclude<Part["shape"], "mesh">; w: number; h: number; d: number; r: number; seg: number };
   x: number; y: number; z: number; rotX: number; rotY: number; rotZ: number;
   w: number; h: number; d: number; r: number; seg: number; color: string;
   /** pipe and bend: the wall; bend: the radius and angle (degrees) of the arc the pipe follows */
@@ -78,4 +80,5 @@ export function setGroupHidden(model: unknown, id: number, hidden: boolean): Bui
 export function setGroupOf(model: unknown, ids: number[], groupId: number | null): BuilderProject;
 export function inGroups(model: BuilderProject, entries: { part: Part; node: unknown }[]): unknown[];
 export function toMeshPart(model: unknown, id: number): BuilderProject;
+export function shapeBack(model: unknown, id: number): BuilderProject;
 export function editMesh(model: unknown, id: number, op: (mesh: import("./mesh.mjs").Mesh) => import("./mesh.mjs").Mesh | { mesh: import("./mesh.mjs").Mesh; made?: Record<number, number> }): BuilderProject;

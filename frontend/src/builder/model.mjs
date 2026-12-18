@@ -36,6 +36,12 @@ function cleanPart(raw, id) {
     part.mesh = cleanMesh(raw.mesh);
     const b = meshBounds(part.mesh);
     part.w = round(clamp(b.max[0] - b.min[0], 0.01, 1000)); part.d = round(clamp(b.max[2] - b.min[2], 0.01, 1000)); part.h = round(clamp(b.max[1], 0.01, 1000));
+    // the shape and size it was made from (toMeshPart), so that it can go back (shapeBack)
+    if (raw.from && SHAPES.includes(raw.from.shape) && raw.from.shape !== "mesh") {
+      const f = cleanPart({...raw.from}, id), o = k => (raw.from[k] && typeof raw.from[k] === "object" ? raw.from[k] : {});
+      part.from = {shape: f.shape, w: f.w, h: f.h, d: f.d, r: f.r, seg: f.seg, faces: o("faces"), faceRot: o("faceRot"), faceUv: o("faceUv")};
+      for (const k of ["t", "bendR", "bendA"]) if (f[k] !== undefined) part.from[k] = f[k];
+    }
   }
   if (part.shape === "sphere") part.h = round(clamp(part.r * 2, 0.01, 50));   // (a ball is turned about its middle, which is r up: h is what placedMesh and groundPart use)
   return part;
@@ -484,7 +490,16 @@ export function toMeshPart(model, id) {
   const g = partMesh(p), names = faceOfTriangle(p), {mesh, names: faceNames} = meshFromGeometry(g, names, 0);
   const faces = {}, faceRot = {}, faceUv = {};
   mesh.f.forEach((f, k) => { const n = faceNames[k]; if (p.faces[n]) faces[`f${f.id}`] = p.faces[n]; });
-  return updatePart(m, id, {shape: "mesh", mesh, faces, faceRot, faceUv});
+  const from = {shape: p.shape, w: p.w, h: p.h, d: p.d, r: p.r, seg: p.seg, faces: p.faces, faceRot: p.faceRot, faceUv: p.faceUv};
+  for (const k of ["t", "bendR", "bendA"]) if (p[k] !== undefined) from[k] = p[k];
+  return updatePart(m, id, {shape: "mesh", mesh, faces, faceRot, faceUv, from});
+}
+/** A mesh part that was made from another shape (toMeshPart) as that shape again, with its size and the materials of its faces; the mesh edits are dropped. Any other part is not changed. */
+export function shapeBack(model, id) {
+  const m = sanitize(model), p = m.parts.find(q => q.id === id);
+  if (!p || p.shape !== "mesh" || !p.from) return m;
+  const {shape, faces, faceRot, faceUv, ...size} = p.from;
+  return updatePart(m, id, {shape, ...size, faces, faceRot, faceUv, mesh: undefined, from: undefined});
 }
 /**
  * The mesh of part id changed by op(mesh) -> mesh | {mesh, made}; the mesh is then put back on y = 0 and centred on x and z, and the part moved so that nothing seems to move (also
