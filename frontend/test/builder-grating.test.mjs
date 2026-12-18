@@ -36,7 +36,7 @@ test("a grating's maps: square, bars opaque in the row's colour, holes transpare
 });
 
 test("a grating tiles: a bar runs along the first row and the first column, so a repeat has no seam of its own", () => {
-  for (const c of CUTOUT_TEXTURES) {
+  for (const c of CUTOUT_TEXTURES.filter(c => c.kind.startsWith("grating"))) {
     const m = surfaceTextureMaps(surfaceTextureId(c.kind, "#808080")), a = alphaOf(m), N = m.size;
     for (let k = 0; k < N; k++) { assert.equal(a[k], 255, "the first row"); assert.equal(a[k * N], 255, "the first column"); }
   }
