@@ -12,7 +12,7 @@ import { meshFaceIds, meshEdges, edgeEnds } from "./mesh.mjs";
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
  * (in mode "object" no face: the part only; {add} is true with shift or ctrl held: the part is added to the choice or taken out of it); onSelect(ids, add) is told which parts a rectangle dragged
  * over empty space with shift or ctrl held took in; onSlide(ids, [dx, dy, dz]) and onTurn(ids, axis, degrees, pivot) are told what the handles at the middle of the choice did (arrows slide along an axis, rings turn about one); edit (the 4th argument of show: {kind: "vertex" | "edge" | "face", sel: ids (an edge is an edgeId)} for the one chosen part, a mesh part) draws its vertices and edges and picks vertices or faces instead of parts: onEditPick(ids, add) is told what a click or a rectangle took, onEditSlide([dx, dy, dz]) how far the arrow handle moved the choice (world axes); with edit.slideDir (a world vector) one orange arrow along it takes the place of the axis arrows and onEditSlideLoop(metres) is told how far it was dragged (sliding a loop of edges); selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
-export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}, onEditPick = () => {}, onEditSlide = () => {}, onEditSlideLoop = () => {}, onEditTurn = () => {}, onEditScale = () => {}} = {}) {
+export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}, onEditPick = () => {}, onEditSlide = () => {}, onEditSlideLoop = () => {}, onEditTurn = () => {}, onEditScale = () => {}, onScale = () => {}} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
@@ -126,7 +126,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       group.add(mesh); meshes.push(mesh);
     }
     // one set of handles at a time: the arrows to move or the rings to turn (the toolbar's choice); mesh editing only moves
-    for (const c of gizmo.children) c.visible = c.userData.handle?.kind === ({move: "slide", rotate: "turn", scale: edit ? "scale" : "none"}[tool] ?? "none");
+    for (const c of gizmo.children) c.visible = c.userData.handle?.kind === ({move: "slide", rotate: "turn", scale: "scale"}[tool] ?? "none");
     const dirIn = edit && edit.slideDir ? new THREE.Vector3(...edit.slideDir).normalize() : null;
     if (dirIn) { for (const c of gizmo.children) c.visible = c === loopArrow; loopArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirIn); } else loopArrow.visible = false;
     const handles = tool !== "none" || !!dirIn;   // (tool "none": no arrows or rings, only a loop cut's own slide arrow)
@@ -385,7 +385,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       drag = null;
       if (handle.by === 0 || (handle.kind === "scale" && handle.by === 1)) { if (shown) show(...shown); return; }
       if (handle.edit) { if (handle.kind === "slideloop") onEditSlideLoop(handle.by); else if (handle.kind === "slide") onEditSlide(AXES[handle.axis].map(v => v * handle.by)); else if (handle.kind === "turn") onEditTurn(handle.axis, handle.by); else if (handle.kind === "scale") { onEditScale(handle.axis, handle.by); if (shown) show(...shown); } return; }
-      if (handle.kind === "scale") { if (shown) show(...shown); return; }
+      if (handle.kind === "scale") { onScale(handle.ids, handle.axis, handle.by, handle.centre); if (shown) show(...shown); return; }
       if (handle.kind === "slide") onSlide(handle.ids, AXES[handle.axis].map(v => v * handle.by)); else onTurn(handle.ids, handle.axis, handle.by, handle.centre);
       return;
     }

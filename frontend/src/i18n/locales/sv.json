@@ -1361,7 +1361,7 @@
   "Scale by": "Skala med",
   "Scale what is chosen about its own middle": "Skala det valda kring sin egen mitt",
   "Turn what is chosen about its own middle, on one of the axes of the part": "Vrid det valda kring sin egen mitt, på en av delens axlar",
-  "Show the cubes (mesh editing): drag one to stretch the chosen vertices along an axis, the one in the middle scales every way": "Visa kuberna (meshredigering): dra en för att sträcka de valda hörnen längs en axel, den i mitten skalar åt alla håll",
+  "Show the cubes: drag one to stretch the choice along an axis (in mesh editing the chosen vertices), the one in the middle scales every way": "Visa kuberna: dra en för att sträcka det valda längs en axel (i meshredigering de valda hörnen), den i mitten skalar åt alla håll",
   "Edit mesh": "Redigera mesh",
   "Back to {shape}": "Tillbaka till {shape}",
   "Drops the mesh edits": "Tar bort meshändringarna",

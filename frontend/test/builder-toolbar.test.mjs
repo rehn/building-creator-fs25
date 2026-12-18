@@ -17,9 +17,9 @@ test("a chosen part has tabs: Part, Shape, Position and Faces (with its count), 
   assert.match(builder, /setPartTab\("shape"\)/);
 });
 
-test("the toolbar chooses the handles: Move shows the arrows, Rotate the rings, one set at a time (mesh editing also has the Scale cubes)", () => {
+test("the toolbar chooses the handles: Move shows the arrows, Rotate the rings, one set at a time (Scale has the cubes)", () => {
   assert.match(builder, /setTool\(tool === "rotate" \? "none" : "rotate"\)/);   // (clicking the pressed button turns the handles off)
   assert.match(builder, /view\.current\?\.setTool\(tool\)/);
   assert.match(view, /setTool\(name\)/);
-  assert.match(view, /\{move: "slide", rotate: "turn", scale: edit \? "scale" : "none"\}\[tool\]/);
+  assert.match(view, /\{move: "slide", rotate: "turn", scale: "scale"\}\[tool\]/);
 });
