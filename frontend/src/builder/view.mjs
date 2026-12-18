@@ -12,7 +12,7 @@ import { meshFaceIds, meshEdges, edgeEnds } from "./mesh.mjs";
 /** Mounts a view on canvas. show(model, selectedId, selectedFace) draws the parts; onPick(id | null, faceId | null) is told which part and face was clicked
  * (in mode "object" no face: the part only; {add} is true with shift or ctrl held: the part is added to the choice or taken out of it); onSelect(ids, add) is told which parts a rectangle dragged
  * over empty space with shift or ctrl held took in; onSlide(ids, [dx, dy, dz]) and onTurn(ids, axis, degrees, pivot) are told what the handles at the middle of the choice did (arrows slide along an axis, rings turn about one); edit (the 4th argument of show: {kind: "vertex" | "edge" | "face", sel: ids (an edge is an edgeId)} for the one chosen part, a mesh part) draws its vertices and edges and picks vertices or faces instead of parts: onEditPick(ids, add) is told what a click or a rectangle took, onEditSlide([dx, dy, dz]) how far the arrow handle moved the choice (world axes); with edit.slideDir (a world vector) one orange arrow along it takes the place of the axis arrows and onEditSlideLoop(metres) is told how far it was dragged (sliding a loop of edges); selectedId may be a list of ids (all are outlined, and dragging one of them moves them all); onMoveEnd(id, {x, y, z}) is told where a part was dragged to, when the mouse is let go; setMode("object" | "material"); dispose() frees it. */
-export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}, onEditPick = () => {}, onEditSlide = () => {}, onEditSlideLoop = () => {}, onEditTurn = () => {}, onEditScale = () => {}, onScale = () => {}} = {}) {
+export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => {}, onSelect = () => {}, onSlide = () => {}, onTurn = () => {}, onEditPick = () => {}, onEditSlide = () => {}, onEditSlideLoop = () => {}, onEditTurn = () => {}, onEditScale = () => {}, onScale = () => {}, onEditExtrude = () => {}} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
@@ -60,6 +60,14 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     loopArrow.traverse(c => { c.userData.handle = {kind: "slideloop", axis: "loop"}; c.renderOrder = 10; });
     loopArrow.userData.handle = {kind: "slideloop", axis: "loop"};
     loopArrow.visible = false; gizmo.add(loopArrow);
+  }
+  // the arrow that pulls chosen faces out (mesh editing, edit.extrudeDir): cyan, along their normal
+  const extrudeArrow = new THREE.Group();
+  {
+    const mat = () => new THREE.MeshBasicMaterial({color: 0x11bbcc, depthTest: false, transparent: true, opacity: 0.95}), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 8), mat()), tip = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.38, 12), mat());
+    shaft.position.y = 0.65; tip.position.y = 1.49; extrudeArrow.add(shaft, tip);
+    extrudeArrow.traverse(c => { c.userData.handle = {kind: "extrude", axis: "extrude"}; c.renderOrder = 10; });
+    extrudeArrow.visible = false; gizmo.add(extrudeArrow);
   }
   const handleMeshes = () => { const out = []; gizmo.traverse(c => { if (c.userData.handle && c.isMesh && c.visible && c.parent.visible) out.push(c); }); return out; };
   const look = {theta: 0.7, phi: 1.05, dist: 9, target: new THREE.Vector3(0, 1, 0)};
@@ -129,7 +137,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     for (const c of gizmo.children) c.visible = c.userData.handle?.kind === ({move: "slide", rotate: "turn", scale: "scale"}[tool] ?? "none");
     const dirIn = edit && edit.slideDir ? new THREE.Vector3(...edit.slideDir).normalize() : null;
     if (dirIn) { for (const c of gizmo.children) c.visible = c === loopArrow; loopArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirIn); } else loopArrow.visible = false;
-    const handles = tool !== "none" || !!dirIn;   // (tool "none": no arrows or rings, only a loop cut's own slide arrow)
+    const exIn = edit && edit.extrudeDir && !dirIn ? new THREE.Vector3(...edit.extrudeDir).normalize() : null;
+    if (exIn) { extrudeArrow.visible = true; extrudeArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), exIn); } else extrudeArrow.visible = false;
+    const handles = tool !== "none" || !!dirIn || !!exIn;   // (tool "none": no arrows or rings, only a loop cut's own slide arrow)
     gizmo.visible = handles && mode === "object" && chosen.length > 0;
     if (edit) {
       const at = editObj ? editSelectionCentre(editObj, edit) : null;
@@ -269,7 +279,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const grab = gizmo.visible ? rayOf(e).intersectObjects(handleMeshes(), false)[0] : null;
     if (grab) {
       const ids = [].concat(shown[1] ?? []), r = rayOf(e).ray, centre = gizmo.position.toArray();
-      drag.handle = {...grab.object.userData.handle, edit: !!shown[3], dir: shown[3] && shown[3].slideDir ? new THREE.Vector3(...shown[3].slideDir).normalize().toArray() : null, ids, centre, start: {origin: r.origin.toArray(), dir: r.direction.toArray()}, by: 0, px: [e.clientX, e.clientY],
+      drag.handle = {...grab.object.userData.handle, edit: !!shown[3], dir: shown[3] && (grab.object.userData.handle.kind === "extrude" ? shown[3].extrudeDir : shown[3].slideDir) ? new THREE.Vector3(...(grab.object.userData.handle.kind === "extrude" ? shown[3].extrudeDir : shown[3].slideDir)).normalize().toArray() : null, ids, centre, start: {origin: r.origin.toArray(), dir: r.direction.toArray()}, by: 0, px: [e.clientX, e.clientY],
         was: meshes.filter(m => ids.includes(m.userData.id)).map(m => ({m, pos: m.position.clone(), quat: m.quaternion.clone(), base: m.matrix.clone()}))};
       return;
     }
@@ -320,7 +330,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   // a handle is being dragged: the chosen parts and the handles follow the mouse (the model changes when the mouse is let go)
   const dragHandle = (e, h) => {
     const r = rayOf(e).ray, now = {origin: r.origin.toArray(), dir: r.direction.toArray()};
-    if (h.kind === "slideloop") {
+    if (h.kind === "slideloop" || h.kind === "extrude") {
       if (h.dir) h.by = slideAlong(now, h.start, h.centre, h.dir, snap);
       const d = (h.dir || [0, 0, 0]).map(v => v * h.by);
       gizmo.position.set(...h.centre.map((v, i) => v + d[i]));
@@ -384,7 +394,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     if (handle) {
       drag = null;
       if (handle.by === 0 || (handle.kind === "scale" && handle.by === 1)) { if (shown) show(...shown); return; }
-      if (handle.edit) { if (handle.kind === "slideloop") onEditSlideLoop(handle.by); else if (handle.kind === "slide") onEditSlide(AXES[handle.axis].map(v => v * handle.by)); else if (handle.kind === "turn") onEditTurn(handle.axis, handle.by); else if (handle.kind === "scale") { onEditScale(handle.axis, handle.by); if (shown) show(...shown); } return; }
+      if (handle.edit) { if (handle.kind === "slideloop") onEditSlideLoop(handle.by); else if (handle.kind === "extrude") { onEditExtrude(handle.by); if (shown) show(...shown); } else if (handle.kind === "slide") onEditSlide(AXES[handle.axis].map(v => v * handle.by)); else if (handle.kind === "turn") onEditTurn(handle.axis, handle.by); else if (handle.kind === "scale") { onEditScale(handle.axis, handle.by); if (shown) show(...shown); } return; }
       if (handle.kind === "scale") { onScale(handle.ids, handle.axis, handle.by, handle.centre); if (shown) show(...shown); return; }
       if (handle.kind === "slide") onSlide(handle.ids, AXES[handle.axis].map(v => v * handle.by)); else onTurn(handle.ids, handle.axis, handle.by, handle.centre);
       return;

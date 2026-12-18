@@ -6,7 +6,7 @@ import { toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addM
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
-import { scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -95,7 +95,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
 
   useEffect(() => {
     if (!canvas.current) return;
-    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by), onEditSlideLoop: by => editSlideLoop.current(by), onScale: (ids, axis, k, pivot) => scaled.current(ids, axis, k, pivot), onEditTurn: (axis, deg) => editTurn.current(axis, deg), onEditScale: (axis, k) => editScale.current(axis, k) });
+    const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by), onEditSlideLoop: by => editSlideLoop.current(by), onEditExtrude: by => editExtrude.current(by), onScale: (ids, axis, k, pivot) => scaled.current(ids, axis, k, pivot), onEditTurn: (axis, deg) => editTurn.current(axis, deg), onEditScale: (axis, k) => editScale.current(axis, k) });
     view.current = v;
     v.show(model, selection, face); v.frame(model);
     onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
@@ -118,7 +118,15 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const R = turnMatrix(editPart);
     return [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
   })();
-  useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel, ...(slideDirWorld ? { slideDir: slideDirWorld } : {}) } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel, edgeHandle]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // chosen faces get an arrow along the way they face (turned into the world): drag it to extrude them
+  const extrudeDirWorld = (() => {
+    if (!editPart || !edit || edit.kind !== "face" || !meshSel.length) return undefined;
+    const d = facesDirection(editPart.mesh!, meshSel);
+    if (!d) return undefined;
+    const R = turnMatrix(editPart);
+    return [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
+  })();
+  useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel, ...(slideDirWorld ? { slideDir: slideDirWorld } : {}), ...(extrudeDirWorld ? { extrudeDir: extrudeDirWorld } : {}) } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel, edgeHandle]);  // eslint-disable-line react-hooks/exhaustive-deps
   // the toolbar over the view: the steps of a move and a turn, wires, looking from the front, side or top
   const [tool, setTool] = useState<"move" | "rotate" | "scale" | "none">("move");
   useEffect(() => { view.current?.setTool(tool); }, [tool]);
@@ -214,6 +222,12 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const vids = vertsOfChoice(p, editRef.current.kind, meshSelRef.current);
     if (!vids.length) return;
     commit(editMesh(m, p.id, mesh => axis === "all" ? scaleVertices(mesh, vids, k) : scaleAlong(mesh, vids, localAxis(p, axis === "x" ? [1, 0, 0] : axis === "y" ? [0, 1, 0] : [0, 0, 1]), k)));
+  };
+  const editExtrude = useRef<(by: number) => void>(() => {});
+  editExtrude.current = by => {
+    const m = modelRef.current, p = m.parts.find(q => q.id === pickedRef.current);
+    if (!p || p.shape !== "mesh" || !by || !meshSelRef.current.length) return;
+    commit(editMesh(m, p.id, mesh => extrudeFaces(mesh, meshSelRef.current, by)));
   };
   const editRef = useRef(edit); editRef.current = edit;
   const meshSelRef = useRef(meshSel); meshSelRef.current = meshSel;
@@ -642,6 +656,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 ) : edit.kind === "face" ? (
                   <>
                     <div className="meshop"><label className="field">{t("Extrude by (m)")} <input type="number" step={0.05} value={extrudeBy} onChange={e => setExtrudeBy(Number(e.target.value) || 0)} /></label><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => extrudeFaces(m, meshSel, extrudeBy))}>{t("Extrude")}</button></div>
+                    <p className="hint">{t("With faces chosen, the cyan arrow pulls them out: drag it (the move step snaps it).")}</p>
                     <div className="meshop"><label className="field">{t("Inset by (m)")} <input type="number" step={0.05} min={0} value={insetBy} onChange={e => setInsetBy(Math.max(0, Number(e.target.value) || 0))} /></label><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => insetFaces(m, meshSel, insetBy))}>{t("Inset")}</button></div>
                     <div className="row">
                       <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => subdivideFaces(m, meshSel))}>{t("Subdivide")}</button>

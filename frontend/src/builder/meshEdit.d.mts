@@ -18,3 +18,4 @@ export function rotateVertices(m: Mesh, vertices: number[], axis: 0 | 1 | 2 | nu
 export function scaleAlong(m: Mesh, vertices: number[], dir: number[], k: number, centre?: number[]): Mesh;
 export function fillHoles(m: Mesh, vertices?: number[] | null): MeshResult;
 export function mirrorMesh(m: Mesh, axis: 0 | 1 | 2, side?: 1 | -1, eps?: number): MeshResult;
+export function facesDirection(m: Mesh, faces: number[]): number[] | null;
