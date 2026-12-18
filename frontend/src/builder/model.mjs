@@ -95,6 +95,14 @@ function cleanFaceUv(part, raw) {
     const scale = v => { v = num(v, 1); return v === 0 ? 1 : round(clamp(v, -20, 20)); };
     const c = {du: round(clamp(num(e.du, 0), -30, 30)), dv: round(clamp(num(e.dv, 0), -30, 30)), su: scale(e.su), sv: scale(e.sv), rot: round(((num(e.rot, 0) % 360) + 360) % 360)}, kept = {};
     for (const k of Object.keys(UV_DEFAULT)) if (c[k] !== UV_DEFAULT[k]) kept[k] = c[k];
+    // c: the offsets of single corners ({cornerNumber: [du, dv]}, the number counts the corners of the face in the order the window draws them), on top of the face's own edit
+    const corners = {};
+    if (e.c && typeof e.c === "object" && !Array.isArray(e.c)) for (const [k, o] of Object.entries(e.c)) {
+      if (!/^\d{1,3}$/.test(k) || !Array.isArray(o) || o.length !== 2) continue;
+      const d = [round(clamp(num(o[0], 0), -30, 30)), round(clamp(num(o[1], 0), -30, 30))];
+      if (d[0] !== 0 || d[1] !== 0) corners[Number(k)] = d;
+    }
+    if (Object.keys(corners).length) kept.c = corners;
     if (Object.keys(kept).length) out[f] = kept;
   }
   return out;
@@ -165,6 +173,19 @@ export function transformUv(points, t = {}) {
   return points.map(([u, v]) => { const x = (u - cu) * su, y = (v - cv) * sv; return [cu + du + x * c - y * s, cv + dv + x * s + y * c]; });
 }
 
+/** The corners of an island as the window draws them and the game gets them: the face's own edit (transformUv), then the offsets of single corners (t.c). */
+export function faceUvPoints(points, t = {}) {
+  const pts = transformUv(points, t), c = t.c || {};
+  return pts.map((q, k) => (c[k] ? [q[0] + c[k][0], q[1] + c[k][1]] : q));
+}
+
+/** The project with the offset of one corner (its number in the face) set to [du, dv], or taken away with null; the rest of the face's uv edit stays. */
+export function setFaceUvCorner(model, partId, faceId, corner, offset) {
+  const m = sanitize(model), p = m.parts.find(q => q.id === partId), c = {...((p && p.faceUv[faceId] && p.faceUv[faceId].c) || {})};
+  if (offset) c[corner] = offset; else delete c[corner];
+  return setFaceUv(m, partId, faceId, {c});
+}
+
 /** The face's place on the texture without the user's edits: {base: [[u, v], ...] one for each vertex of the face, tris: [[i, j, k], ...] indices into base}. What the UV window frames and edits. */
 export function faceUvIsland(model, part, faceId) {
   const g = partMesh(part), uv = partUv(model, part, {plain: true}), names = faceOfTriangle(part), at = new Map(), base = [], tris = [];
@@ -218,7 +239,7 @@ export function partUv(model, part, {plain = false} = {}) {   // (plain: without
       pts = raw.map(r => [(r[0] - lo[0]) * scale, (r[1] - lo[1]) * scale]);
     }
     if (!plain && part.faceUv && part.faceUv[f]) {   // the user's move, scale and turn; the texture repeats, so whole repeats are taken off to start inside the first one (the atlas row wants v from 0 up)
-      pts = transformUv(pts, part.faceUv[f]);
+      pts = faceUvPoints(pts, part.faceUv[f]);
       const du = -Math.floor(Math.min(...pts.map(q => q[0]))), dv = -Math.floor(Math.min(...pts.map(q => q[1])));
       pts = pts.map(q => [q[0] + du, q[1] + dv]);
       const top = Math.max(...pts.map(q => Math.max(q[0], q[1])));
@@ -515,7 +536,10 @@ export function editMesh(model, id, op) {
   const R = turnMatrix(p), d = [s[0], s[1] + h / 2 - p.h / 2, s[2]], shift = [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
   const c = [p.x + shift[0], p.y + p.h / 2 + shift[1], p.z + shift[2]];
   const faces = {...p.faces}, faceRot = {...p.faceRot}, faceUv = {...p.faceUv};
-  for (const [to, from] of Object.entries(made)) { if (p.faces[`f${from}`]) faces[`f${to}`] = p.faces[`f${from}`]; if (p.faceRot[`f${from}`]) faceRot[`f${to}`] = p.faceRot[`f${from}`]; if (p.faceUv[`f${from}`]) faceUv[`f${to}`] = p.faceUv[`f${from}`]; }
+  for (const [to, from] of Object.entries(made)) { if (p.faces[`f${from}`]) faces[`f${to}`] = p.faces[`f${from}`]; if (p.faceRot[`f${from}`]) faceRot[`f${to}`] = p.faceRot[`f${from}`]; if (p.faceUv[`f${from}`]) { const {c: _c, ...own} = p.faceUv[`f${from}`]; if (Object.keys(own).length) faceUv[`f${to}`] = own; } }
+  // the offsets of single corners belong to the corners a face had: a face that now has another number of them loses them
+  const before = new Map(p.mesh.f.map(f => [f.id, f.v.length])), now = new Map(mesh.f.map(f => [f.id, f.v.length]));
+  for (const [k, e] of Object.entries(faceUv)) if (e.c && before.get(Number(k.slice(1))) !== now.get(Number(k.slice(1)))) { const {c: _c, ...own} = e; if (Object.keys(own).length) faceUv[k] = own; else delete faceUv[k]; }
   return updatePart(m, id, {mesh: {...mesh, v}, x: c[0], y: c[1] - h / 2, z: c[2], faces, faceRot, faceUv});
 }
 
