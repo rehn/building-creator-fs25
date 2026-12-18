@@ -603,8 +603,8 @@ export function pivotOf(model, ids, kind) {
 }
 /**
  * The parts in ids scaled by k: along a world axis ("x", "y", "z") or every way ("all"), about the pivot. Their places scale (along that axis only) and so do their sizes: a box's w, h or d (the one of
- * its own axes that lies nearest the world axis), a cylinder's, cone's or pipe's height (up) or radius (sideways), a ball and a bent pipe grow in every way; a mesh part's vertices are stretched along the
- * axis exactly. Nothing for k = 1, k <= 0 or no such part.
+ * its own axes that lies nearest the world axis), a cylinder's, cone's or pipe's height (up); a mesh part's vertices are stretched along the axis exactly, and so are a round part's when it is stretched sideways
+ * (a ball or a bent pipe in any one direction): it is made a mesh first, as one radius cannot be wider in x than in z. With axis all a part just grows (radius, height). Nothing for k = 1, k <= 0 or no such part.
  */
 export function scaleParts(model, ids, {axis = "all", k = 1, pivot = [0, 0, 0]} = {}) {
   let m = sanitize(model);
@@ -615,8 +615,11 @@ export function scaleParts(model, ids, {axis = "all", k = 1, pivot = [0, 0, 0]} 
     const c = centreOf(p), ci = axis === "all" ? -1 : AXIS[axis], c1 = c.map((v, i) => pivot[i] + (v - pivot[i]) * (ci < 0 || i === ci ? k : 1));
     const R = turnMatrix(p), w = [0, 0, 0]; if (ci >= 0) w[ci] = 1;
     const local = ci < 0 ? null : [0, 1, 2].map(i => R[0][i] * w[0] + R[1][i] * w[1] + R[2][i] * w[2]), li = local ? local.reduce((b, v, i) => (Math.abs(v) > Math.abs(local[b]) ? i : b), 0) : -1;
-    if (p.shape === "mesh") {
-      const all = Array.from({length: p.mesh.v.length / 3}, (_, i) => i);
+    // a round part (cylinder, cone, pipe, ball, bend) has one radius, so a stretch along one sideways axis would widen it the other way too: it becomes a mesh and is stretched exactly
+    // (the height of a cylinder, cone or pipe, the sizes of a box and an all-ways scale stay as they were)
+    if (ci >= 0 && p.shape !== "mesh" && p.shape !== "box" && !(["cylinder", "cone", "pipe"].includes(p.shape) && li === 1)) m = toMeshPart(m, id);
+    if (m.parts.find(q => q.id === id).shape === "mesh") {
+      const all = Array.from({length: m.parts.find(q => q.id === id).mesh.v.length / 3}, (_, i) => i);
       m = editMesh(m, id, mesh => (local ? scaleAlong(mesh, all, local, k) : scaleVertices(mesh, all, k)));
     } else {
       const fields = {box: ["w", "h", "d"], cylinder: ["r", "h"], cone: ["r", "h"], pipe: ["r", "t", "h"], sphere: ["r"], bend: ["r", "t", "bendR"]}[p.shape] || [];
