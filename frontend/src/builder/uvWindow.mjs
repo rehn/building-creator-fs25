@@ -1,13 +1,13 @@
 // The maths of the UV window (UvWindow.tsx): where the face's island is drawn on the texture and what a drag on it changes. Pure, no DOM.
 // A window shows a square of the texture plane, {u0, v0, span} = its lower left corner and its side in repeats; `size` is the canvas side in pixels (y runs down on the canvas, v runs up).
-import { transformUv } from "./model.mjs";
+import { faceUvPoints } from "./model.mjs";
 
 const num = (v, d) => (Number.isFinite(v) ? v : d);
 
 /** The window for an island: centred on its place without the edits, big enough for it with the edits (at least 2 repeats). */
 export function windowOf(base, t = {}) {
   const lo = [0, 1].map(k => Math.min(...base.map(p => p[k]))), hi = [0, 1].map(k => Math.max(...base.map(p => p[k])));
-  const moved = transformUv(base, t), mlo = [0, 1].map(k => Math.min(...moved.map(p => p[k]))), mhi = [0, 1].map(k => Math.max(...moved.map(p => p[k])));
+  const moved = faceUvPoints(base, t), mlo = [0, 1].map(k => Math.min(...moved.map(p => p[k]))), mhi = [0, 1].map(k => Math.max(...moved.map(p => p[k])));
   const cu = (lo[0] + hi[0]) / 2, cv = (lo[1] + hi[1]) / 2;
   const reach = Math.max(...[0, 1].map(k => Math.max(Math.abs(mlo[k] - (k ? cv : cu)), Math.abs(mhi[k] - (k ? cv : cu)))));
   const span = Math.min(60, Math.max(2, reach * 2 * 1.3));
@@ -41,4 +41,10 @@ export function turnBy(t, centre, from, to, snap = 0) {
   let rot = num(t.rot, 0) + ang(to) - ang(from);
   if (snap > 0) rot = Math.round(rot / snap) * snap;
   return {rot: ((rot % 360) + 360) % 360};
+}
+
+/** The offset [du, dv] of a corner (its offset so far `from0`) when it is dragged from screen point `from` to `to`. */
+export function cornerBy(from0, win, size, from, to) {
+  const a = toUv(win, size, from), b = toUv(win, size, to), o = from0 || [0, 0];
+  return [num(o[0], 0) + b[0] - a[0], num(o[1], 0) + b[1] - a[1]];
 }

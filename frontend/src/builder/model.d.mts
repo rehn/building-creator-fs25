@@ -52,8 +52,10 @@ export function updateMaterial(model: unknown, id: number, patch: Partial<Materi
 export function removeMaterial(model: unknown, id: number): BuilderProject;
 export function setFaceMaterial(model: unknown, partId: number, faceId: string, materialId: number | null): BuilderProject;
 /** a move (du, dv, in repeats of the texture), scale (su, sv, not 0, a negative one mirrors) and turn (rot, degrees) of a face’s texture */
-export interface FaceUv { du?: number; dv?: number; su?: number; sv?: number; rot?: number }
+export interface FaceUv { du?: number; dv?: number; su?: number; sv?: number; rot?: number; c?: Record<string, [number, number]> }
 export function setFaceUv(model: unknown, partId: number, faceId: string, patch: FaceUv): BuilderProject;
+export function faceUvPoints(points: number[][], t?: FaceUv): number[][];
+export function setFaceUvCorner(model: unknown, partId: number, faceId: string, corner: number, offset: [number, number] | null): BuilderProject;
 export function transformUv(points: number[][], t?: FaceUv): number[][];
 export function faceUvIsland(model: unknown, part: Part, faceId: string): { base: number[][]; tris: number[][] };
 export function setFaceRotation(model: unknown, partId: number, faceId: string, deg: number): BuilderProject;

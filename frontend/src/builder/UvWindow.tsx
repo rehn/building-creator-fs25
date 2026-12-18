@@ -2,8 +2,8 @@
 // The UV window: the picture of the face's material repeated over a square of the texture plane, with the face drawn on it. Drag the face to move it, a corner to scale it
 // (Shift: each way on its own), the knob above it to turn it (Shift: in steps of 15 degrees). Below: the same as numbers, mirror and reset (docs/DESIGN.md "Editor pages").
 import { useEffect, useMemo, useRef, useState } from "react";
-import { faceUvIsland, setFaceUv, transformUv, type BuilderProject, type FaceUv, type Part } from "./model.mjs";
-import { windowOf, toScreen, moveBy, scaleBy, turnBy } from "./uvWindow.mjs";
+import { faceUvIsland, setFaceUv, setFaceUvCorner, faceUvPoints, type BuilderProject, type FaceUv, type Part } from "./model.mjs";
+import { windowOf, toScreen, moveBy, scaleBy, turnBy, cornerBy } from "./uvWindow.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
 import { parseCgTextureId } from "./cgMaterials.mjs";
 import { RangeField } from "@/components/RangeField";
@@ -23,20 +23,20 @@ function picture(id: string): Promise<HTMLCanvasElement> {
   return pictures.get(id)!;
 }
 
-type Mode = "move" | "scale" | "free" | "turn";
+type Mode = "move" | "scale" | "free" | "turn" | "corner";
 export function UvWindow({ model, part, face, textureId, onChange }: { model: BuilderProject; part: Part; face: string; textureId: string; onChange: (m: BuilderProject) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null), [pic, setPic] = useState<HTMLCanvasElement | null>(null), [live, setLive] = useState<FaceUv | null>(null);
-  const drag = useRef<{ mode: Mode; from: number[]; t: FaceUv; centre: number[] } | null>(null);
+  const drag = useRef<{ mode: Mode; from: number[]; t: FaceUv; centre: number[]; corner?: number } | null>(null), [corners, setCorners] = useState(false);
   const saved: FaceUv = part.faceUv?.[face] ?? {}, cur = live ?? saved;
   const island = useMemo(() => faceUvIsland(model, part, face), [model, part, face]);
-  const win = useMemo(() => windowOf(island.base, saved), [island, saved.du, saved.dv, saved.su, saved.sv, saved.rot]);   // (not while dragging: the window stays still under the pointer)
-  const pts = useMemo(() => transformUv(island.base, cur).map(p => toScreen(win, SIZE, p as [number, number])), [island, win, cur.du, cur.dv, cur.su, cur.sv, cur.rot]);
+  const win = useMemo(() => windowOf(island.base, saved), [island, saved.du, saved.dv, saved.su, saved.sv, saved.rot, JSON.stringify(saved.c)]);   // (not while dragging: the window stays still under the pointer)
+  const pts = useMemo(() => faceUvPoints(island.base, cur).map(p => toScreen(win, SIZE, p as [number, number])), [island, win, cur.du, cur.dv, cur.su, cur.sv, cur.rot, JSON.stringify(cur.c)]);
   const box = useMemo(() => {
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   }, [pts]);
   const centre = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2], knob = [centre[0], box.y0 - KNOB];
-  const corners = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]];
+  const boxCorners = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]];
 
   useEffect(() => { let on = true; setPic(null); picture(textureId).then(c => { if (on) setPic(c); }).catch(() => {}); return () => { on = false; }; }, [textureId]);
   useEffect(() => { setLive(null); }, [face, part.id]);
@@ -59,31 +59,44 @@ export function UvWindow({ model, part, face, textureId, onChange }: { model: Bu
     for (let k = Math.ceil(win.v0); k <= win.v0 + win.span; k++) { const y = toScreen(win, SIZE, [0, k])[1]; g.beginPath(); g.moveTo(0, y); g.lineTo(SIZE, y); g.stroke(); }
     g.fillStyle = "rgba(232,119,34,0.28)"; g.strokeStyle = "#e87722"; g.lineWidth = 1.5;
     for (const tri of island.tris) { g.beginPath(); tri.forEach((i, k) => (k ? g.lineTo(pts[i][0], pts[i][1]) : g.moveTo(pts[i][0], pts[i][1]))); g.closePath(); g.fill(); g.stroke(); }
+    if (corners) {   // a round handle on every corner of the face, the ones that have been moved filled
+      g.strokeStyle = "#e87722"; g.lineWidth = 1.5;
+      pts.forEach(([x, y], k) => { g.fillStyle = cur.c && cur.c[k] ? "#e87722" : "#fff"; g.beginPath(); g.arc(x, y, HANDLE, 0, Math.PI * 2); g.fill(); g.stroke(); });
+      return;
+    }
     g.strokeStyle = "#fff"; g.lineWidth = 1; g.strokeRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
     g.beginPath(); g.moveTo(centre[0], box.y0); g.lineTo(knob[0], knob[1]); g.stroke();
     g.fillStyle = "#fff"; g.strokeStyle = "#e87722";
-    for (const [x, y] of [...corners, knob]) { g.beginPath(); g.rect(x - HANDLE, y - HANDLE, HANDLE * 2, HANDLE * 2); g.fill(); g.stroke(); }
+    for (const [x, y] of [...boxCorners, knob]) { g.beginPath(); g.rect(x - HANDLE, y - HANDLE, HANDLE * 2, HANDLE * 2); g.fill(); g.stroke(); }
   });
 
   const at = (e: React.PointerEvent) => { const r = canvas.current!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SIZE, (e.clientY - r.top) / r.height * SIZE]; };
   const near = (p: number[], q: number[]) => Math.abs(p[0] - q[0]) <= HANDLE + 3 && Math.abs(p[1] - q[1]) <= HANDLE + 3;
   const down = (e: React.PointerEvent) => {
     const p = at(e);
-    const mode: Mode | null = near(p, knob) ? "turn" : corners.some(c => near(p, c)) ? (e.shiftKey ? "free" : "scale") : p[0] >= box.x0 && p[0] <= box.x1 && p[1] >= box.y0 && p[1] <= box.y1 ? "move" : null;
+    if (corners) {   // the nearest corner handle (the last one drawn wins a tie, as it is on top)
+      let best = -1, bd = Infinity;
+      pts.forEach((q, k) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d <= HANDLE + 4 && d <= bd) { best = k; bd = d; } });
+      if (best >= 0) { drag.current = { mode: "corner", from: p, t: { ...saved }, centre, corner: best }; canvas.current!.setPointerCapture(e.pointerId); }
+      return;
+    }
+    const mode: Mode | null = near(p, knob) ? "turn" : boxCorners.some(c => near(p, c)) ? (e.shiftKey ? "free" : "scale") : p[0] >= box.x0 && p[0] <= box.x1 && p[1] >= box.y0 && p[1] <= box.y1 ? "move" : null;
     if (!mode) return;
     drag.current = { mode, from: p, t: { ...saved }, centre }; canvas.current!.setPointerCapture(e.pointerId);
   };
   const patchOf = (e: React.PointerEvent): FaceUv | null => {
     const d = drag.current; if (!d) return null;
     const p = at(e);
+    if (d.mode === "corner") return { c: { ...(d.t.c ?? {}), [d.corner!]: cornerBy(d.t.c?.[d.corner!], win, SIZE, d.from, p) as [number, number] } };
     if (d.mode === "move") return moveBy(d.t, win, SIZE, d.from, p);
     if (d.mode === "turn") return turnBy(d.t, d.centre, d.from, p, e.shiftKey ? 15 : 0);
     return scaleBy(d.t, win, SIZE, d.centre, d.from, p, d.mode === "free" || e.shiftKey);
   };
   const move = (e: React.PointerEvent) => { const d = drag.current, patch = patchOf(e); if (d && patch) setLive({ ...d.t, ...patch }); };
   const up = (e: React.PointerEvent) => {
-    const patch = patchOf(e); drag.current = null;
-    if (patch) onChange(setFaceUv(model, part.id, face, patch));
+    const d = drag.current, patch = patchOf(e); drag.current = null;
+    if (patch && d?.mode === "corner") onChange(setFaceUvCorner(model, part.id, face, d.corner!, patch.c![d.corner!]));
+    else if (patch) onChange(setFaceUv(model, part.id, face, patch));
     setLive(null);
   };
   const edit = (patch: FaceUv) => onChange(setFaceUv(model, part.id, face, patch));
@@ -91,8 +104,12 @@ export function UvWindow({ model, part, face, textureId, onChange }: { model: Bu
 
   return (
     <div className="uv-window">
+      <div className="seg" role="group" aria-label={t("What a drag in the UV window moves")}>
+        <button type="button" aria-pressed={!corners} onClick={() => setCorners(false)}>{t("Face")}</button>
+        <button type="button" aria-pressed={corners} title={t("Move single corners of the face on the texture")} onClick={() => setCorners(true)}>{t("Corners")}</button>
+      </div>
       <canvas ref={canvas} style={{ width: SIZE, height: SIZE }} aria-label={t("UV window: the face on the texture")} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setLive(null); }} />
-      <p className="hint">{t("Drag the face to move it, a corner to scale it (Shift: each way on its own), the knob to turn it (Shift: in steps).")}</p>
+      <p className="hint">{corners ? t("Drag a corner to move it on the texture. Filled corners have been moved.") : t("Drag the face to move it, a corner to scale it (Shift: each way on its own), the knob to turn it (Shift: in steps).")}</p>
       <RangeField key={k + "du"} label="Move across (repeats)" unit="" step={0.05} min={-2} max={2} hardMin={-30} hardMax={30} value={cur.du ?? 0} onCommit={v => edit({ du: v })} />
       <RangeField key={k + "dv"} label="Move up (repeats)" unit="" step={0.05} min={-2} max={2} hardMin={-30} hardMax={30} value={cur.dv ?? 0} onCommit={v => edit({ dv: v })} />
       <RangeField key={k + "su"} label="Scale across" unit="" step={0.05} min={0.1} max={4} hardMin={0.05} hardMax={20} value={Math.abs(su)} onCommit={v => edit({ su: Math.sign(su) * v })} />
@@ -101,7 +118,8 @@ export function UvWindow({ model, part, face, textureId, onChange }: { model: Bu
       <div className="seg wrap">
         <button type="button" onClick={() => edit({ su: -su })}>{t("Mirror across")}</button>
         <button type="button" onClick={() => edit({ sv: -sv })}>{t("Mirror up")}</button>
-        <button type="button" disabled={!Object.keys(saved).length} onClick={() => edit({ du: 0, dv: 0, su: 1, sv: 1, rot: 0 })}>{t("Reset")}</button>
+        <button type="button" disabled={!saved.c || !Object.keys(saved.c).length} onClick={() => edit({ c: {} })}>{t("Reset corners")}</button>
+        <button type="button" disabled={!Object.keys(saved).length} onClick={() => edit({ du: 0, dv: 0, su: 1, sv: 1, rot: 0, c: {} })}>{t("Reset")}</button>
       </div>
     </div>
   );
