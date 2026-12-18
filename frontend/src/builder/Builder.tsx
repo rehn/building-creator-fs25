@@ -6,7 +6,7 @@ import { toMeshPart, shapeBack, editMesh, turnMatrix, addGroup, addMaterial, add
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
-import { faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -105,7 +105,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   // mesh editing (a mesh part chosen alone): vertices or faces to choose and change, see the mesh card
   const [edit, setEdit] = useState<{ kind: "vertex" | "edge" | "face" } | null>(null);
   const [meshSel, setMeshSel] = useState<number[]>([]);
-  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01);
+  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
   // chosen edges that can slide (a loop) get one arrow along the way they slide, in the world, instead of the axis arrows
   const slideDirWorld = (() => {
@@ -168,6 +168,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const startEdit = () => { if (!part) return; if (part.shape !== "mesh") change(toMeshPart(model, part.id)); setEdit({ kind: "face" }); setMeshSel([]); setPartTab("shape"); };
   const stopEdit = () => { setEdit(null); setMeshSel([]); };
   const vertsOfChoice = (p: Part, kind: "vertex" | "edge" | "face", ids: number[]) => kind === "vertex" ? ids : kind === "edge" ? [...new Set(ids.flatMap(edgeEnds))] : [...new Set(p.mesh!.f.filter(f => ids.includes(f.id)).flatMap(f => f.v))];
+  const chosenVerts = editPart && edit ? vertsOfChoice(editPart, edit.kind, meshSel) : [];
   const meshOp = (op: Parameters<typeof editMesh>[2], keep = true) => { if (!editPart) return; change(editMesh(model, editPart.id, op)); if (!keep) setMeshSel([]); };
   const setKind = (kind: "vertex" | "edge" | "face") => { setEdit({ kind }); setMeshSel([]); };
   // a loop cut leaves its new edges chosen, so they can be slid at once
@@ -634,6 +635,27 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                     <div className="meshop"><label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelVertices(m, meshSel, bevelBy), false)}>{t("Bevel vertices")}</button></div>
                   </>
                 )}
+                <div className="meshop">
+                  <label className="field">{t("Scale by")} <input type="number" step={0.1} min={0.01} value={scaleBy} onChange={e => setScaleBy(Math.max(0.01, Number(e.target.value) || 1))} /></label>
+                  <select aria-label={t("Axes to scale")} value={scaleAxes} onChange={e => setScaleAxes(e.target.value as "all" | "x" | "y" | "z")}>
+                    <option value="all">{t("All axes")}</option><option value="x">x</option><option value="y">y</option><option value="z">z</option>
+                  </select>
+                  <button type="button" disabled={!chosenVerts.length} title={t("Scale what is chosen about its own middle")} onClick={() => meshOp(m => scaleVertices(m, chosenVerts, scaleAxes === "all" ? scaleBy : [scaleAxes === "x" ? scaleBy : 1, scaleAxes === "y" ? scaleBy : 1, scaleAxes === "z" ? scaleBy : 1]))}>{t("Scale")}</button>
+                </div>
+                <div className="meshop">
+                  <label className="field">{t("Turn by (degrees)")} <input type="number" step={5} value={vertTurn} onChange={e => setVertTurn(Number(e.target.value) || 0)} /></label>
+                  <select aria-label={t("Axis to turn about")} value={turnAxis} onChange={e => setTurnAxis(Number(e.target.value) as 0 | 1 | 2)}>
+                    <option value={0}>x</option><option value={1}>y</option><option value={2}>z</option>
+                  </select>
+                  <button type="button" disabled={!chosenVerts.length} title={t("Turn what is chosen about its own middle, on one of the axes of the part")} onClick={() => meshOp(m => rotateVertices(m, chosenVerts, turnAxis, vertTurn))}>{t("Turn")}</button>
+                </div>
+                <div className="row"><button type="button" title={t("Close an open hole with a face (only the holes the chosen vertices are on, or all of them when nothing is chosen)")} onClick={() => meshOp(m => fillHoles(m, chosenVerts.length ? chosenVerts : null))}>{t("Fill hole")}</button></div>
+                <div className="meshop">
+                  <select aria-label={t("Mirror across")} value={`${mirrorAxis}${mirrorSide}`} onChange={e => { setMirrorAxis(Number(e.target.value[0]) as 0 | 1 | 2); setMirrorSide(e.target.value.slice(1) === "-1" ? -1 : 1); }}>
+                    {([0, 1, 2] as const).flatMap(a => ([1, -1] as const).map(sd => <option key={`${a}${sd}`} value={`${a}${sd}`}>{(sd === 1 ? "+" : "-") + "xyz"[a]}</option>))}
+                  </select>
+                  <button type="button" title={t("Copy the mesh mirrored across its outermost side on that axis, joined to it (a wall on that side is dropped). Model one half, then mirror it")} onClick={() => meshOp(m => mirrorMesh(m, mirrorAxis, mirrorSide), false)}>{t("Mirror")}</button>
+                </div>
                 {edit.kind !== "edge" && <div className="row"><button type="button" className="danger" disabled={!meshSel.length} onClick={meshDelete}>{edit.kind === "face" ? t("Delete faces") : t("Delete the faces of the vertices")}</button></div>}
                 <p className="hint">{t("Keys: Tab ends editing, 1 vertices, 2 edges, 3 faces, Ctrl+A chooses all, Delete removes the faces, Escape ends editing. The mesh changes when you let go of the arrow.")}</p>
               </section>
