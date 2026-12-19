@@ -3,7 +3,7 @@
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_VERTICES as MAX_MESH_VERTICES, MAX_FACES as MAX_MESH_FACES } from "./mesh.mjs";
-import { setFacesMaterial, layoutFaceUvs, setFaceUv, toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { addPlane, setFacesMaterial, layoutFaceUvs, setFaceUv, toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
@@ -255,6 +255,13 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const next = addPart(model, { shape: "mesh", mesh: r.mesh, name: file.name.replace(/\.obj$/i, ""), x: model.parts.length * 0.6 });
     if (next.parts.length === model.parts.length) { setObjMsg(t("The prop has as many parts as it can hold.")); return; }
     setObjMsg(null); change(next); setChosen(next.parts[next.parts.length - 1]?.id ?? null); setFace(null);
+  };
+  // a plane: a mesh part of one quad, with mesh editing on and its face chosen (Extrude pulls it into an object)
+  const addPlaneAndEdit = () => {
+    const next = addPlane(model);
+    if (next.parts.length === model.parts.length) return;
+    change(next); setChosen(next.parts[next.parts.length - 1].id); setFace(null);
+    setEdit({ kind: "face" }); setMeshSel([1]); setPartTab("shape");
   };
   const add = (shape: Part["shape"]) => {
     const next = addPart(model, { shape, x: model.parts.length * 0.6 });
@@ -516,6 +523,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <button type="button" onClick={() => add("sphere")}>+ Ball</button>
           <button type="button" onClick={() => add("pipe")}>+ Pipe</button>
           <button type="button" onClick={() => add("bend")}>+ Bent pipe</button>
+          <button type="button" title={t("A flat square to pull an object out of: its face is chosen in mesh editing, so Extrude (or the cyan arrow) makes it a box, a roof, a bench")} onClick={addPlaneAndEdit}>+ Plane</button>
           <button type="button" onClick={newGroup} title={t("A group is a folder with a name: chosen parts go into it, and drag parts onto it in the tree")}>{t("+ Group")}</button>
           <button type="button" onClick={() => objInput.current?.click()} title={t("Make a mesh part of an .obj file (vertices and faces, materials, uvs and normals are not read). Then edit it like any mesh")}>{t("Import OBJ")}</button>
           <select aria-label={t("Units of the .obj file")} value={objUnits} onChange={e => setObjUnits(Number(e.target.value))}>

@@ -3,7 +3,7 @@
 // Pure, no DOM. It imports the i3d writer only, never the house editor (editor.mjs, model.mjs): the two views share the export code, not each other.
 import { I3dDoc, tg, shape, boxMesh, v3 } from "../editor/i3d.mjs";
 import { scaleAlong, scaleVertices } from "./meshEdit.mjs";
-import { cleanMesh, meshGeometry, meshFaceIds, meshBounds, meshFromGeometry, planarUv } from "./mesh.mjs";
+import { planeMesh, cleanMesh, meshGeometry, meshFaceIds, meshBounds, meshFromGeometry, planarUv } from "./mesh.mjs";
 
 export const FORMAT = "fs25-builder", VERSION = 1, MAX_PARTS = 200, MAX_MATERIALS = 32, MAX_GROUPS = 64;
 export const SHAPES = ["box", "cylinder", "cone", "sphere", "pipe", "bend", "mesh"];
@@ -554,8 +554,13 @@ export function addPart(model, extra = {}) {
   const named = typeof extra.name === "string" && extra.name.trim() ? extra : {...extra, name: nextName(m.parts, SHAPES.includes(extra.shape) ? extra.shape : "box")};
   return sanitize({...m, parts: [...m.parts, named]});
 }
+/** The project with a plane added last: a mesh part of one quad (w by d metres, 1 by 1 by default; extra: any other setting of the part) named plane01, plane02 ... Pull its face out in mesh editing to make an object. */
+export function addPlane(model, {w = 1, d = 1, ...extra} = {}) {
+  const m = sanitize(model);
+  return addPart(m, {x: m.parts.length * 0.6, ...extra, shape: "mesh", mesh: planeMesh([w, d]), name: nextName(m.parts, "plane")});
+}
 /** What a new part of a shape is called: cube01, cube02 ... (the lowest number no part has) */
-const BASE_NAME = {mesh: "mesh", box: "cube", cylinder: "cylinder", cone: "cone", sphere: "sphere", pipe: "tube", bend: "bend"};
+const BASE_NAME = {plane: "plane", mesh: "mesh", box: "cube", cylinder: "cylinder", cone: "cone", sphere: "sphere", pipe: "tube", bend: "bend"};
 export function nextName(parts, shape) {
   const base = BASE_NAME[shape] || shape, used = new Set(parts.map(p => p.name));
   let n = 1; while (used.has(base + String(n).padStart(2, "0"))) n++;
