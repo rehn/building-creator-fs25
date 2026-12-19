@@ -28,6 +28,9 @@ function cleanPart(raw, id) {
     color: color(raw.color),
     faces: {}, faceRot: {}, faceUv: {}, collision: raw.collision !== false,
   };
+  // anchor: the side of the part that stands on a face it was put on ({axis: 0 x, 1 y, 2 z of the part, side: -1 or 1}); a size change keeps that side where it is (updatePart). A round part has its base only.
+  const an = raw.anchor;
+  if (an && [0, 1, 2].includes(an.axis) && (an.side === 1 || an.side === -1) && (part.shape === "box" || (an.axis === 1 && part.shape !== "mesh"))) part.anchor = {axis: an.axis, side: an.side};
   if (part.shape === "pipe" || part.shape === "bend") part.t = round(Math.min(clamp(num(raw.t, 0.05), 0.005, 25), part.r * 0.9));   // (the wall leaves a hole)
   if (part.shape === "bend") {
     part.bendR = round(clamp(num(raw.bendR, 1), part.r * 1.1, 50)); part.bendA = round(clamp(num(raw.bendA, 90), 5, 180));
@@ -576,7 +579,26 @@ export function copyName(parts, name, suffix = "copy") {
 /** The project without part id; the others keep their order and are numbered 1.. again. */
 export const removePart = (model, id) => { const m = sanitize(model); return sanitize({...m, parts: m.parts.filter(p => p.id !== id)}); };
 /** The project with part id changed by patch (cleaned like any part; its id stays). */
-export const updatePart = (model, id, patch) => { const m = sanitize(model); return sanitize({...m, parts: m.parts.map(p => p.id === id ? {...p, ...patch, id: p.id} : p)}); };
+const SIZE_KEYS = ["w", "h", "d", "r", "t", "bendR", "bendA", "seg"];
+/** Where the anchored side of a part is: the middle of that side, in the prop. */
+function anchorPoint(p) {
+  const R = turnMatrix(p), local = [0, 0, 0]; local[p.anchor.axis] = p.anchor.side * [p.w, p.h, p.d][p.anchor.axis] / 2;
+  const c = centreOf(p);
+  return [0, 1, 2].map(i => c[i] + R[i][0] * local[0] + R[i][1] * local[1] + R[i][2] * local[2]);
+}
+/**
+ * The project with part id changed by patch. A part with an anchor (it was put on a face) that gets a new size without a new place keeps its anchored side where it was: it grows or shrinks away from the face it
+ * stands on, whichever way it is turned.
+ */
+export const updatePart = (model, id, patch) => {
+  const m = sanitize(model), old = m.parts.find(p => p.id === id);
+  let next = sanitize({...m, parts: m.parts.map(p => p.id === id ? {...p, ...patch, id: p.id} : p)});
+  if (old && old.anchor && SIZE_KEYS.some(k => k in patch) && !("x" in patch || "y" in patch || "z" in patch)) {
+    const cur = next.parts.find(p => p.id === id), a = anchorPoint(old), b = anchorPoint(cur);
+    if (cur.anchor && [0, 1, 2].some(i => Math.abs(a[i] - b[i]) > 1e-9)) next = sanitize({...next, parts: next.parts.map(p => p.id === id ? {...p, x: cur.x + a[0] - b[0], y: cur.y + a[1] - b[1], z: cur.z + a[2] - b[2]} : p)});
+  }
+  return next;
+};
 /** A copy of part id put last, 0.5 m to the side so it can be seen. */
 export function duplicatePart(model, id) {
   const m = sanitize(model), p = m.parts.find(q => q.id === id);
