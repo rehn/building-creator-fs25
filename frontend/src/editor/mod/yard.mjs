@@ -123,7 +123,9 @@ export function troughFrom(o, fence, rects) {
     sides = [spots(away(1) >= away(-1) ? 1 : -1)];
   }
   const strip = list => list.map(({pos, rot}) => ({pos, rot}));
-  return {outer, inner, top, bottom, planeMin: bottom + (top - bottom) * 0.15, planeMax: top - (top - bottom) * 0.2,
+  // the food or water plane's levels: the object's own `lo` and `hi` (up from the bottom, Lars 2026-12-19), else from 15 % to 80 % of the way up the trough's inside
+  const lo = Number.isFinite(o.lo) ? o.lo : bottom + (top - bottom) * 0.15, hi = Math.max(lo + 0.01, Number.isFinite(o.hi) ? o.hi : top - (top - bottom) * 0.2);
+  return {outer, inner, top, bottom, planeMin: lo, planeMax: hi,
     asset: o.asset, rot: o.rot, turn, plane: [o.x, o.z], size: [inner.x1 - inner.x0, inner.z1 - inner.z0], places: strip(sides.flat()),
     // (the box is the trough's own size at its middle, with the turn when it has one; local: the outer and inner rectangles round the middle, for drawing in the trough's own frame)
     box: {center: [o.x, top / 2, o.z], size: [o.w, top, o.d], ...(turn ? {turn} : {})},

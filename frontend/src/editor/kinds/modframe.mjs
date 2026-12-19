@@ -73,7 +73,7 @@ function yardOf(p, geo, host) {
   const sp = o("strawplane") ? boxOf(o("strawplane")) : null, strawCap = o("strawplane") && o("strawplane").cap > 0 ? Math.round(o("strawplane").cap) : 0;
   const feet = (host && host.footprints) || [], fence = ccwFence(pa.fence);
   // the troughs (cow.mjs troughFrom: where the hens stand to eat, the food plane): drawn, and obstacles in the hens' area
-  const asTrough = o => troughFrom({x: o.x, z: o.z, w: o.w, d: o.d, h: o.h, turn: o.turn}, fence, feet);
+  const asTrough = o => troughFrom({x: o.x, z: o.z, w: o.w, d: o.d, h: o.h, turn: o.turn, lo: o.lo, hi: o.hi}, fence, feet);
   const feedTroughs = objectsOf(p, "feedTrough").map(asTrough), waterTroughs = objectsOf(p, "waterTrough").map(asTrough), troughBoxes = [...feedTroughs, ...waterTroughs].map(t => t.box);
   // the hens walk inside the chosen building (host.inside: {settings, place}): its floor and the doorways that face the fence; the answer (or why not) is left in host.insideResult for the warnings
   let nav = null;

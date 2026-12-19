@@ -695,6 +695,21 @@ export default function ModPage() {
                   )}
                 </>
               )}
+              {(object.type === "feedTrough" || object.type === "waterTrough") && (() => {
+                // the plane the animals' food (or water) is drawn as: it moves between these levels with the stock; the game's own come from the trough's height when none is set
+                const dLo = Math.round(object.h * 0.66 * 1000) / 1000, dHi = Math.round(object.h * 0.92 * 1000) / 1000;
+                return (
+                  <>
+                    <h4 className="sub">{object.type === "feedTrough" ? t("Food plane") : t("Water plane")}</h4>
+                    <p className="hint">{t("The surface rises and falls between these two levels, up from the bottom of the trough. Left alone they follow its height.")}</p>
+                    <RangeField key={`${object.id}:lo`} label={t("Lowest level")} value={object.lo ?? dLo} min={0} max={Math.max(0.1, object.h)} step={0.01} unit="m" hardMin={0} hardMax={8}
+                      onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { lo: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { lo: v }))} disabled={busy} />
+                    <RangeField key={`${object.id}:hi`} label={t("Highest level")} value={object.hi ?? dHi} min={0} max={Math.max(0.1, object.h)} step={0.01} unit="m" hardMin={0} hardMax={8}
+                      onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { hi: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { hi: v }))} disabled={busy} />
+                    <div className="row"><button type="button" onClick={() => changeObjects(setObjectOf(objects, object.id, { lo: null, hi: null }))} disabled={busy || (object.lo === undefined && object.hi === undefined)}>{t("Plane: back to automatic")}</button></div>
+                  </>
+                );
+              })()}
               {object.type === "workshopplayer" && (
                 <div className="row"><button type="button" onClick={() => changeObjects(fitWorkshopSpot(objects))} disabled={busy || !objects.some(o => o.type === "workshop")}>{t("Fit to the vehicle area")}</button></div>
               )}
