@@ -57,11 +57,20 @@ test("a bent pipe after a pipe has the pipe's radius and wall; a bend's end take
   assert.equal(after.shape, "pipe"); assert.equal(after.r, 0.3);
   const box = addPart(sanitize({}), {shape: "box", w: 2, h: 1, d: 4}), on = addPartOnFace(box, 1, "pz", "pipe"), pp = on.model.parts.find(p => p.id === on.id);
   assert.equal(pp.shape, "pipe"); near(pp.r, 0.5, "half the shorter side of the face (2 by 1)");
-  const same = [addPartOnFace(m, 1, "outer", "pipe"), addPartOnFace(m, 1, "top", "sphere"), addPartOnFace(m, 9, "top", "pipe")];
+  const same = [addPartOnFace(m, 1, "outer", "pipe"), addPartOnFace(m, 1, "top", "mesh"), addPartOnFace(m, 9, "top", "pipe")];
   for (const x of same) { assert.equal(x.id, null); assert.equal(x.model.parts.length, 1); }
 });
 
-test("the Faces card offers it for a chosen flat face: a shape to put on it and a button", () => {
+test("a ball can stand on a face too: its base (the bottom of the ball) on the middle of the face", () => {
+  const m = pipe(), r = addPartOnFace(m, 1, "top", "sphere"), n = r.model.parts.find(p => p.id === r.id);
+  assert.equal(n.shape, "sphere"); near(n.r, 0.3, "the radius of the pipe");
+  const base = centreOf(n).map((v, i) => v - up(n)[i] * n.h / 2);
+  nearV(base, [1, 2, 0], "its bottom on the end of the pipe");
+});
+
+test("the + Box, + Cylinder ... buttons put the new part on the chosen flat face; there is no separate button for it in the Faces card", () => {
   const src = readFileSync(new URL("../src/builder/Builder.tsx", import.meta.url), "utf8");
-  assert.match(src, /addPartOnFace\(/); assert.match(src, /faceFrame\(/);
+  assert.match(src, /const add = \(shape: Part\["shape"\]\) => \{\s*if \(part && face && faceFrame\(part, face\)\)/);
+  assert.match(src, /addPartOnFace\(model, part\.id, face, shape\)/);
+  assert.doesNotMatch(src, /Put on this face/); assert.doesNotMatch(src, /attachShape/);
 });
