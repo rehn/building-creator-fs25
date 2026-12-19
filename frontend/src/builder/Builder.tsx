@@ -3,7 +3,7 @@
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { Fragment, useEffect, useRef, useState } from "react";
 import { MAX_VERTICES as MAX_MESH_VERTICES, MAX_FACES as MAX_MESH_FACES } from "./mesh.mjs";
-import { toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { setFacesMaterial, layoutFaceUvs, setFaceUv, toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
@@ -66,15 +66,20 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const panels = usePanelSizes(bench);
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<BuilderView | null>(null);
-  const [face, setFace] = useState<string | null>(null);
+  // the faces chosen for a material (the Faces card, a click in the Material view, shift or ctrl adds): one is the face the card edits, several are given a material and a uv layout together
+  const [faceSel, setFaceSel] = useState<string[]>([]);
+  const face = faceSel.length === 1 ? faceSel[0] : null;
+  const setFace = (f: string | null) => setFaceSel(f === null ? [] : [f]);
   // what a click in the view does: "object" chooses a part and a drag moves it, "material" chooses a face of a part
   const [mode, setMode] = useState<"object" | "material">("object");
+  const modeRef = useRef(mode); modeRef.current = mode;
   const [library, setLibrary] = useState<Texture[]>([]);   // the user's saved textures (My textures)
   const [loaded, setLoaded] = useState(0);                // how many texture pictures the view has got (a change redraws)
   const asked = useRef(new Set<string>());
   const pick = useRef<(id: number | null, face: string | null, how?: { add: boolean }) => void>(() => {});
   pick.current = (id, f, how) => {
     setGroupNode(null);
+    if (how?.add && f && id !== null && modeRef.current === "material" && id === pickedRef.current) { setFaceSel(s => (s.includes(f) ? s.filter(x => x !== f) : [...s, f])); return; }
     if (how?.add && id !== null) { setSelection(s => toggleId(s, id)); setFace(null); anchor.current = id; return; }
     setChosen(id); setFace(id === null ? null : f); anchor.current = id;
   };
@@ -99,7 +104,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     if (!canvas.current) return;
     const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by), onEditSlideLoop: by => editSlideLoop.current(by), onEditExtrude: by => editExtrude.current(by), onScale: (ids, axis, k, pivot) => scaled.current(ids, axis, k, pivot), onEditTurn: (axis, deg) => editTurn.current(axis, deg), onEditScale: (axis, k) => editScale.current(axis, k) });
     view.current = v;
-    v.show(model, selection, face); v.frame(model);
+    v.show(model, selection, faceSel.length > 1 ? faceSel : face); v.frame(model);
     onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
     syncHistory();
     return () => { v.dispose(); view.current = null; };
@@ -128,7 +133,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const R = turnMatrix(editPart);
     return [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
   })();
-  useEffect(() => { view.current?.show(model, selection, mode === "material" ? face : null, editPart && edit ? { kind: edit.kind, sel: meshSel, ...(slideDirWorld ? { slideDir: slideDirWorld } : {}), ...(extrudeDirWorld ? { extrudeDir: extrudeDirWorld } : {}) } : null); }, [model, selection, face, mode, loaded, editPart, edit, meshSel, edgeHandle]);  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { view.current?.show(model, selection, mode === "material" ? (faceSel.length > 1 ? faceSel : face) : null, editPart && edit ? { kind: edit.kind, sel: meshSel, ...(slideDirWorld ? { slideDir: slideDirWorld } : {}), ...(extrudeDirWorld ? { extrudeDir: extrudeDirWorld } : {}) } : null); }, [model, selection, face, faceSel, mode, loaded, editPart, edit, meshSel, edgeHandle]);  // eslint-disable-line react-hooks/exhaustive-deps
   // the toolbar over the view: the steps of a move and a turn, wires, looking from the front, side or top
   const [tool, setTool] = useState<"move" | "rotate" | "scale" | "none">("move");
   useEffect(() => { view.current?.setTool(tool); }, [tool]);
@@ -748,9 +753,29 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               <p className="hint">Switch the view to Material, then click a face in it, or pick it here, to give it a material.</p>
               <div className="seg wrap">
                 {partFaces(part).map(f => (
-                  <button type="button" key={f.id} aria-pressed={face === f.id} onClick={() => { setMode("material"); setFace(face === f.id ? null : f.id); }}>{f.label}</button>
+                  <button type="button" key={f.id} aria-pressed={faceSel.includes(f.id)} onClick={e => { setMode("material"); const add = e.shiftKey || e.ctrlKey || e.metaKey; setFaceSel(s => add ? (s.includes(f.id) ? s.filter(x => x !== f.id) : [...s, f.id]) : (s.length === 1 && s[0] === f.id ? [] : [f.id])); }}>{f.label}</button>
                 ))}
+                <button type="button" aria-pressed={faceSel.length === partFaces(part).length} title={t("Choose every face of the part")} onClick={() => { setMode("material"); setFaceSel(faceSel.length === partFaces(part).length ? [] : partFaces(part).map(f => f.id)); }}>{t("All faces")}</button>
               </div>
+              <p className="hint">{t("Shift or ctrl adds faces to the choice, in the list or in the view (Material).")}</p>
+              {faceSel.length > 1 && (() => {
+                const mats = faceSel.map(f => part.faces[f] ?? ""), common = mats.every(x => x === mats[0]) ? mats[0] : null;
+                return (
+                  <label className="field">{t("Material of the {n} chosen faces", { n: faceSel.length })}
+                    <select value={common === null ? "mixed" : common} onChange={e => change(setFacesMaterial(model, part.id, faceSel, e.target.value === "" ? null : Number(e.target.value)))}>
+                      {common === null && <option value="mixed" disabled>{t("Different materials")}</option>}
+                      <option value="">{t("The part’s colour")}</option>
+                      {model.materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                  </label>
+                );
+              })()}
+              {faceSel.some(f => { const r = model.materials.find(m => m.id === part.faces[f]); return r?.texture && !r.texture.fit; }) && (
+                <div className="row">
+                  <button type="button" title={t("Put the chosen faces that have a texture side by side on the texture, all at the same scale, like unwrapping in Blender. Edit them one by one after that")} onClick={() => change(layoutFaceUvs(model, part.id, faceSel))}>{t("Lay out the UVs side by side")}</button>
+                  <button type="button" disabled={!faceSel.some(f => part.faceUv?.[f])} title={t("Take away the uv edits of the chosen faces")} onClick={() => change(faceSel.reduce((m, f) => setFaceUv(m, part.id, f, { du: 0, dv: 0, su: 1, sv: 1, rot: 0, c: {} }), model))}>{t("Reset the UVs")}</button>
+                </div>
+              )}
               {face && (
                 <label className="field">Material of this face
                   <select value={part.faces[face] ?? ""} onChange={e => change(setFaceMaterial(model, part.id, face, e.target.value === "" ? null : Number(e.target.value)))}>

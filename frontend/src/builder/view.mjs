@@ -122,8 +122,8 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
         const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({color: 0xe87722}));
         mesh.add(edges);
       }
-      if (chosen.length === 1 && part.id === chosen[0] && selectedFace) {
-        const idx = []; face.forEach((f, t) => { if (f === selectedFace) idx.push(g.i[t * 3], g.i[t * 3 + 1], g.i[t * 3 + 2]); });
+      if (chosen.length === 1 && part.id === chosen[0] && [].concat(selectedFace ?? []).length) {
+        const idx = [], faceSet = new Set([].concat(selectedFace)); face.forEach((f, t) => { if (faceSet.has(f)) idx.push(g.i[t * 3], g.i[t * 3 + 1], g.i[t * 3 + 2]); });
         const tint = new THREE.BufferGeometry();
         tint.setAttribute("position", geo.getAttribute("position")); tint.setIndex(idx);
         const over = new THREE.Mesh(tint, new THREE.MeshBasicMaterial({color: 0xe87722, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}));
@@ -413,7 +413,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     if (!click && part) { if (shown) show(...shown); return; }   // (taken and put back where it was: draw it there again)
     if (!click) return;
     const hit = rayOf(e).intersectObjects(meshes, false)[0];
-    onPick(hit ? hit.object.userData.id : null, hit && mode === "material" ? hit.object.userData.faces[hit.faceIndex] ?? null : null, {add: false});
+    onPick(hit ? hit.object.userData.id : null, hit && mode === "material" ? hit.object.userData.faces[hit.faceIndex] ?? null : null, {add: mode === "material" && (e.shiftKey || e.ctrlKey || e.metaKey)});   // (shift or ctrl in Material: adds the face to the faces chosen)
   };
   const wheel = e => { e.preventDefault(); look.dist = Math.min(200, Math.max(0.5, look.dist * Math.exp(e.deltaY * 0.001))); render(); };
   canvas.addEventListener("pointerdown", down); canvas.addEventListener("pointermove", move); canvas.addEventListener("pointerup", up);
