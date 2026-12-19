@@ -1,0 +1,15 @@
+## What
+Rust as a third effect next to dirt and moss. The game's buildingShader has two layers (mask red: moss, blue: dirt), so rust takes the layer that is free and brings its own tiling picture in place of the game's dirt or moss picture on that layer:
+- no row has dirt: rust uses the dirt layer
+- some row has dirt but none has moss: rust uses the moss layer
+- all three on one prop: rust shares the dirt layer (the dirt of that prop looks like rust, and the material card says so)
+
+A row has a Rust field (metres of reach). The preview colours the layer rust; the export names the rust picture as the Custommap of that layer and writes `<name>_rust.dds` (page zip, My items, mod).
+
+## Tests
+builder-rust plus all frontend tests and tsc.
+
+## Not tried in the game
+The shader's use of a picture of ours in mDirtDiffuse / mMossDiffuse, and how the rust picture looks laid out in the world.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

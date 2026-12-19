@@ -1,13 +1,14 @@
 "use client";
 // The modeller's editor, laid out as the building's and the mod's (docs/DESIGN.md "Editor pages"): the tree of the prop in the left panel, the settings of what is chosen as cards
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_VERTICES as MAX_MESH_VERTICES, MAX_FACES as MAX_MESH_FACES } from "./mesh.mjs";
 import { setFacesMaterial, layoutFaceUvs, setFaceUv, toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
 import { meshFromObj } from "./objMesh.mjs";
+import { weatherProfiles } from "./weatherMask.mjs";
 import { facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
@@ -73,6 +74,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const setFace = (f: string | null) => setFaceSel(f === null ? [] : [f]);
   // what a click in the view does: "object" chooses a part and a drag moves it, "material" chooses a face of a part
   const [mode, setMode] = useState<"object" | "material">("object");
+  const weatherPlan = useMemo(() => weatherProfiles(model)?.plan ?? null, [model]);   // (what is on the game shader's two layers: rust and dirt may share one)
   const modeRef = useRef(mode); modeRef.current = mode;
   const [library, setLibrary] = useState<Texture[]>([]);   // the user's saved textures (My textures)
   const [loaded, setLoaded] = useState(0);                // how many texture pictures the view has got (a change redraws)
@@ -474,7 +476,9 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               {m.texture && parseCgTextureId(m.texture.id)?.aoMap && <RangeField key={`${m.id}-ao`} label={t("Occlusion (0 none, 1 as the material's map: shade in cracks and joints)")} unit="" step={0.05} min={0} max={1} value={m.occlusion} onCommit={v => change(updateMaterial(model, m.id, { occlusion: v }))} />}
               <RangeField key={`${m.id}-dirt`} label={t("Dirt up to (m, 0 none)")} unit=" m" step={0.1} min={0} max={3} hardMin={0} hardMax={10} value={m.dirt} onCommit={v => change(updateMaterial(model, m.id, { dirt: v }))} />
               <RangeField key={`${m.id}-moss`} label={t("Moss up to (m, 0 none)")} unit=" m" step={0.1} min={0} max={3} hardMin={0} hardMax={10} value={m.moss} onCommit={v => change(updateMaterial(model, m.id, { moss: v }))} />
-              {(m.dirt > 0 || m.moss > 0) && <p className="hint">{t("The game puts its own dirt and moss on the faces of this material, thick at the foot and thinning out upwards. The view shows about how it looks.")}</p>}
+              <RangeField key={`${m.id}-rust`} label={t("Rust up to (m, 0 none)")} unit=" m" step={0.1} min={0} max={3} hardMin={0} hardMax={10} value={m.rust} onCommit={v => change(updateMaterial(model, m.id, { rust: v }))} />
+              {weatherPlan?.shared && m.rust > 0 && <p className="hint" role="alert">{t("Dirt, moss and rust are all on this prop, and the game's shader has two layers for them: the dirt looks like rust here.")}</p>}
+              {(m.dirt > 0 || m.moss > 0 || m.rust > 0) && <p className="hint">{t("The game puts its own dirt and moss on the faces of this material, thick at the foot and thinning out upwards. The view shows about how it looks.")}</p>}
               <RangeField key={`${m.id}-metal`} label={m.texture && parseCgTextureId(m.texture.id)?.metalMap ? t("Metal (0 none, 1 as the metal map of the material)") : t("Metal (0 none, 1 bare metal)")} unit="" step={0.05} min={0} max={1} value={m.metalness} onCommit={v => change(updateMaterial(model, m.id, { metalness: v }))} />
               {m.texture && <label className="check"><input type="checkbox" checked={m.texture.fit} onChange={e => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: m.texture!.meters, fit: e.target.checked } }))} /> Fit to face (the picture once over the whole face)</label>}
               {m.texture && !m.texture.fit && <RangeField key={`${m.id}-meters`} label="Size of one repeat, in metres" step={0.05} min={0.05} max={10} value={m.texture.meters} onCommit={v => change(updateMaterial(model, m.id, { texture: { id: m.texture!.id, meters: v, fit: false } }))} />}

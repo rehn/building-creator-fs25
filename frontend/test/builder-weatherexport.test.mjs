@@ -69,5 +69,5 @@ test("the mask file: atlasFiles names it when the layout has weather, atlasDdsFi
 
 test("the page, My items and the mod take the mask file along", () => {
   const page = readFileSync(new URL("../src/app/builder/[id]/page.tsx", import.meta.url), "utf8"), item = readFileSync(new URL("../src/builder/item.mjs", import.meta.url), "utf8");
-  assert.match(page, /layout\.weather/); assert.match(item, /atlasFiles\(stem, !!atlas\.layout\.weather\)/);
+  assert.match(page, /layout\.weather/); assert.match(item, /atlasFiles\(stem, atlas\.layout\.weather\)/);
 });

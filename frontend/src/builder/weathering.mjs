@@ -53,3 +53,25 @@ export function weatheringMaps(kind, color) {
   }
   return {size: N, diffuse, normal};
 }
+
+// ---- A rust picture for the game's shader: the shader lays a picture out in the world and repeats it, so this one tiles (a noise that wraps at the edges).
+const periodic = (x, y, period, seed) => {
+  const xi = Math.floor(x), yi = Math.floor(y), tx = smooth(x - xi), ty = smooth(y - yi), w = v => ((v % period) + period) % period;
+  const a = hash(w(xi), w(yi), seed), b = hash(w(xi + 1), w(yi), seed), c = hash(w(xi), w(yi + 1), seed), d = hash(w(xi + 1), w(yi + 1), seed);
+  return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+};
+/** A tiling noise (0 to 1) at (u, v) of the unit square: five octaves, the first with `base` cells across. */
+function tileFbm(u, v, base, seed) { let sum = 0, amp = 0.5, norm = 0, cells = base; for (let o = 0; o < 5; o++) { sum += amp * periodic(u * cells, v * cells, cells, seed + o * 13); norm += amp; amp /= 2; cells *= 2; } return sum / norm; }
+
+/** The rust picture (what stands in for the game's dirt or moss picture on a prop with rust): {size: 512, rgba} opaque, orange and brown in patches with darker pits and a few bright flecks, tiling. */
+export function rustPicture() {
+  const size = 512, rgba = new Uint8ClampedArray(size * size * 4), dark = [88, 40, 18], mid = [150, 72, 28], bright = [196, 104, 42];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size, big = tileFbm(u, v, 4, 5), fine = tileFbm(u, v, 32, 9), pit = tileFbm(u, v, 12, 21);
+    const t = Math.min(1, Math.max(0, big * 1.3 - 0.15)), base = t < 0.5 ? dark.map((d, c) => d + (mid[c] - d) * t * 2) : mid.map((m, c) => m + (bright[c] - m) * (t - 0.5) * 2);
+    const k = (0.82 + 0.36 * fine) * (pit > 0.62 ? 0.7 : 1), o = (y * size + x) * 4;
+    for (let c = 0; c < 3; c++) rgba[o + c] = base[c] * k;
+    rgba[o + 3] = 255;
+  }
+  return {size, rgba};
+}

@@ -72,6 +72,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
   const handleMeshes = () => { const out = []; gizmo.traverse(c => { if (c.userData.handle && c.isMesh && c.visible && c.parent.visible) out.push(c); }); return out; };
   const look = {theta: 0.7, phi: 1.05, dist: 9, target: new THREE.Vector3(0, 1, 0)};
+  const RUST_COLOUR = [0.42, 0.2, 0.08];   // (the preview's rust: flat, with the grain of the shader)
   let maskTexture = null;   // (the dirt and moss mask of the model that is drawn)
   let meshes = [], tool = "move", snap = SNAP, angleStep = ANGLE_STEP, wire = false;   // (snap: the step of a move in metres, 0 = none; angleStep: of a turn in degrees)
   const textures = new Map();   // texture id -> THREE.Texture (setTexture)
@@ -121,7 +122,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
         const row = faceMaterial(model, part, face[start]), map = row && row.texture ? textures.get(row.texture.id) : null;
         geo.addGroup(start * 3, (t - start) * 3, mats.length);
         const mat = new THREE.MeshStandardMaterial({wireframe: wire, ...standardParams(row, map, faceColor(model, part, face[start]))});
-        if (wprof && row && (row.dirt > 0 || row.moss > 0)) { mat.onBeforeCompile = shader => weatherShader(shader, {value: maskTexture}); mat.customProgramCacheKey = () => "weather"; }
+        if (wprof && row && (row.dirt > 0 || row.moss > 0 || row.rust > 0)) { const colours = {red: wprof.plan.moss === "rust" ? RUST_COLOUR : undefined, blue: wprof.plan.dirt === "rust" ? RUST_COLOUR : undefined}; mat.onBeforeCompile = shader => weatherShader(shader, {value: maskTexture}, colours); mat.customProgramCacheKey = () => "weather" + (colours.red ? "R" : "") + (colours.blue ? "B" : ""); }
         mats.push(mat);
         start = t;
       }

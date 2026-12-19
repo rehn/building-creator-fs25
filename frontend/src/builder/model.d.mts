@@ -21,7 +21,7 @@ export interface Part {
   hidden?: boolean;
 }
 export interface MaterialTexture { id: string; meters: number; fit: boolean }
-export interface Material { id: number; name: string; color: string; texture: MaterialTexture | null; smoothness: number; metalness: number; tint: boolean; roughness: number; occlusion: number; dirt: number; moss: number }
+export interface Material { id: number; name: string; color: string; texture: MaterialTexture | null; smoothness: number; metalness: number; tint: boolean; roughness: number; occlusion: number; dirt: number; moss: number; rust: number }
 export interface Face { id: string; label: string }
 export interface Group { id: number; name: string; hidden?: boolean }
 export interface BuilderProject { format: string; version: number; kind: "prop"; item: { id: string } | null; materials: Material[]; groups: Group[]; parts: Part[] }
