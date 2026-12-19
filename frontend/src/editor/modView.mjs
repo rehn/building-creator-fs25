@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey, hidesWithRoof } from "./modPlan.mjs";
 import { bunkerOf, triggersOf } from "./functions/manureheap.mjs";
-import { tankOf } from "./functions/liquidmanure.mjs";
+import { tankOf, planeOf } from "./functions/liquidmanure.mjs";
 
 const ACCENT = 0xd4553f;
 /** The colour of a game object's box by its type (a type not listed gets the last one). */
@@ -211,8 +211,8 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
       m.position.set(w.center[0] - at[0], w.center[1] - at[1], w.center[2] - at[2]); m.rotation.y = w.rotation[1] * Math.PI / 180;
       out.push(m);
     }
-    const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 48).scale(2 * i.rx, 1, 2 * i.rz), new THREE.MeshLambertMaterial({color: 0x4a3c26}));
-    liquid.position.set(0, i.h / 2 - 0.15, 0);
+    const pl = planeOf(ob), liquid = new THREE.Mesh((pl.square ? new THREE.BoxGeometry(1, 0.05, 1) : new THREE.CylinderGeometry(0.5, 0.5, 0.05, 48)).scale(2 * pl.rx, 1, 2 * pl.rz), new THREE.MeshLambertMaterial({color: 0x4a3c26}));
+    liquid.position.set(0, pl.hi - at[1], 0);   // (the plane at its highest level, where it is when the tank is full)
     out.push(liquid);
     return out;
   }
