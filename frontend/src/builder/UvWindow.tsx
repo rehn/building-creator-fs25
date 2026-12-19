@@ -124,3 +124,46 @@ export function UvWindow({ model, part, face, textureId, onChange }: { model: Bu
     </div>
   );
 }
+
+/**
+ * The same window for several faces at once (the chosen faces of a part that have a texture of repeats): the picture of the first of them, and every chosen face with that picture drawn on it as the
+ * game gets it (each face's own uv edit and corner offsets). A look only: edit one face to change it, or lay them out side by side (Builder, Faces).
+ */
+export function UvPreview({ model, part, faces }: { model: BuilderProject; part: Part; faces: string[] }) {
+  const canvas = useRef<HTMLCanvasElement>(null), [pic, setPic] = useState<HTMLCanvasElement | null>(null);
+  const rowOf = (f: string) => model.materials.find(m => m.id === part.faces[f]);
+  const first = faces.map(f => rowOf(f)).find(r => r?.texture && !r.texture.fit), textureId = first?.texture?.id ?? null;
+  const shown = useMemo(() => faces.filter(f => { const r = rowOf(f); return r?.texture && !r.texture.fit && r.texture.id === textureId; }), [faces, model, part, textureId]);
+  const islands = useMemo(() => shown.map(f => { const { base, tris } = faceUvIsland(model, part, f); return { f, tris, pts: faceUvPoints(base, part.faceUv?.[f] ?? {}) }; }), [shown, model, part]);
+  const win = useMemo(() => windowOf(islands.flatMap(i => i.pts)), [islands]);
+  useEffect(() => { let on = true; setPic(null); if (textureId) picture(textureId).then(c => { if (on) setPic(c); }).catch(() => {}); return () => { on = false; }; }, [textureId]);
+  useEffect(() => {
+    const cv = canvas.current; if (!cv || !islands.length) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2); cv.width = SIZE * dpr; cv.height = SIZE * dpr;
+    const g = cv.getContext("2d")!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = "#c9ccc4"; g.fillRect(0, 0, SIZE, SIZE);
+    if (pic) {
+      const pat = g.createPattern(pic, "repeat");
+      if (pat) {
+        const a = SIZE / (win.span * pic.width), d = SIZE / (win.span * pic.height), e = -win.u0 / win.span * SIZE, f = SIZE - (1 - win.v0) * SIZE / win.span;
+        g.save(); g.setTransform(dpr * a, 0, 0, dpr * d, dpr * e, dpr * f); g.fillStyle = pat;
+        g.fillRect(-e / a, -f / d, SIZE / a, SIZE / d); g.restore();
+      }
+    }
+    g.lineWidth = 1; g.strokeStyle = "rgba(0,0,0,0.35)";
+    for (let k = Math.ceil(win.u0); k <= win.u0 + win.span; k++) { const x = toScreen(win, SIZE, [k, 0])[0]; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, SIZE); g.stroke(); }
+    for (let k = Math.ceil(win.v0); k <= win.v0 + win.span; k++) { const y = toScreen(win, SIZE, [0, k])[1]; g.beginPath(); g.moveTo(0, y); g.lineTo(SIZE, y); g.stroke(); }
+    g.fillStyle = "rgba(232,119,34,0.28)"; g.strokeStyle = "#e87722"; g.lineWidth = 1.5;
+    for (const { tris, pts } of islands) {
+      const s = pts.map(p => toScreen(win, SIZE, p as [number, number]));
+      for (const tri of tris) { g.beginPath(); tri.forEach((i, k) => (k ? g.lineTo(s[i][0], s[i][1]) : g.moveTo(s[i][0], s[i][1]))); g.closePath(); g.fill(); g.stroke(); }
+    }
+  });
+  if (!islands.length) return null;
+  return (
+    <div className="uv-window">
+      <canvas ref={canvas} style={{ width: SIZE, height: SIZE }} aria-label={t("The chosen faces on the texture")} />
+      <p className="hint">{shown.length < faces.length ? t("Of the {all} chosen faces, {n} have this texture and are drawn. Choose one face to edit its place on the texture.", { n: shown.length, all: faces.length }) : t("The chosen faces on the texture. Choose one face to edit its place, or lay them out side by side.")}</p>
+    </div>
+  );
+}

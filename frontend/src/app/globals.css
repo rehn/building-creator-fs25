@@ -571,3 +571,8 @@ button.menu-item:disabled { opacity: .5; cursor: default; }
 
 .inline-field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .inline-field select { width: auto; }
+
+/* the material and the rotation of the chosen faces: a label and a select on a row, the selects lined up */
+.modedit-props .frows { display: grid; gap: 8px; margin: 10px 0; }
+.modedit-props .frow { display: grid; grid-template-columns: 6.5em 1fr; align-items: center; gap: 8px; }
+.modedit-props .frow select { width: 100%; min-width: 0; }
