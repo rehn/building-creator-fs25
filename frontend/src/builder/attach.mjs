@@ -31,20 +31,20 @@ export function faceFrame(part, faceId) {
 const boxSides = (part, f) => (f === "nx" || f === "px" ? [part.d, part.h] : f === "ny" || f === "py" ? [part.w, part.d] : [part.w, part.h]);
 
 /**
- * The project with a part of `shape` ("pipe", "bend", "cylinder", "cone", "box") standing on the flat face `faceId` of part `partId`: its base in the middle of the face, its up out of the face, as wide as the
+ * The project with a part of `shape` ("pipe", "bend", "cylinder", "cone", "sphere", "box") standing on the flat face `faceId` of part `partId`: its base in the middle of the face, its up out of the face, as wide as the
  * pipe or cylinder it grows from (a box face: half the shorter side), the wall, height and number of sides of a pipe copied, and the group and colour of the part. -> {model, id: the new part, or null when
  * nothing was done (no such part, face that is not flat, or shape)}.
  */
 export function addPartOnFace(model, partId, faceId, shape) {
   const m = sanitize(model), src = m.parts.find(p => p.id === partId);
-  if (!src || !["pipe", "bend", "cylinder", "cone", "box"].includes(shape)) return {model: m, id: null};
+  if (!src || !["pipe", "bend", "cylinder", "cone", "sphere", "box"].includes(shape)) return {model: m, id: null};
   const frame = faceFrame(src, faceId);
   if (!frame) return {model: m, id: null};
   const round = ["pipe", "bend", "cylinder", "cone"].includes(src.shape), r = round ? src.r : Math.max(0.01, Math.min(...boxSides(src, faceId)) / 2);
   const wall = src.t !== undefined ? src.t : Math.max(0.005, Math.round(r * 0.15 * 1000) / 1000), h = round && src.shape !== "bend" ? src.h : 1;
   const fields = shape === "box" ? {w: 2 * r, h: 1, d: 2 * r}
     : shape === "bend" ? {r, t: wall, seg: src.seg, bendR: src.bendR ?? Math.max(1, r * 3), bendA: src.bendA ?? 90}
-    : shape === "pipe" ? {r, t: wall, h, seg: src.seg} : {r, h, seg: src.seg};
+    : shape === "pipe" ? {r, t: wall, h, seg: src.seg} : shape === "sphere" ? {r, seg: src.seg} : {r, h, seg: src.seg};
   const turn = eulerForUp(frame.normal), before = m.parts.length;
   let next = addPart(m, {shape, color: src.color, ...(src.group !== undefined ? {group: src.group} : {}), ...fields, ...turn});
   if (next.parts.length === before) return {model: m, id: null};

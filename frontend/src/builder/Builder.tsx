@@ -70,7 +70,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<BuilderView | null>(null);
   // the faces chosen for a material (the Faces card, a click in the Material view, shift or ctrl adds): one is the face the card edits, several are given a material and a uv layout together
-  const [faceSel, setFaceSel] = useState<string[]>([]), [weatherKind, setWeatherKind] = useState(WEATHER_TEXTURES[0].kind), [attachShape, setAttachShape] = useState<"pipe" | "bend" | "cylinder" | "cone" | "box">("pipe");
+  const [faceSel, setFaceSel] = useState<string[]>([]), [weatherKind, setWeatherKind] = useState(WEATHER_TEXTURES[0].kind);
   const face = faceSel.length === 1 ? faceSel[0] : null;
   const setFace = (f: string | null) => setFaceSel(f === null ? [] : [f]);
   // what a click in the view does: "object" chooses a part and a drag moves it, "material" chooses a face of a part
@@ -265,6 +265,10 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     setEdit({ kind: "face" }); setMeshSel([1]); setPartTab("shape");
   };
   const add = (shape: Part["shape"]) => {
+    if (part && face && faceFrame(part, face)) {   // (a flat face is chosen in the Faces card: the new part stands on it, as the next pipe on the end of a pipe)
+      const r = addPartOnFace(model, part.id, face, shape);
+      if (r.id !== null) { change(r.model); setChosen(r.id); setFace(null); return; }
+    }
     const next = addPart(model, { shape, x: model.parts.length * 0.6 });
     change(next); setChosen(next.parts[next.parts.length - 1]?.id ?? null); setFace(null);
   };
@@ -780,14 +784,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <button type="button" aria-pressed={faceSel.length === partFaces(part).length} title={t("Choose every face of the part")} onClick={() => { setMode("material"); setFaceSel(faceSel.length === partFaces(part).length ? [] : partFaces(part).map(f => f.id)); }}>{t("All faces")}</button>
               </div>
               <p className="hint">{t("Shift or ctrl adds faces to the choice, in the list or in the view (Material).")}</p>
-              {face && faceFrame(part, face) && (
-                <div className="meshop">
-                  <select aria-label={t("Part to put on this face")} value={attachShape} onChange={e => setAttachShape(e.target.value as typeof attachShape)}>
-                    <option value="pipe">{t("Pipe")}</option><option value="bend">{t("Bent pipe")}</option><option value="cylinder">{t("Cylinder")}</option><option value="cone">{t("Cone")}</option><option value="box">{t("Box")}</option>
-                  </select>
-                  <button type="button" title={t("Put a new part on this flat face: its base in the middle of the face, pointing straight out of it, as wide as the pipe it grows from. The end of a pipe takes the next pipe")} onClick={() => { const r = addPartOnFace(model, part.id, face, attachShape); if (r.id !== null) { change(r.model); setChosen(r.id); setFace(null); } }}>{t("Put on this face")}</button>
-                </div>
-              )}
+              {face && faceFrame(part, face) && <p className="hint">{t("This face is flat: + Box, + Cylinder, + Pipe and the other new parts are put on it, their base in the middle of the face, pointing straight out.")}</p>}
               {face && part.shape === "box" && (
                 <div className="meshop">
                   <select aria-label={t("Weathering")} value={weatherKind} onChange={e => setWeatherKind(e.target.value)}>
