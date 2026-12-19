@@ -15,13 +15,13 @@ import { HUSBANDRY_TYPES, usableTypes } from "../mod/husbandryTypes.mjs";
 
 /** The nodes (by name) of each object of the hen yard that turn with it: what belongs to its box (the fence does not turn; the troughs are turned in their own way, chicken.mjs drawTrough). */
 const HEN_PARTS = {food: ["exactFillRootNodeFood", "markerFood"], bales: ["baleTrigger", "markerBales"], loading: ["loadingTrigger", "markerAnimals", "teleportNode"], info: ["infoTrigger"],
-  pallets: ["palletTrigger", "palletAreaStart01", "palletAreaStart02", "warningStripes01"], straw: ["exactFillRootNodeStraw", "strawPlane"]};
+  pallets: ["palletTrigger", "palletAreaStart01", "palletAreaStart02", "warningStripes01"], straw: ["exactFillRootNodeStraw"], strawplane: ["strawPlane"]};
 /** The object types of a hen yard (objects.mjs OBJECT_TYPES): the feed pad, trailer spot, egg pallets, info area and the fence. */
 export const HEN_TYPES = ["food", "loading", "pallets", "info", "pasture", "feedTrough", "waterTrough"];
 /** The object types of a cow yard: the hens' without the egg pallets, and the bale drop. */
-export const COW_TYPES = ["food", "bales", "loading", "info", "pasture", "feedTrough", "waterTrough", "straw"];
+export const COW_TYPES = ["food", "bales", "loading", "info", "pasture", "feedTrough", "waterTrough", "straw", "strawplane"];
 /** The object types of a sheep yard: the cows' (not the straw area), and the wool pallets. */
-export const SHEEP_TYPES = [...COW_TYPES.filter(t => t !== "straw"), "pallets"];
+export const SHEEP_TYPES = [...COW_TYPES.filter(t => t !== "straw" && t !== "strawplane"), "pallets"];
 /** The animals a mod can have, one kind to a mod: the husbandry of each (the cow barn's and the sheep barn's, kinds/cow.mjs) and the most of them. */
 const YARDS = {cows: {cfg: COW, placeable: COW_PLACEABLE, max: MAX_COWS}, sheep: {cfg: SHEEP, placeable: SHEEP_PLACEABLE, max: MAX_SHEEP}};
 /** The kind of animals of a mod's settings: "hens" (the first mods had only those), "cows" or "sheep". */
@@ -70,6 +70,7 @@ const rectOf = b => { const a = (b.turn || 0) * Math.PI / 180, hx = (Math.abs(Ma
 function yardOf(p, geo, host) {
   const o = t => objectOf(p, t), pa = pastureOf(p);
   const food = boxOf(o("food")), loading = boxOf(o("loading")), pallets = o("pallets") ? boxOf(o("pallets")) : null, info = boxOf(o("info")), bales = o("bales") ? boxOf(o("bales")) : null, straw = o("straw") ? boxOf(o("straw")) : null;
+  const sp = o("strawplane") ? boxOf(o("strawplane")) : null, strawCap = o("strawplane") && o("strawplane").cap > 0 ? Math.round(o("strawplane").cap) : 0;
   const feet = (host && host.footprints) || [], fence = ccwFence(pa.fence);
   // the troughs (cow.mjs troughFrom: where the hens stand to eat, the food plane): drawn, and obstacles in the hens' area
   const asTrough = o => troughFrom({x: o.x, z: o.z, w: o.w, d: o.d, h: o.h, turn: o.turn}, fence, feet);
@@ -94,7 +95,7 @@ function yardOf(p, geo, host) {
     feedTroughs, waterTroughs,
     // (what the cow barn's scene reads, cowScene: the bale drop, the icons, the first trough's food and water planes and the places the animals stand)
     bales: bales && {...bales, marker: iconOf(o("bales"))},
-    straw,
+    straw, strawPlane: sp, strawCap,
     markers: {food: iconOf(o("food")), bales: bales && iconOf(o("bales")), animals: iconOf(o("loading")), teleport},
     feedTrough: feedTroughs[0] || null, waterTrough: waterTroughs[0] || null,
     foodPlaces: feedTroughs.flatMap(t => t.places), waterPlaces: waterTroughs.flatMap(t => t.places),

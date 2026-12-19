@@ -230,8 +230,10 @@ export function cowScene(c, y, cfg, n, {rects, clear, ground, under, troughs = f
     [["Texture", "Normalmap", "Glossmap"][i], `$data/shared/warningStripes_${k}.png`])); // the game finds the .dds
   const forage = doc.material("forage_mat", {diffuseColor: "0.42 0.45 0.2 1"}), water = doc.material("water_mat", {diffuseColor: "0.22 0.36 0.45 1"});
   // the straw area (optional): the plane over the floor of its box, between planeMin and planeMax (the turn is the object's, turnNodes)
-  const sb = y.straw, floor = sb ? sb.center[1] - sb.size[1] / 2 : 0;
-  const straw = sb && {plane: [sb.center[0], sb.center[2]], size: [sb.size[0], sb.size[2]], turn: 0, planeMin: +(floor - STRAW_PLANE.sunk).toFixed(3), planeMax: +(floor + STRAW_PLANE.raise).toFixed(3)};
+  // (the plane is an object of its own: its box is the plane, its bottom the lowest level and its top the highest; without one, as an old straw area: over the floor of the straw box)
+  const sb = y.straw, sp = y.strawPlane, floor = sb ? sb.center[1] - sb.size[1] / 2 : 0;
+  const straw = sb && (sp ? {plane: [sp.center[0], sp.center[2]], size: [sp.size[0], sp.size[2]], turn: 0, planeMin: +(sp.center[1] - sp.size[1] / 2).toFixed(3), planeMax: +(sp.center[1] + sp.size[1] / 2).toFixed(3)}
+    : {plane: [sb.center[0], sb.center[2]], size: [sb.size[0], sb.size[2]], turn: 0, planeMin: +(floor - STRAW_PLANE.sunk).toFixed(3), planeMax: +(floor + STRAW_PLANE.raise).toFixed(3)});
   const strawMat = sb && doc.material("straw_mat", {}, STRAW_MAPS);
   const plane = (name, t, mat, tile = 0) => shape(name, {translation: [t.plane[0], t.planeMax, t.plane[1]], shapeId: doc.shape(name, tile ? tiled(planeQuad(...t.size, t.turn), t.size, tile) : planeQuad(...t.size, t.turn)), castsShadows: false, receiveShadows: true, materialIds: mat});
   const places = (group, name, list) => tg(group, [0, 0, 0], list.map((q, i) => tg(`${name}${i + 1}`, q.pos, [], {rotation: [0, q.rot, 0]})));
@@ -287,7 +289,7 @@ ${y.bales ? `        <triggerMarker node="markerBales" filename="$data/shared/as
 
     <husbandry saveId="Animals_${cfg.animal}" hasStatistics="false">
 ${sb ? `        <storage node="storage" fillTypes="LIQUIDMANURE STRAW MANURE" isExtension="false">
-            <capacity fillType="STRAW" capacity="${n * STRAW_PER_COW}"/>
+            <capacity fillType="STRAW" capacity="${y.strawCap || n * STRAW_PER_COW}"/>
             <capacity fillType="MANURE" capacity="0"/>
             <capacity fillType="LIQUIDMANURE" capacity="0"/>
         </storage>

@@ -62,12 +62,15 @@ export const OBJECT_TYPES = {
     hint: "The surface the game raises and lowers with the stock of liquid manure. Put it inside the tank: Width and Depth are how far it reaches (to the corners of a polygon), Y is its lowest level and Height how far it rises to its highest. Turn it with the Turn slider. The storage's capacity is set here too."},
   tankinfo: {name: "Tank info box", glyph: null, icon: false, size: [28, 28, 10],
     hint: "Standing in this box shows how much liquid manure there is. It usually goes round the whole tank."},
+  strawplane: {name: "Straw plane", glyph: null, icon: false, indoors: true, size: [8, 4, 0.143],
+    hint: "The bed that rises with the straw in the store: its box is the plane (Width and Depth across, Y its lowest level, a hair under the floor, and Height how far it rises, 14 cm to start). Put it over the straw area. The straw store's capacity is set here too, 425 litres a cow unless you set one."},
   pasture: {name: "Pasture (fence)", glyph: null, icon: false,
     hint: "The fence, out from one wall. Its ends snap to the building's corners; the animals' way out is in the middle of the wall it encloses. In the game you can still drag the fence to any shape when placing the building."},
 };
 /** What the kind calls a type of object, and its hint (a sheep barn's pallets are wool): OBJECT_TYPES overridden by kind.objects.labels. */
 export const objectInfo = (kind, type) => ({...OBJECT_TYPES[type], ...((kind.objects && kind.objects.labels && kind.objects.labels[type]) || {})});
 /** Ranges: positions and sizes of box objects, icons, and a pasture's ends along its wall. */
+export const heightLimit = type => (type === "strawplane" ? [0.02, 8] : OBJECT_LIMITS.h);   // (a straw plane rises 14 cm)
 export const OBJECT_LIMITS = {x: [-80, 80], z: [-80, 80], y: [-2, 30], w: [0.5, 70], d: [0.5, 70], h: [0.2, 8], ix: [-10, 10], iz: [-10, 10], end: [-40, 40]};
 /** The opening to the pasture: width and height ranges, and what it is to start with. */
 export const GAP_LIMITS = {w: [0.8, 10], h: [1.2, 8]};
@@ -93,6 +96,15 @@ const specOf = kind => kind.objects || {types: [], required: [], defaults: () =>
 /** The types a building of this kind can have: the kind's own and the shared ones. */
 /** The types a building can have: none (the game objects belong to the mod, docs/PLAN_MALLAR.md), but for the mod's frame (kind.gameObjects): its own and the shared ones. */
 export const allowedTypes = kind => (kind.gameObjects ? [...new Set([...specOf(kind).types, ...Object.values(SHARED_GROUPS).filter(ts => !handled(kind, ts)).flat()])] : []);
+
+/** An old straw area was one object, its plane worked out from its box (a hair under the floor, 14 cm thick); the plane is an object now: a straw area without one gets it where it was. The same list when it is done. */
+export function migrateStraw(list) {
+  if (!Array.isArray(list)) return list;
+  const s = list.find(o => o && o.type === "straw");
+  if (!s || list.some(o => o && o.type === "strawplane")) return list;
+  const id = list.reduce((m, o) => (o && Number.isFinite(+o.id) ? Math.max(m, +o.id) : m), 0) + 1;
+  return [...list, {id, type: "strawplane", x: s.x, z: s.z, y: round((+s.y || 0) - 0.003), w: s.w, d: s.d, h: 0.143, ...(s.turn ? {turn: s.turn} : {}), ix: 0, iz: 0}];
+}
 
 /** The parts of a function that are never added by themselves (the info boxes: the player adds and removes them). */
 const OPTIONAL_PARTS = ["tankinfo", "heapinfo"];
@@ -139,7 +151,7 @@ export function migrateTank(list) {
  * any it must have and doesn't get the kind's default. p: the building's settings (for its walls).
  */
 export function cleanObjects(list, kind, p, sharedDefaults = null) {
-  list = migrateHeap(migrateTank(list));
+  list = migrateStraw(migrateHeap(migrateTank(list)));
   const spec = specOf(kind), allowed = allowedTypes(kind), out = [], seen = new Set();
   let id = 0;
   for (const o of Array.isArray(list) ? list : []) {
@@ -172,11 +184,11 @@ function cleanBox(o) {
   const turn = turnOf(o.turn);   // (a mod's objects can be turned round the Y axis, about their middle; width along the turned X, depth along the turned Z)
   const postLook = (o.type === "heap" || o.type === "tank") && typeof o.look === "string" && o.look ? {look: o.look.slice(0, 64)} : {};   // (a heap that looks like a post of the mod: its id; none is the built-in bunker)
   // the liquid plane: its shape (round, rectangle or a polygon with sides) and the storage capacity (0 = by its size); where it is and how big is the box (liquidmanure.mjs planeOf)
-  const tankSet = o.type === "heaptip" ? (+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {}) : o.type !== "tankplane" ? {} : {
+  const tankSet = o.type === "heaptip" || o.type === "strawplane" ? (+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {}) : o.type !== "tankplane" ? {} : {
     ...(o.plane === "square" ? {plane: "square"} : o.plane === "polygon" ? {plane: "polygon", sides: Math.max(3, Math.min(64, Math.round(num(o.sides, 12))))} : {}),
     ...(+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {})};
   return {type: o.type, ...look, ...postLook, ...tankSet, ...(turn ? {turn} : {}), x: round(clamp(num(o.x, 0), L.x)), z: round(clamp(num(o.z, 0), L.z)), ...(y ? {y} : {}),
-    w: round(clamp(num(o.w, def[0]), L.w)), d: round(clamp(num(o.d, def[1]), L.d)), h: round(clamp(num(o.h, def[2]), L.h)),
+    w: round(clamp(num(o.w, def[0]), L.w)), d: round(clamp(num(o.d, def[1]), L.d)), h: round(clamp(num(o.h, def[2]), heightLimit(o.type))),
     ix: round(clamp(num(o.ix, 0), L.ix)), iz: round(clamp(num(o.iz, 0), L.iz))};
 }
 /** A pasture on a wall of the building, at least minWidth wide (spread evenly past the ends if need be). */
