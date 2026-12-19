@@ -30,7 +30,7 @@ export const CEILING_SURFACES = [["kind", "As the inside look"], ["whitewash", "
 const FLOOR_SURFACE_IDS = FLOOR_SURFACES.map(x => x[0]);
 export const DEFAULTS = {
   kind:"house",
-  width:10, depth:7, floors:2, floorHeight:2.7, floor2Height:0, floor3Height:0, foundation:0.4, groundUnder:"auto", halfStorey:false, ceiling:true, ceilingSurface:"kind", ceilingColor:"#F4F1EA", insideSame:false, floorSurface:"kind", floorColor:"#A9A39A", insidePanel:"painted", studSpacing:0.6, studWidth:0.045, studIrregular:0, kneeWall:0.9,
+  width:10, depth:7, floors:2, floorHeight:2.7, floor2Height:0, floor3Height:0, foundation:0.4, footing:0, groundUnder:"auto", halfStorey:false, ceiling:true, ceilingSurface:"kind", ceilingColor:"#F4F1EA", insideSame:false, floorSurface:"kind", floorColor:"#A9A39A", insidePanel:"painted", studSpacing:0.6, studWidth:0.045, studIrregular:0, kneeWall:0.9,
   roofType:"gable", roofTilt:0, tiltHigh:"front", ridge:"width", roofPitch:38, overhang:0.5, chimney:true,
   winFront:2, winBack:3, winLeft:1, winRight:1, winW:1.0, winH:1.25, sill:0.85, winStyle:"casement",
   doorStyle:"panel",
@@ -96,6 +96,7 @@ const SHARED_SECTIONS = [
     {k:"floor2Height", floorRow:true, label:"Height of the second floor", min:2.2, max:9, step:0.05, unit:" m", zero:"as the ground floor"},
     {k:"floor3Height", floorRow:true, label:"Height of the third floor", min:2.2, max:9, step:0.05, unit:" m", zero:"as the ground floor"},
     {k:"foundation", label:"Foundation height (0: no cast plinth, the floor on the ground)", min:0, max:1.2, step:0.05, unit:" m"},
+    {k:"footing", label:"Footing depth (the foundation goes this far under the ground: nothing shows, and the ground round the house is easier to adjust)", min:0, max:1.5, step:0.05, unit:" m"},
     {k:"groundUnder", label:"Ground under the building", type:"select", options:[["auto", "Default (grass for a house, dirt for a barn)"], ["dirt", "Dirt"], ["animalMud", "Mud"], ["gravel", "Gravel"], ["sand", "Sand"], ["grass", "Grass"], ["concrete", "Concrete"], ["asphalt", "Asphalt"]]}]},
   {title:"Roof", tab:"building", detail:true, fields:[
     {k:"roofType", label:"Roof type", type:"select", options:[["gable","Gable"],["hip","Hip"],["flat","Flat"]]},
@@ -2251,7 +2252,7 @@ function build() {
   sectionMats = (key, sec) => { const o = MT.os[wingIdOf(key) + ":" + sec]; return o ? {...o, ...(MT.ow[key] || {})} : null; };
   G = {}; [...MATLIST, "collision"].forEach(m => G[m] = {p:[], n:[], uv:[], i:[]});
   G.curtain.c = []; G.fittings.c = []; G.fittings.s = []; fitSurf = undefined;
-  const W = p.width, D = p.depth, F = p.foundation, hs = floorsOf(p), H = totalHeight(p), top = F + H;
+  const W = p.width, D = p.depth, F = p.foundation, FT = Math.max(0, +p.footing || 0), hs = floorsOf(p), H = totalHeight(p), top = F + H;
   // two materials on the walls: where the lower one ends (none at the walls' top or above: the gables are the upper's)
   // (under a ceiling the roof's underside is never seen from inside: a soffit, not raw boards)
   boardsFrom = hollow && !ceilingC ? top + 0.05 : Infinity;
@@ -2545,7 +2546,7 @@ function build() {
     if (s1 < Lm - 0.2) post([s1, 0], [0, c], [0, c]);
     const a = at(s0 - PLINTH_OUT, PLINTH_OUT), b = at(s1 + PLINTH_OUT, wd + PLINTH_OUT);
     // (the plinth starts where the house's ends: tops in one plane would flicker where they overlap)
-    if (F > 0.01) abox("foundation", [a[0], 0, a[2]], [b[0], F, b[2]]);
+    if (F > 0.01 || FT > 0.01) abox("foundation", [a[0], -FT, a[2]], [b[0], F > 0.01 ? F : 0, b[2]]);
     const a2 = at(s0, 0), b2 = at(s1, wd);
     // (a walk-in building's wing is hollow: its floor and walls have collision below)
     if (!hollow) abox("collision", [a2[0], 0, a2[2]], [b2[0], item.topW, b2[2]]);
@@ -2614,7 +2615,7 @@ function build() {
     const x0 = sx*W/2 - 0.09, x1 = sx*W/2 + 0.09, z0 = sz*D/2 - 0.09, z1 = sz*D/2 + 0.09;
     box("trim", (a, b, c) => { const x = lerp(x0, x1, a), z = lerp(z0, z1, c); return [x, b ? roofUnder(x, z) : F, z]; }, [1,0,0], UP, [0,0,1]);
   }
-  if (F > 0.01) abox("foundation", [-W/2 - PLINTH_OUT, 0, -D/2 - PLINTH_OUT], [W/2 + PLINTH_OUT, F, D/2 + PLINTH_OUT]);
+  if (F > 0.01 || FT > 0.01) abox("foundation", [-W/2 - PLINTH_OUT, -FT, -D/2 - PLINTH_OUT], [W/2 + PLINTH_OUT, F > 0.01 ? F : 0, D/2 + PLINTH_OUT]);
   WINGS.forEach(item => { usePart(item.wing.id); buildWingBody(item); usePart(0); });
   if (!hollow) abox("collision", [-W/2, 0, -D/2], [W/2, top, D/2]);
   else {
