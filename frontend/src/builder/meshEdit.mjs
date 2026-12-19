@@ -9,10 +9,10 @@ const copy = m => ({v: [...m.v], f: m.f.map(f => ({id: f.id, v: [...f.v]})), nex
 const ekey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 const room = (m, verts, faces) => m.v.length / 3 + verts <= MAX_VERTICES && m.f.length + faces <= MAX_FACES;
 
-/** The vertices vids moved by d. */
-export function moveVertices(m, vids, d) {
+/** The vertices vids moved by d (weights: a Map from a vertex to how much of d it gets, for a soft selection; default all of it). */
+export function moveVertices(m, vids, d, weights = null) {
   const out = copy(m);
-  for (const i of vids) for (let k = 0; k < 3; k++) out.v[i * 3 + k] += d[k];
+  for (const i of vids) { const w = weights ? weights.get(i) ?? 1 : 1; for (let k = 0; k < 3; k++) out.v[i * 3 + k] += d[k] * w; }
   return cleanMesh(out);
 }
 
@@ -371,21 +371,22 @@ const middleOf = (m, vids) => mul(vids.reduce((s, i) => add(s, at(m, i)), [0, 0,
 const valid = (m, vids) => [...new Set(vids.filter(v => Number.isInteger(v) && v >= 0 && v < m.v.length / 3))];
 
 /** The vertices vids scaled about `centre` (default: their own middle) by `s`: one number for all axes, or [sx, sy, sz] (the mesh's own axes). */
-export function scaleVertices(m, vids, s, centre) {
+export function scaleVertices(m, vids, s, centre, weights = null) {
   const ids = valid(m, vids), k = Array.isArray(s) ? s : [s, s, s];
   if (!ids.length) return m;
   const c = centre || middleOf(m, ids), out = copy(m);
-  for (const i of ids) for (let a = 0; a < 3; a++) out.v[i * 3 + a] = c[a] + (m.v[i * 3 + a] - c[a]) * k[a];
+  for (const i of ids) { const w = weights ? weights.get(i) ?? 1 : 1; for (let a = 0; a < 3; a++) out.v[i * 3 + a] = c[a] + (m.v[i * 3 + a] - c[a]) * (1 + (k[a] - 1) * w); }
   return cleanMesh(out);
 }
 
 /** The vertices vids turned `degrees` (right-handed) about an axis through `centre` (default: their own middle): 0, 1 or 2 for the mesh's own x, y or z, or a direction [x, y, z] in the mesh's frame. */
-export function rotateVertices(m, vids, axis, degrees, centre) {
+export function rotateVertices(m, vids, axis, degrees, centre, weights = null) {
   const ids = valid(m, vids), k = Array.isArray(axis) ? norm(axis) : [0, 1, 2].includes(axis) ? [0, 1, 2].map(i => (i === axis ? 1 : 0)) : [0, 0, 0];
   if (!ids.length || !dot(k, k)) return m;
-  const c = centre || middleOf(m, ids), out = copy(m), r = degrees * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+  const c = centre || middleOf(m, ids), out = copy(m);
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  for (const i of ids) {   // (Rodrigues)
+  for (const i of ids) {   // (Rodrigues; a vertex of a soft selection turns by its share of the angle)
+    const r = degrees * (weights ? weights.get(i) ?? 1 : 1) * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
     const v = sub(at(m, i), c), kv = cross(k, v), along = dot(k, v) * (1 - cs);
     for (let a = 0; a < 3; a++) out.v[i * 3 + a] = c[a] + v[a] * cs + kv[a] * sn + k[a] * along;
   }
@@ -393,11 +394,11 @@ export function rotateVertices(m, vids, axis, degrees, centre) {
 }
 
 /** The vertices vids stretched by `k` along the direction `dir` ([x, y, z] in the mesh's frame) about `centre` (default: their own middle); the other directions stay. */
-export function scaleAlong(m, vids, dir, k, centre) {
+export function scaleAlong(m, vids, dir, k, centre, weights = null) {
   const ids = valid(m, vids), d = norm(dir);
   if (!ids.length || !dot(d, d)) return m;
   const c = centre || middleOf(m, ids), out = copy(m);
-  for (const i of ids) { const v = sub(at(m, i), c), g = (k - 1) * dot(v, d); for (let a = 0; a < 3; a++) out.v[i * 3 + a] = c[a] + v[a] + d[a] * g; }
+  for (const i of ids) { const v = sub(at(m, i), c), g = (k - 1) * (weights ? weights.get(i) ?? 1 : 1) * dot(v, d); for (let a = 0; a < 3; a++) out.v[i * 3 + a] = c[a] + v[a] + d[a] * g; }
   return cleanMesh(out);
 }
 
@@ -581,4 +582,53 @@ export function bridgeFaces(m, fids, {segments = 1} = {}) {
     out.f.push({id, v: [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]]}); made[id] = A.id;   // (along the first ring's own edge, so the new face runs it as the face did: the neighbours run it the other way)
   }
   return {mesh: cleanMesh(out), made};
+}
+
+/* ---------- Soft selection ---------- */
+/** How much of a move, turn or stretch a vertex `d` metres from the chosen ones gets when the soft selection reaches `radius` metres: 1 on the spot, 0 at the radius and beyond, a smooth curve between (0.5 half way). */
+export function softWeight(d, radius) {
+  if (!(radius > 0)) return d <= 0 ? 1 : 0;
+  return d >= radius ? 0 : 0.5 * (1 + Math.cos(Math.PI * d / radius));
+}
+/** The middle of some vertices. */
+export const vertexMiddle = (m, vids) => middleOf(m, valid(m, vids));
+
+/** The soft selection of the chosen vertices vids: {ids: the chosen and every vertex within `radius` of one, weights: Map from each to its share (1 for a chosen one)}. */
+export function softSelection(m, vids, radius) {
+  const chosen = valid(m, vids), weights = new Map(chosen.map(i => [i, 1]));
+  if (radius > 0 && chosen.length) {
+    const n = m.v.length / 3, near = chosen.map(i => at(m, i));
+    for (let i = 0; i < n; i++) {
+      if (weights.has(i)) continue;
+      const p = at(m, i); let d = Infinity;
+      for (const q of near) d = Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+      const w = softWeight(d, radius);
+      if (w > 0) weights.set(i, w);
+    }
+  }
+  return {ids: [...weights.keys()], weights};
+}
+/** moveVertices with a soft selection (radius 0: the plain move). */
+export function softMove(m, vids, d, radius) {
+  if (!(radius > 0)) return moveVertices(m, vids, d);
+  const s = softSelection(m, vids, radius);
+  return moveVertices(m, s.ids, d, s.weights);
+}
+/** scaleVertices with a soft selection: about the middle of the chosen vertices (or `centre`). */
+export function softScale(m, vids, scale, radius, centre) {
+  if (!(radius > 0)) return scaleVertices(m, vids, scale, centre);
+  const s = softSelection(m, vids, radius);
+  return scaleVertices(m, s.ids, scale, centre || vertexMiddle(m, vids), s.weights);
+}
+/** rotateVertices with a soft selection. */
+export function softRotate(m, vids, axis, degrees, radius, centre) {
+  if (!(radius > 0)) return rotateVertices(m, vids, axis, degrees, centre);
+  const s = softSelection(m, vids, radius);
+  return rotateVertices(m, s.ids, axis, degrees, centre || vertexMiddle(m, vids), s.weights);
+}
+/** scaleAlong with a soft selection. */
+export function softScaleAlong(m, vids, dir, k, radius, centre) {
+  if (!(radius > 0)) return scaleAlong(m, vids, dir, k, centre);
+  const s = softSelection(m, vids, radius);
+  return scaleAlong(m, s.ids, dir, k, centre || vertexMiddle(m, vids), s.weights);
 }
