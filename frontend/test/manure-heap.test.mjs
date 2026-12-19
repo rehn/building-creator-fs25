@@ -15,9 +15,9 @@ const p = settingsFor({width: 14, depth: 8, foundation: 0.3});
 const heap = (extra = []) => [...addGroup([], "manureheap", p, [20, 10]), ...extra];
 const make = async (objects, more = {}) => { const r = await makeModPackage({name: "Stack", posts, objects, ...more}); return {...r, xml: text(r.files.get("house.xml")), i3d: text(r.files.get("house.i3d"))}; };
 
-test("the heap is a function in the registry: Storage, the game's manureHeap, one object type", () => {
+test("the heap is a function in the registry: Storage, the game's manureHeap, four object types", () => {
   const f = FUNCTIONS.find(x => x.id === "manureheap");
-  assert.deepEqual({name: f.name, category: f.category, gameType: f.gameType, types: f.types}, {name: "Manure heap", category: "storage", gameType: "manureHeap", types: ["heap"]});
+  assert.deepEqual({name: f.name, category: f.category, gameType: f.gameType, types: f.types}, {name: "Manure heap", category: "storage", gameType: "manureHeap", types: ["heap", "heaptip", "heapload", "heapinfo"]});
   assert.ok(OBJECT_TYPES.heap.name && OBJECT_TYPES.heap.hint && OBJECT_TYPES.heap.size.length === 3);
   assert.ok(GROUPS.some(g => g.id === "manureheap" && g.category === "storage"));
   assert.ok(PLACEABLE_TYPES.some(t => t.id === "manureheap" && t.gameType === "manureHeap"));
@@ -75,9 +75,10 @@ test("the capacity follows the size: the same at 9.6 x 14.6 x 3.2, double for do
 });
 
 test("the heap turns with its object: its nodes are put in a turned group", async () => {
-  const o = heap()[0];
-  const {i3d} = await make(setObjectOf([o], o.id, {turn: 90}));
-  assert.ok(i3d.includes('name="manureHeapTurn"'));
+  const all = heap(), o = all[0];
+  const {i3d} = await make(setObjectOf(all, o.id, {turn: 90}));
+  assert.ok(i3d.includes('name="heapBodyTurn"'), "the body turns with the heap");
+  assert.ok(!i3d.includes('name="heapTipTurn"'), "the tip area has its own turn");
 });
 
 test("the heap makes the ground it needs on the loading side too (the clear and level areas reach past the box)", async () => {
