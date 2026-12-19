@@ -3,6 +3,7 @@
 // in the details panel, the 3D view filling the rest (docs/PLAN_BUILDER.md).
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_VERTICES as MAX_MESH_VERTICES, MAX_FACES as MAX_MESH_FACES } from "./mesh.mjs";
+import { addPartOnFace, faceFrame } from "./attach.mjs";
 import { addPlane, setFacesMaterial, layoutFaceUvs, setFaceUv, toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
@@ -69,7 +70,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<BuilderView | null>(null);
   // the faces chosen for a material (the Faces card, a click in the Material view, shift or ctrl adds): one is the face the card edits, several are given a material and a uv layout together
-  const [faceSel, setFaceSel] = useState<string[]>([]), [weatherKind, setWeatherKind] = useState(WEATHER_TEXTURES[0].kind);
+  const [faceSel, setFaceSel] = useState<string[]>([]), [weatherKind, setWeatherKind] = useState(WEATHER_TEXTURES[0].kind), [attachShape, setAttachShape] = useState<"pipe" | "bend" | "cylinder" | "cone" | "box">("pipe");
   const face = faceSel.length === 1 ? faceSel[0] : null;
   const setFace = (f: string | null) => setFaceSel(f === null ? [] : [f]);
   // what a click in the view does: "object" chooses a part and a drag moves it, "material" chooses a face of a part
@@ -779,6 +780,14 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <button type="button" aria-pressed={faceSel.length === partFaces(part).length} title={t("Choose every face of the part")} onClick={() => { setMode("material"); setFaceSel(faceSel.length === partFaces(part).length ? [] : partFaces(part).map(f => f.id)); }}>{t("All faces")}</button>
               </div>
               <p className="hint">{t("Shift or ctrl adds faces to the choice, in the list or in the view (Material).")}</p>
+              {face && faceFrame(part, face) && (
+                <div className="meshop">
+                  <select aria-label={t("Part to put on this face")} value={attachShape} onChange={e => setAttachShape(e.target.value as typeof attachShape)}>
+                    <option value="pipe">{t("Pipe")}</option><option value="bend">{t("Bent pipe")}</option><option value="cylinder">{t("Cylinder")}</option><option value="cone">{t("Cone")}</option><option value="box">{t("Box")}</option>
+                  </select>
+                  <button type="button" title={t("Put a new part on this flat face: its base in the middle of the face, pointing straight out of it, as wide as the pipe it grows from. The end of a pipe takes the next pipe")} onClick={() => { const r = addPartOnFace(model, part.id, face, attachShape); if (r.id !== null) { change(r.model); setChosen(r.id); setFace(null); } }}>{t("Put on this face")}</button>
+                </div>
+              )}
               {face && part.shape === "box" && (
                 <div className="meshop">
                   <select aria-label={t("Weathering")} value={weatherKind} onChange={e => setWeatherKind(e.target.value)}>
