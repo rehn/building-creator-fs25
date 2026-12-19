@@ -450,3 +450,54 @@ export function facesDirection(m, fids) {
   const l = Math.hypot(...sum);
   return l > 1e-9 ? sum.map(x => x / l) : null;
 }
+
+/**
+ * Recalculate normals: the faces made to agree (two faces that share an edge run it in opposite ways) and to face out, each separate piece of the mesh for itself. A closed piece faces out when its volume
+ * is positive; an open one (a box without its lid) when its faces point away from its middle. fids: only the pieces that one of those faces is in (null: all of them). inward: face to the middle instead
+ * (a room seen from inside). An edge that more than two faces share does not join pieces. Faces keep their ids and the vertices are not touched; a face that is turned has its corners in the other order.
+ */
+export function recalcNormals(m, fids = null, {inward = false} = {}) {
+  const out = copy(m), faces = out.f, nf = faces.length;
+  if (!nf) return out;
+  const edges = new Map();   // (undirected edge -> [{f: face index, a, b}])
+  faces.forEach((f, i) => f.v.forEach((a, k) => { const b = f.v[(k + 1) % f.v.length], key = ekey(a, b); if (!edges.has(key)) edges.set(key, []); edges.get(key).push({f: i, a, b}); }));
+  const flip = new Array(nf).fill(false), piece = new Array(nf).fill(-1), pieces = [];
+  for (let s0 = 0; s0 < nf; s0++) {
+    if (piece[s0] >= 0) continue;
+    const id = pieces.length, list = [s0], queue = [s0]; piece[s0] = id;
+    while (queue.length) {
+      const i = queue.shift();
+      faces[i].v.forEach((a, k) => {
+        const b = faces[i].v[(k + 1) % faces[i].v.length], users = edges.get(ekey(a, b));
+        if (users.length !== 2) return;   // (an open edge or one that more than two faces share: not a join)
+        const other = users.find(u => u.f !== i);
+        if (!other || piece[other.f] >= 0) return;
+        const mineForward = !flip[i];   // (does face i run the edge a -> b as it stands now: it is stored that way, so unless it is turned)
+        const theirsForward = other.a === a;   // (the neighbour as it is stored, not turned yet)
+        flip[other.f] = mineForward === theirsForward;   // (they must run it in opposite ways: if they agree the neighbour is turned)
+        piece[other.f] = id; list.push(other.f); queue.push(other.f);
+      });
+    }
+    pieces.push(list);
+  }
+  const want = fids ? new Set(fids) : null;
+  for (const list of pieces) {
+    if (want && !list.some(i => want.has(faces[i].id))) { for (const i of list) flip[i] = false; continue; }   // (a piece that is not asked for is left as it is, also in how its faces agree)
+    const cyc = i => (flip[i] ? [...faces[i].v].reverse() : faces[i].v), used = new Set(list.flatMap(i => cyc(i)));
+    const closed = list.every(i => faces[i].v.every((a, k) => edges.get(ekey(a, faces[i].v[(k + 1) % faces[i].v.length])).length === 2));
+    // which side is out: a closed piece by its volume (the sum of v0 . (v1 x v2) over the triangles of its faces), an open one by where its faces point
+    const mid = [0, 0, 0]; for (const v of used) for (let k = 0; k < 3; k++) mid[k] += m.v[v * 3 + k] / used.size;
+    let vol = 0, away = 0;
+    for (const i of list) {
+      const c = cyc(i), p = c.map(v => at(m, v));
+      for (let k = 1; k < c.length - 1; k++) { const a = p[0], b = p[k], d = p[k + 1]; vol += (a[0] * (b[1] * d[2] - b[2] * d[1]) + a[1] * (b[2] * d[0] - b[0] * d[2]) + a[2] * (b[0] * d[1] - b[1] * d[0])) / 6; }
+      const n = [0, 0, 0]; p.forEach((q, k) => { const r = p[(k + 1) % p.length]; n[0] += (q[1] - r[1]) * (q[2] + r[2]); n[1] += (q[2] - r[2]) * (q[0] + r[0]); n[2] += (q[0] - r[0]) * (q[1] + r[1]); });
+      const centre = p.reduce((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length, s[2] + q[2] / p.length], [0, 0, 0]);
+      away += dot(n, sub(centre, mid));
+    }
+    const outward = closed ? vol > 0 : away > 0, turn = inward ? outward : !outward;
+    for (const i of list) flip[i] = turn ? !flip[i] : flip[i];
+  }
+  faces.forEach((f, i) => { if (flip[i]) f.v.reverse(); });
+  return out;
+}
