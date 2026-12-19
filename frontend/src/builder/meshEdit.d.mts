@@ -20,3 +20,5 @@ export function fillHoles(m: Mesh, vertices?: number[] | null): MeshResult;
 export function mirrorMesh(m: Mesh, axis: 0 | 1 | 2, side?: 1 | -1, eps?: number): MeshResult;
 export function facesDirection(m: Mesh, faces: number[]): number[] | null;
 export function recalcNormals(m: Mesh, faces?: number[] | null, opts?: { inward?: boolean }): Mesh;
+export function dissolveEdges(m: Mesh, edges: number[]): Mesh;
+export function mergeFaces(m: Mesh, faces: number[]): Mesh;

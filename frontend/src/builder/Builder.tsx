@@ -10,7 +10,7 @@ import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
 import { meshFromObj } from "./objMesh.mjs";
 import { weatherProfiles } from "./weatherMask.mjs";
-import { recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -695,6 +695,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                       <button type="button" aria-pressed={edgeHandle === "slide"} title={t("One arrow that slides a loop of edges (after a loop cut) along the faces")} onClick={() => setEdgeHandle("slide")}>{t("Slide a loop")}</button>
                       <button type="button" aria-pressed={edgeHandle === "axes"} title={t("The three arrows of the axes")} onClick={() => setEdgeHandle("axes")}>{t("Move on axes")}</button>
                     </div>
+                    <div className="row"><button type="button" disabled={!meshSel.length} title={t("Take the chosen edges away: the two faces on each side of one become a face. A point left on a straight edge goes too")} onClick={() => meshOp(m => dissolveEdges(m, meshSel), false)}>{t("Dissolve edges")}</button></div>
                     <div className="meshop">
                     <label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label>
                     <label className="field" title={t("One segment is flat, more are round")}>{t("Segments")} <input type="number" step={1} min={1} max={16} value={bevelSeg} onChange={e => setBevelSeg(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label>
@@ -715,6 +716,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                     <div className="row">
                       <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => subdivideFaces(m, meshSel))}>{t("Subdivide")}</button>
                       <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => flipFaces(m, meshSel))}>{t("Flip")}</button>
+                      <button type="button" disabled={meshSel.length < 2} title={t("Make the chosen faces that touch one face each, by taking away the edges between them")} onClick={() => meshOp(m => mergeFaces(m, meshSel), false)}>{t("Merge faces")}</button>
                     </div>
                   </>
                 ) : (

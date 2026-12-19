@@ -501,3 +501,54 @@ export function recalcNormals(m, fids = null, {inward = false} = {}) {
   faces.forEach((f, i) => { if (flip[i]) f.v.reverse(); });
   return out;
 }
+
+/* ---------- Dissolve edges, merge faces ---------- */
+const runs = (f, a, b) => f.v.some((x, k) => x === a && f.v[(k + 1) % f.v.length] === b);   // (does the face run the edge a -> b)
+const crossOf = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/**
+ * The faces on the two sides of the edge a-b made one (in out, changed in place): the corners of one, then the corners of the other, the edge gone. The merged face keeps the lower id. A vertex of the edge
+ * that is left in that one face only, on a straight line between its neighbours, goes too. Nothing for an edge that is not shared by exactly two faces, or when the face would touch itself or get too many corners.
+ */
+function dissolveOne(out, a, b) {
+  const using = out.f.filter(f => runs(f, a, b) || runs(f, b, a)), A = using.find(f => runs(f, a, b)), B = using.find(f => runs(f, b, a));
+  if (using.length !== 2 || !A || !B || A === B) return false;
+  const rot = (v, from) => { const k = v.indexOf(from); return [...v.slice(k), ...v.slice(0, k)]; };
+  const pa = rot(A.v, b), pb = rot(B.v, a), merged = [...pa, ...pb.slice(1, -1)];   // (A from b round to a, then B from a round to just before b)
+  if (new Set(merged).size !== merged.length || merged.length > MAX_FACE_SIDES) return false;
+  const keep = A.id < B.id ? A : B, drop = keep === A ? B : A;
+  keep.v = merged; out.f.splice(out.f.indexOf(drop), 1);
+  for (const v of [a, b]) {
+    if (keep.v.length <= 3 || out.f.filter(f => f.v.includes(v)).length !== 1) continue;
+    const k = keep.v.indexOf(v), n = keep.v.length, p = at(out, keep.v[(k + n - 1) % n]), q = at(out, keep.v[(k + 1) % n]), c = at(out, v), u = sub(c, p), w = sub(q, c);
+    if (Math.hypot(...crossOf(u, w)) <= 1e-4 * Math.hypot(...u) * Math.hypot(...w) && dot(u, w) > 0) keep.v.splice(k, 1);
+  }
+  return true;
+}
+const tidy = out => deleteFaces(cleanMesh(out), []);   // (the vertices nothing uses any more go, the others are numbered again)
+
+/** The edges eids (numbers from edgeId) dissolved: the two faces of each become one. -> the mesh (the same one when nothing could be done). The vertices are numbered again, so a choice of vertices does not hold. */
+export function dissolveEdges(m, eids) {
+  const out = copy(m);
+  let any = false;
+  for (const e of new Set(eids)) { const [a, b] = edgeEnds(e); if (dissolveOne(out, a, b)) any = true; }
+  return any ? tidy(out) : m;
+}
+
+/** The faces fids that touch merged: all the edges between two chosen faces dissolved, so every group of chosen faces that join is one face. -> the mesh (the same one when nothing could be done). */
+export function mergeFaces(m, fids) {
+  const out = copy(m), set = new Set(fids);
+  let any = false, again = true;
+  while (again) {
+    again = false;
+    for (const f of out.f) {
+      if (!set.has(f.id)) continue;
+      for (let k = 0; k < f.v.length && !again; k++) {
+        const a = f.v[k], b = f.v[(k + 1) % f.v.length], other = out.f.find(g => g !== f && set.has(g.id) && runs(g, b, a));
+        if (other && dissolveOne(out, a, b)) { again = true; any = true; }
+      }
+      if (again) break;
+    }
+  }
+  return any ? tidy(out) : m;
+}
