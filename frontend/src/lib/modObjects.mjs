@@ -155,7 +155,9 @@ export function setObjectOf(objects, objectId, patch) {
     if (!next.y) delete next.y;   // (0 is how an object on the ground is kept)
     for (const k of ["inset", "lo", "hi"]) if (patch[k] !== undefined) { if (patch[k] === null || patch[k] === "") delete next[k]; else if (Number.isFinite(+patch[k])) next[k] = round(clampTo(+patch[k], k === "inset" ? [0, 20] : [0, 30])); }   // (a tank's liquid plane)
     if (patch.cap !== undefined) { if (+patch.cap > 0) next.cap = Math.min(100000000, Math.round(+patch.cap)); else delete next.cap; }
-    if (patch.plane !== undefined) { if (patch.plane === "square") next.plane = "square"; else delete next.plane; }
+    if (patch.plane !== undefined) { if (patch.plane === "square" || patch.plane === "polygon") next.plane = patch.plane; else delete next.plane; }
+    if (patch.sides !== undefined && Number.isFinite(+patch.sides)) next.sides = Math.max(3, Math.min(64, Math.round(+patch.sides)));
+    if (patch.pturn !== undefined && Number.isFinite(+patch.pturn)) { const v = round(((+patch.pturn % 360) + 360) % 360); if (v) next.pturn = v; else delete next.pturn; }   // (a polygon plane: where its first corner is, degrees from +x)
     if (patch.info !== undefined) { if (patch.info) next.info = true; else delete next.info; }
     if (patch.look !== undefined) { if (patch.look) next.look = String(patch.look); else delete next.look; }   // (a heap: the id of the post it looks like; none is the built-in bunker)
     return next;

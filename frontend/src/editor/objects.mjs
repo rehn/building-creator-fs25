@@ -123,7 +123,7 @@ function cleanBox(o) {
   const given = k => o[k] !== null && o[k] !== undefined && o[k] !== "" && Number.isFinite(+o[k]);
   const tankSet = o.type !== "tank" ? {} : {
     ...(given("inset") ? {inset: round(clamp(+o.inset, [0, 20]))} : {}), ...(given("lo") ? {lo: round(clamp(+o.lo, [0, 30]))} : {}), ...(given("hi") ? {hi: round(clamp(+o.hi, [0, 30]))} : {}),
-    ...(o.plane === "square" ? {plane: "square"} : {}), ...(+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {}), ...(o.info ? {info: true} : {})};
+    ...(o.plane === "square" ? {plane: "square"} : o.plane === "polygon" ? {plane: "polygon", sides: Math.max(3, Math.min(64, Math.round(num(o.sides, 12)))), ...(num(o.pturn, 0) ? {pturn: round(((num(o.pturn, 0) % 360) + 360) % 360)} : {})} : {}), ...(+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {}), ...(o.info ? {info: true} : {})};
   return {type: o.type, ...look, ...postLook, ...tankSet, ...(turn ? {turn} : {}), x: round(clamp(num(o.x, 0), L.x)), z: round(clamp(num(o.z, 0), L.z)), ...(y ? {y} : {}),
     w: round(clamp(num(o.w, def[0]), L.w)), d: round(clamp(num(o.d, def[1]), L.d)), h: round(clamp(num(o.h, def[2]), L.h)),
     ix: round(clamp(num(o.ix, 0), L.ix)), iz: round(clamp(num(o.iz, 0), L.iz))};

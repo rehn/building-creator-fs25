@@ -687,10 +687,15 @@ export default function ModPage() {
                   <h4 className="sub">{t("Liquid plane")}</h4>
                   <p className="hint">{t("The surface the game raises and lowers with the stock. Put it inside your prop: how far in from the box's sides it stops, and the lowest and highest level up from the box's bottom.")}</p>
                   <label className="stack">{t("Plane shape")}
-                    <select value={object.plane === "square" ? "square" : "round"} onChange={e => changeObjects(setObjectOf(objects, object.id, { plane: e.target.value }))} disabled={busy}>
-                      <option value="round">{t("Round")}</option><option value="square">{t("Rectangle")}</option>
+                    <select value={object.plane === "square" || object.plane === "polygon" ? object.plane : "round"} onChange={e => changeObjects(setObjectOf(objects, object.id, { plane: e.target.value }))} disabled={busy}>
+                      <option value="round">{t("Round")}</option><option value="square">{t("Rectangle")}</option><option value="polygon">{t("Polygon")}</option>
                     </select>
                   </label>
+                  {object.plane === "polygon" && <RangeField key={`${object.id}:sides`} label={t("Sides")} value={object.sides ?? 12} min={3} max={32} step={1} unit="" hardMin={3} hardMax={64}
+                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { sides: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { sides: v }))} disabled={busy} />}
+                  {object.plane === "polygon" && <RangeField key={`${object.id}:pturn`} label={t("Turn of the plane")} value={object.pturn ?? 0} min={0} max={360} step={1} unit="°" hardMin={0} hardMax={360}
+                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { pturn: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { pturn: v }))} disabled={busy} />}
+                  {object.plane === "polygon" && <p className="hint">{t("The corners of the polygon reach the distance set by the inset: with 12 sides and a corner on the x axis the box is as wide as across the corners. Turn the plane until its corners meet your prop's.")}</p>}
                   <RangeField key={`${object.id}:inset`} label={t("Inset from the sides")} value={object.inset ?? 0.4} min={0} max={Math.max(0.5, Math.min(object.w, object.d) / 2 - 0.1)} step={0.05} unit="m" hardMin={0} hardMax={20}
                     onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { inset: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { inset: v }))} disabled={busy} />
                   <RangeField key={`${object.id}:lo`} label={t("Lowest level")} value={object.lo ?? 0.05} min={0} max={Math.max(0.1, object.h)} step={0.05} unit="m" hardMin={0} hardMax={30}

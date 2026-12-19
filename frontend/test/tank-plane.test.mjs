@@ -34,3 +34,14 @@ test("an info box adds the trigger, the infoTrigger element and the mod's own ty
   assert.match(on.xml, /<infoTrigger triggerNode="tankInfoTrigger"\/>/); assert.ok(on.i3d.includes('name="tankInfoTrigger"'));
   assert.doesNotMatch(on.xml, /<placeable type="siloExtension">/); assert.match(on.mod, /specialization name="infoTrigger"/); assert.match(on.mod, /specialization name="siloExtension"/);
 });
+
+test("a polygon plane (a 12-sided well): the corners reach the radius, turned as set; the export has that many corners", async () => {
+  const { discMesh } = await import("../src/editor/functions/liquidmanure.mjs");
+  const [o] = tank(), [s] = setObjectOf([o], o.id, {plane: "polygon", sides: 12, pturn: 15}), pl = planeOf(s);
+  assert.deepEqual([pl.sides, pl.turn, pl.square], [12, 15, false]);
+  const m = discMesh(5, 5, 4, 12, 15);
+  assert.equal(m.p.length / 3, 13);   // the middle and the 12 corners
+  const [x, , z] = m.p.slice(3, 6); assert.ok(Math.abs(Math.hypot(x, z) - 5) < 1e-2); assert.ok(Math.abs(Math.atan2(z, x) * 180 / Math.PI - 15) < 0.1);
+  assert.equal(planeOf(o).sides, 32);   // (the round plane is as before)
+  assert.equal(levels((await make([s])).xml).length, 2);
+});
