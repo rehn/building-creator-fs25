@@ -1544,8 +1544,10 @@ function floorCardHtml() {
     if (wvFloor >= n && !attic) return `<div class="wincard"><h3 class="sub">${title}</h3><p class="hint keep">This section has no such floor: what is listed here is hidden.</p></div>`;
     if (attic) return `<div class="wincard"><h3 class="sub">${title}</h3><div id="floorFieldHost"></div>${walls}</div>`;
     const total = sc.hs.reduce((a, b) => a + b, 0), below = sc.hs.slice(0, wvFloor).reduce((a, b) => a + b, 0), hi = total - below - (n - 1 - wvFloor) * 2.3;
+    const bld = wvPart ? null : floorHeightsOf(p), lowerB = bld ? bld.slice(0, -1).reduce((a, b) => a + b, 0) : 0, totalB = bld ? lowerB + bld[bld.length - 1] : 0;
+    const whole = bld ? `<div class="field"><div class="fl"><label for="fl-bh">Height of the whole building</label><output id="fl-bh-o">${fmt(totalB)} m</output></div><input type="range" id="fl-bh" min="${(lowerB + 2.3).toFixed(2)}" max="${(lowerB + (bld.length === 1 ? 12 : 9)).toFixed(2)}" step="0.05" value="${totalB.toFixed(2)}"></div><p class="hint">Every section is this high. The top floor takes what the floors below it leave.</p>` : "";
     const own = wvFloor === n - 1
-      ? `<p class="hint">Height ${fmt(sc.hs[wvFloor])} m: ${n > 1 ? "the top floor is what is left of the section's " + fmt(total) + " m, so it follows the floors below it. Change one of them." : "the section's whole height, " + fmt(total) + " m. It follows the building's height."}</p>`
+      ? whole + `<p class="hint">Height ${fmt(sc.hs[wvFloor])} m: ${n > 1 ? "the top floor is what is left of the section's " + fmt(total) + " m, so it follows the floors below it. Change one of them." : "the section's whole height, " + fmt(total) + " m. It follows the building's height."}</p>`
       : `<div class="field"><div class="fl"><label for="fl-sh">Height of this floor</label><output id="fl-sh-o">${fmt(sc.hs[wvFloor])} m</output></div><input type="range" id="fl-sh" min="2.3" max="${Math.max(2.3, hi).toFixed(2)}" step="0.05" value="${sc.hs[wvFloor].toFixed(2)}"></div><p class="hint">The floor above it takes the difference, then the next one up: the lowest floors decide.</p>`;
     return `<div class="wincard"><h3 class="sub">${title}</h3>${own}${walls}</div>`;
   }
@@ -1599,6 +1601,18 @@ function bindFloorLook(host, wid, sec, again) {
 }
 /** Puts the settings row of the chosen floor in its card (the main building's: the rows of the schema; a part's have their own slider). */
 function bindFloorCard() {
+  const bh = $("fl-bh");
+  if (bh) {
+    // the building's whole height: the top floor of the building takes what the floors below it leave (floorHeight, floor2Height or floor3Height)
+    bh.oninput = () => {
+      const base = floorHeightsOf(p), n = base.length, lower = base.slice(0, -1).reduce((a, b) => a + b, 0), key = FLOOR_KEYS[n - 1];
+      p[key] = +Math.max(key === "floorHeight" ? 2.3 : 2.2, +bh.value - lower).toFixed(2);
+      if (inputs[key]) inputs[key].value = p[key];
+      $("fl-bh-o").textContent = +(lower + p[key]).toFixed(2) + " m";
+      syncOutputs(); persist(); rebuild(false); renderTreeNav();
+    };
+    bh.onchange = () => renderTreeUI();
+  }
   const sl = $("fl-sh");
   if (sl) {
     // a floor of a section: setting it moves the floors above (setSectionFloorHeight); the card keeps its slider while it is dragged, the tree is drawn again
