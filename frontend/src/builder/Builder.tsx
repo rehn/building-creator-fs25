@@ -16,7 +16,7 @@ import { CG_MATERIALS, cgTextureId, parseCgTextureId } from "./cgMaterials.mjs";
 import { addWeatheringOverlay } from "./weatherPart.mjs";
 import { SURFACE_TEXTURES, CUTOUT_TEXTURES, WEATHER_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextureMeters } from "./surfaceTextures.mjs";
 import { MaterialPreview } from "./MaterialPreview";
-import { UvWindow } from "./UvWindow";
+import { UvWindow, UvPreview } from "./UvWindow";
 import { RangeField } from "@/components/RangeField";
 import { TreeRow } from "@/components/TreeRow";
 import { usePanelSizes } from "@/components/usePanelSizes";
@@ -764,24 +764,6 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <button type="button" aria-pressed={faceSel.length === partFaces(part).length} title={t("Choose every face of the part")} onClick={() => { setMode("material"); setFaceSel(faceSel.length === partFaces(part).length ? [] : partFaces(part).map(f => f.id)); }}>{t("All faces")}</button>
               </div>
               <p className="hint">{t("Shift or ctrl adds faces to the choice, in the list or in the view (Material).")}</p>
-              {faceSel.length > 1 && (() => {
-                const mats = faceSel.map(f => part.faces[f] ?? ""), common = mats.every(x => x === mats[0]) ? mats[0] : null;
-                return (
-                  <label className="field">{t("Material of the {n} chosen faces", { n: faceSel.length })}
-                    <select value={common === null ? "mixed" : common} onChange={e => change(setFacesMaterial(model, part.id, faceSel, e.target.value === "" ? null : Number(e.target.value)))}>
-                      {common === null && <option value="mixed" disabled>{t("Different materials")}</option>}
-                      <option value="">{t("The part’s colour")}</option>
-                      {model.materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                    </select>
-                  </label>
-                );
-              })()}
-              {faceSel.some(f => { const r = model.materials.find(m => m.id === part.faces[f]); return r?.texture && !r.texture.fit; }) && (
-                <div className="row">
-                  <button type="button" title={t("Put the chosen faces that have a texture side by side on the texture, all at the same scale, like unwrapping in Blender. Edit them one by one after that")} onClick={() => change(layoutFaceUvs(model, part.id, faceSel))}>{t("Lay out the UVs side by side")}</button>
-                  <button type="button" disabled={!faceSel.some(f => part.faceUv?.[f])} title={t("Take away the uv edits of the chosen faces")} onClick={() => change(faceSel.reduce((m, f) => setFaceUv(m, part.id, f, { du: 0, dv: 0, su: 1, sv: 1, rot: 0, c: {} }), model))}>{t("Reset the UVs")}</button>
-                </div>
-              )}
               {face && part.shape === "box" && (
                 <div className="meshop">
                   <select aria-label={t("Weathering")} value={weatherKind} onChange={e => setWeatherKind(e.target.value)}>
@@ -790,26 +772,42 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   <button type="button" title={t("Add a thin part with rust, moss or dirt just outside this face: thick at the foot, thinning out upwards. Edit it like any part")} onClick={() => { const r = addWeatheringOverlay(model, part.id, face, weatherKind); if (r.id !== null) { change(r.model); setChosen(r.id); setFace(null); } }}>{t("Add weathering")}</button>
                 </div>
               )}
-              {face && (
-                <label className="field">Material of this face
-                  <select value={part.faces[face] ?? ""} onChange={e => change(setFaceMaterial(model, part.id, face, e.target.value === "" ? null : Number(e.target.value)))}>
-                    <option value="">The part’s colour</option>
-                    {model.materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  </select>
-                </label>
-              )}
-              {face && model.materials.find(m => m.id === part.faces[face])?.texture && (
-                <label className="field">Turn the texture
-                  <select value={part.faceRot[face] ?? 0} onChange={e => change(setFaceRotation(model, part.id, face, Number(e.target.value)))}>
-                    <option value={0}>Not turned</option>
-                    <option value={90}>Quarter turn</option>
-                    <option value={180}>Half turn</option>
-                    <option value={270}>Three quarters</option>
-                  </select>
-                </label>
-              )}
+              {faceSel.length > 0 && (() => {
+                const mats = faceSel.map(f => part.faces[f] ?? ""), commonMat = mats.every(x => x === mats[0]) ? mats[0] : null;
+                const texFaces = faceSel.filter(f => model.materials.find(m => m.id === part.faces[f])?.texture);
+                const rots = texFaces.map(f => part.faceRot[f] ?? 0), commonRot = rots.every(r => r === rots[0]) ? rots[0] : null;
+                return (
+                  <div className="frows">
+                    <label className="frow"><span>{t("Material")}</span>
+                      <select value={commonMat === null ? "mixed" : commonMat} onChange={e => change(setFacesMaterial(model, part.id, faceSel, e.target.value === "" ? null : Number(e.target.value)))}>
+                        {commonMat === null && <option value="mixed" disabled>{t("Different materials")}</option>}
+                        <option value="">{t("The part’s colour")}</option>
+                        {model.materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select>
+                    </label>
+                    {texFaces.length > 0 && (
+                      <label className="frow"><span>{t("Rotation")}</span>
+                        <select value={commonRot === null ? "mixed" : commonRot} onChange={e => change(texFaces.reduce((m, f) => setFaceRotation(m, part.id, f, Number(e.target.value)), model))}>
+                          {commonRot === null && <option value="mixed" disabled>{t("Different rotations")}</option>}
+                          <option value={0}>Not turned</option>
+                          <option value={90}>Quarter turn</option>
+                          <option value={180}>Half turn</option>
+                          <option value={270}>Three quarters</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                );
+              })()}
               {face && model.materials.find(m => m.id === part.faces[face])?.texture && !model.materials.find(m => m.id === part.faces[face])!.texture!.fit && (
                 <UvWindow model={model} part={part} face={face} textureId={model.materials.find(m => m.id === part.faces[face])!.texture!.id} onChange={change} />
+              )}
+              {faceSel.length > 1 && <UvPreview model={model} part={part} faces={faceSel} />}
+              {faceSel.some(f => { const r = model.materials.find(m => m.id === part.faces[f]); return r?.texture && !r.texture.fit; }) && (
+                <div className="row">
+                  <button type="button" title={t("Put the chosen faces that have a texture side by side on the texture, all at the same scale, like unwrapping in Blender. Edit them one by one after that")} onClick={() => change(layoutFaceUvs(model, part.id, faceSel))}>{t("Lay out the UVs side by side")}</button>
+                  <button type="button" disabled={!faceSel.some(f => part.faceUv?.[f])} title={t("Take away the uv edits of the chosen faces")} onClick={() => change(faceSel.reduce((m, f) => setFaceUv(m, part.id, f, { du: 0, dv: 0, su: 1, sv: 1, rot: 0, c: {} }), model))}>{t("Reset the UVs")}</button>
+                </div>
               )}
             </section>
             </>}
