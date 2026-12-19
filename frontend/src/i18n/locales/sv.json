@@ -1406,6 +1406,8 @@
   "Dirt up to (m, 0 none)": "Smuts upp till (m, 0 ingen)",
   "Moss up to (m, 0 none)": "Mossa upp till (m, 0 ingen)",
   "The game puts its own dirt and moss on the faces of this material, thick at the foot and thinning out upwards. The view shows about how it looks.": "Spelet lägger sin egen smuts och mossa på ytorna med det här materialet, tätt nedtill och glesare uppåt. Vyn visar ungefär hur det ser ut.",
+  "Rust up to (m, 0 none)": "Rost upp till (m, 0 ingen)",
+  "Dirt, moss and rust are all on this prop, and the game's shader has two layers for them: the dirt looks like rust here.": "Smuts, mossa och rost finns alla på den här propen, och spelets shader har två lager för dem: smutsen ser ut som rost här.",
   "Edit mesh": "Redigera mesh",
   "Back to {shape}": "Tillbaka till {shape}",
   "Drops the mesh edits": "Tar bort meshändringarna",

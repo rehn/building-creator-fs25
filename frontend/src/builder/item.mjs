@@ -19,7 +19,7 @@ const round = v => Math.round(v * 1000) / 1000;
 export function makeItem(model, {name = "item", width} = {}) {
   const m = sanitize(model), stem = itemStem(name);
   const atlas = exportI3dAtlas(m, {name: stem, ...(width ? {width} : {})});
-  const pictures = Object.fromEntries(Object.entries(atlasFiles(stem, !!atlas.layout.weather)).map(([k, v]) => [k, v.replace(/^textures\//, "")]));
+  const pictures = Object.fromEntries(Object.entries(atlasFiles(stem, atlas.layout.weather)).map(([k, v]) => [k, v.replace(/^textures\//, "")]));
   const i3d = flattenI3d(atlas.i3d, [...Object.values(pictures), stem + ".i3d.shapes"]);
   // the preview: every part as it stands, as triangles in an .obj (the collision is not in it)
   const obj = ["# Wavefront OBJ file", "# made by the House to i3d modeller"], min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];

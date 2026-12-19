@@ -20,15 +20,24 @@ export function weatherMask(y, along, reach, seed = 1) {
 /** How many bands the mask picture has: the bands rounded up to a power of two (the game wants a picture of 2, 4 or 8 bands to be a power of two wide). */
 export function bandCount(profiles) { let n = 1; while (n < profiles.bands.length) n *= 2; return n; }
 
-/** The bands of a project: {bands: [{dirt, moss}] (the first is the empty one), bandOf(row | null)}; null when no material row asks for dirt or moss. More pairs than MAX_BANDS: the rest get the empty band. */
+/**
+ * The bands of a project: {bands: [{dirt, moss}] (the first is the empty one), bandOf(row | null), plan}; null when no material row asks for dirt, moss or rust. dirt and moss of a band are the reaches on the
+ * game shader's two layers (mask blue, the dirt layer, and mask red, the moss layer). Rust has no layer of its own: plan says what is on each layer: {dirt: "dirt" | "rust", moss: "moss" | "rust", shared, rust}.
+ * Rust takes the dirt layer when no row has dirt, else the moss layer when no row has moss, else it shares the dirt layer (the dirt of such a prop looks like rust: shared). More pairs than MAX_BANDS: the rest get the empty band.
+ */
 export function weatherProfiles(model) {
-  const m = sanitize(model), bands = [{dirt: 0, moss: 0}], key = r => `${r.dirt}|${r.moss}`, index = new Map();
+  const m = sanitize(model), any = k => m.materials.some(r => r[k] > 0), hasDirt = any("dirt"), hasMoss = any("moss"), hasRust = any("rust");
+  if (!hasDirt && !hasMoss && !hasRust) return null;
+  const plan = {dirt: "dirt", moss: "moss", shared: false, rust: hasRust};
+  if (hasRust) { if (!hasDirt) plan.dirt = "rust"; else if (!hasMoss) plan.moss = "rust"; else { plan.dirt = "rust"; plan.shared = true; } }
+  const reach = r => ({dirt: plan.dirt === "rust" ? Math.max(r.dirt, r.rust) : r.dirt, moss: plan.moss === "rust" ? r.rust : r.moss});
+  const bands = [{dirt: 0, moss: 0}], key = r => { const q = reach(r); return `${q.dirt}|${q.moss}`; }, index = new Map();
   for (const r of m.materials) {
-    if (!(r.dirt > 0 || r.moss > 0) || index.has(key(r)) || bands.length >= MAX_BANDS) continue;
-    index.set(key(r), bands.length); bands.push({dirt: r.dirt, moss: r.moss});
+    const q = reach(r);
+    if (!(q.dirt > 0 || q.moss > 0) || index.has(key(r)) || bands.length >= MAX_BANDS) continue;
+    index.set(key(r), bands.length); bands.push(q);
   }
-  if (bands.length === 1) return null;
-  return {bands, bandOf: row => (row && index.has(key(row)) ? index.get(key(row)) : 0)};
+  return {bands, bandOf: row => (row && index.has(key(row)) ? index.get(key(row)) : 0), plan};
 }
 
 /** The box that the second uvs are measured in: {h: the highest point, len: the extent along x plus the extent along z, x0, z0: the lowest x and z}, over every part as it stands in the prop. */
@@ -84,7 +93,8 @@ export function weatherMaskPixels(profiles, bounds) {
  * dirt by the blue, as the game's shader does, and the surface gets rougher. The game's own dirt and moss pictures are not used here: this draws flat colours with a little grain, so the look is
  * about right, not the same. maskUniform: {value: the mask texture}.
  */
-export function weatherShader(shader, maskUniform) {
+export function weatherShader(shader, maskUniform, colours = {}) {
+  const vec = c => `vec3(${c.map(v => (Number.isInteger(v) ? v.toFixed(1) : String(v))).join(", ")})`, red = colours.red || [0.24, 0.36, 0.12], blue = colours.blue || [0.26, 0.2, 0.14];
   shader.uniforms.weatherMaskMap = maskUniform;
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", "#include <common>\nattribute vec2 maskUv;\nvarying vec2 vMaskUv;\nvarying vec3 vWeatherPos;")
@@ -98,8 +108,8 @@ float weatherGrain(vec3 p) { return fract(sin(dot(floor(p * 9.0), vec3(12.9898, 
     .replace("#include <map_fragment>", `#include <map_fragment>
   vec3 wm = texture2D(weatherMaskMap, vMaskUv).rgb;
   float grain = 0.8 + 0.4 * weatherGrain(vWeatherPos);
-  vec3 mossColor = vec3(0.24, 0.36, 0.12) * grain;
-  vec3 dirtColor = vec3(0.26, 0.20, 0.14) * grain;
+  vec3 mossColor = ${vec(red)} * grain;
+  vec3 dirtColor = ${vec(blue)} * grain;
   diffuseColor.rgb = mix(diffuseColor.rgb, mossColor, wm.r);
   diffuseColor.rgb = mix(diffuseColor.rgb, dirtColor, wm.b);`)
     .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
