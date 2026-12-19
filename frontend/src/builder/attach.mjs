@@ -49,7 +49,8 @@ function alignedBox(src, faceId, frame) {
   const size = faceExtents(src, faceId).map(v => Math.max(0.01, v));
   size[along] = DEPTH;
   const out = frame.normal.map((v, i) => frame.centre[i] + v * DEPTH / 2);   // (the middle of the box: half its depth out from the middle of the face)
-  return {w: size[0], h: size[1], d: size[2], rotX: src.rotX, rotY: src.rotY, rotZ: src.rotZ, middle: out};
+  const side = axes[along][0] * frame.normal[0] + axes[along][1] * frame.normal[1] + axes[along][2] * frame.normal[2] > 0 ? -1 : 1;   // (the box's side that faces the face is the one on the other side of its axis from the normal)
+  return {w: size[0], h: size[1], d: size[2], rotX: src.rotX, rotY: src.rotY, rotZ: src.rotZ, anchor: {axis: along, side}, middle: out};
 }
 
 /**
@@ -77,7 +78,7 @@ export function addPartOnFace(model, partId, faceId, shape) {
     }
   }
   const turn = eulerForUp(frame.normal), before = m.parts.length;
-  let next = addPart(m, {shape, color: src.color, ...(src.group !== undefined ? {group: src.group} : {}), ...fields, ...turn});
+  let next = addPart(m, {shape, color: src.color, ...(src.group !== undefined ? {group: src.group} : {}), ...fields, ...turn, anchor: {axis: 1, side: -1}});   // (it stands on its base)
   if (next.parts.length === before) return {model: m, id: null};
   const q = next.parts[next.parts.length - 1], R = turnMatrix(q), up = [R[0][1], R[1][1], R[2][1]];   // (the turn is about the middle, h / 2 up the part's own axis: the middle is half a height out from the face)
   next = updatePart(next, q.id, {x: frame.centre[0] + up[0] * q.h / 2, y: frame.centre[1] + up[1] * q.h / 2 - q.h / 2, z: frame.centre[2] + up[2] * q.h / 2});

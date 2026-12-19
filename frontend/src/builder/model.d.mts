@@ -16,6 +16,8 @@ export interface Part {
   faceUv: Record<string, FaceUv>;
   /** solid for players and vehicles (default true) */
   collision: boolean;
+  /** put on a face: the side of the part that stands on it (axis 0 x, 1 y, 2 z of the part, side -1 or 1); a size change keeps that side where it is */
+  anchor?: { axis: 0 | 1 | 2; side: -1 | 1 };
   /** the id of the group (folder) it is in; none: in no group */
   group?: number;
   hidden?: boolean;
