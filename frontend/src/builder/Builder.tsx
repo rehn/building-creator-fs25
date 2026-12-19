@@ -714,11 +714,20 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   <button type="button" aria-pressed={edit.kind === "edge"} onClick={() => setKind("edge")}>{t("Edges")}</button>
                   <button type="button" aria-pressed={edit.kind === "face"} onClick={() => setKind("face")}>{t("Faces")}</button>
                 </div>
+                <details className="mgroup" open>
+                <summary>{t("Selection")}</summary>
                 <p className="hint">{t("Chosen: {n}. Click to choose, shift or ctrl adds, shift or ctrl and a rectangle takes several, drag an arrow to move the choice.", { n: meshSel.length })}</p>
                 <div className="row">
                   <button type="button" onClick={meshAll}>{t("Choose all")}</button>
                   <button type="button" disabled={!meshSel.length} onClick={() => setMeshSel([])}>{t("Choose none")}</button>
                 </div>
+                <div className="meshop">
+                  <label className="check" title={t("Move, turn and scale take the vertices near the chosen ones along, less and less the farther away they are. The vertices it reaches are shaded")}><input type="checkbox" checked={softOn} onChange={e => setSoftOn(e.target.checked)} /> {t("Soft selection")}</label>
+                  <label className="field">{t("Radius (m)")} <input type="number" step={0.1} min={0.05} max={20} value={softRadius} disabled={!softOn} onChange={e => setSoftRadius(Math.max(0.05, Math.min(20, Number(e.target.value) || 0.5)))} /></label>
+                </div>
+                </details>
+                <details className="mgroup" open>
+                <summary>{edit.kind === "edge" ? t("Edge tools") : edit.kind === "face" ? t("Face tools") : t("Vertex tools")}</summary>
                 {edit.kind === "edge" ? (
                   <>
                     <div className="seg" role="group" aria-label={t("Handle for chosen edges")}>
@@ -760,10 +769,9 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                     <div className="meshop"><label className="field">{t("Bevel width (m)")} <input type="number" step={0.01} min={0} value={bevelBy} onChange={e => setBevelBy(Math.max(0, Number(e.target.value) || 0))} /></label><button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => bevelVertices(m, meshSel, bevelBy), false)}>{t("Bevel vertices")}</button></div>
                   </>
                 )}
-                <div className="meshop">
-                  <label className="check" title={t("Move, turn and scale take the vertices near the chosen ones along, less and less the farther away they are. The vertices it reaches are shaded")}><input type="checkbox" checked={softOn} onChange={e => setSoftOn(e.target.checked)} /> {t("Soft selection")}</label>
-                  <label className="field">{t("Radius (m)")} <input type="number" step={0.1} min={0.05} max={20} value={softRadius} disabled={!softOn} onChange={e => setSoftRadius(Math.max(0.05, Math.min(20, Number(e.target.value) || 0.5)))} /></label>
-                </div>
+                </details>
+                <details className="mgroup" open>
+                <summary>{t("Transform")}</summary>
                 <div className="meshop">
                   <label className="field">{t("Scale by")} <input type="number" step={0.1} min={0.01} value={scaleBy} onChange={e => setScaleBy(Math.max(0.01, Number(e.target.value) || 1))} /></label>
                   <select aria-label={t("Axes to scale")} value={scaleAxes} onChange={e => setScaleAxes(e.target.value as "all" | "x" | "y" | "z")}>
@@ -778,8 +786,19 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   </select>
                   <button type="button" disabled={!chosenVerts.length} title={t("Turn what is chosen about its own middle, on one of the axes of the part")} onClick={() => meshOp(m => softRotate(m, chosenVerts, turnAxis, vertTurn, softRef.current))}>{t("Turn")}</button>
                 </div>
-                <div className="row"><button type="button" title={t("Close an open hole with a face (only the holes the chosen vertices are on, or all of them when nothing is chosen)")} onClick={() => meshOp(m => fillHoles(m, chosenVerts.length ? chosenVerts : null))}>{t("Fill hole")}</button></div>
-                <div className="row"><button type="button" title={t("Make the faces agree and face out, each separate piece for itself: in the face mode the pieces the chosen faces are in, else the whole mesh. Use it when a face looks dark or inside out, after an import or a mirror")} onClick={() => meshOp(m => recalcNormals(m, edit.kind === "face" && meshSel.length ? meshSel : null))}>{t("Recalculate normals")}</button></div>
+                <div className="meshop">
+                  <select aria-label={t("Mirror across")} value={`${mirrorAxis}${mirrorSide}`} onChange={e => { setMirrorAxis(Number(e.target.value[0]) as 0 | 1 | 2); setMirrorSide(e.target.value.slice(1) === "-1" ? -1 : 1); }}>
+                    {([0, 1, 2] as const).flatMap(a => ([1, -1] as const).map(sd => <option key={`${a}${sd}`} value={`${a}${sd}`}>{(sd === 1 ? "+" : "-") + "xyz"[a]}</option>))}
+                  </select>
+                  <button type="button" title={t("Copy the mesh mirrored across its outermost side on that axis, joined to it (a wall on that side is dropped). Model one half, then mirror it")} onClick={() => meshOp(m => mirrorMesh(m, mirrorAxis, mirrorSide), false)}>{t("Mirror")}</button>
+                </div>
+                </details>
+                <details className="mgroup" open>
+                <summary>{t("Whole mesh")}</summary>
+                <div className="row">
+                  <button type="button" title={t("Close an open hole with a face (only the holes the chosen vertices are on, or all of them when nothing is chosen)")} onClick={() => meshOp(m => fillHoles(m, chosenVerts.length ? chosenVerts : null))}>{t("Fill hole")}</button>
+                  <button type="button" title={t("Make the faces agree and face out, each separate piece for itself: in the face mode the pieces the chosen faces are in, else the whole mesh. Use it when a face looks dark or inside out, after an import or a mirror")} onClick={() => meshOp(m => recalcNormals(m, edit.kind === "face" && meshSel.length ? meshSel : null))}>{t("Recalculate normals")}</button>
+                </div>
                 <div className="meshop">
                   <select aria-label={t("Axis to cut across")} value={cutAxis} onChange={e => setCutAxis(Number(e.target.value) as 0 | 1 | 2)}>
                     <option value={0}>x</option><option value={1}>y</option><option value={2}>z</option>
@@ -792,14 +811,10 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   <label className="field" title={t("How many of the faces are kept")}>{t("Keep (%)")} <input type="number" step={5} min={5} max={95} value={simplifyKeep} onChange={e => setSimplifyKeep(Math.max(5, Math.min(95, Math.round(Number(e.target.value) || 50))))} /></label>
                   <button type="button" title={t("Fewer faces with as little change of shape as can be: every face becomes a triangle and the edges that change the shape least are collapsed. A border stays where it is. For a heavy mesh, or for the game")} onClick={() => meshOp(m => simplifyMesh(m, { ratio: simplifyKeep / 100 }), false)}>{t("Simplify")}</button>
                 </div>
-                <div className="meshop">
-                  <select aria-label={t("Mirror across")} value={`${mirrorAxis}${mirrorSide}`} onChange={e => { setMirrorAxis(Number(e.target.value[0]) as 0 | 1 | 2); setMirrorSide(e.target.value.slice(1) === "-1" ? -1 : 1); }}>
-                    {([0, 1, 2] as const).flatMap(a => ([1, -1] as const).map(sd => <option key={`${a}${sd}`} value={`${a}${sd}`}>{(sd === 1 ? "+" : "-") + "xyz"[a]}</option>))}
-                  </select>
-                  <button type="button" title={t("Copy the mesh mirrored across its outermost side on that axis, joined to it (a wall on that side is dropped). Model one half, then mirror it")} onClick={() => meshOp(m => mirrorMesh(m, mirrorAxis, mirrorSide), false)}>{t("Mirror")}</button>
-                </div>
+                </details>
                 {edit.kind !== "edge" && <div className="row"><button type="button" className="danger" disabled={!meshSel.length} onClick={meshDelete}>{edit.kind === "face" ? t("Delete faces") : t("Delete the faces of the vertices")}</button></div>}
-                <p className="hint">{t("Keys: Tab ends editing, 1 vertices, 2 edges, 3 faces, Ctrl+A chooses all, Delete removes the faces, Escape ends editing. The mesh changes when you let go of the arrow.")}</p>
+                <details className="mgroup"><summary>{t("Keys")}</summary>
+                <p className="hint">{t("Keys: Tab ends editing, 1 vertices, 2 edges, 3 faces, Ctrl+A chooses all, Delete removes the faces, Escape ends editing. The mesh changes when you let go of the arrow.")}</p></details>
               </section>
             )}
             {part.shape === "mesh" && !editPart && (
