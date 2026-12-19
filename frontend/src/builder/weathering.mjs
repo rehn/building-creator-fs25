@@ -25,7 +25,7 @@ function noise(x, y, seed) {
   const a = hash(xi, yi, seed), b = hash(xi + 1, yi, seed), c = hash(xi, yi + 1, seed), d = hash(xi + 1, yi + 1, seed);
   return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
 }
-function fbm(x, y, seed) { let v = 0, amp = 0.5, f = 1, sum = 0; for (let o = 0; o < 4; o++) { v += amp * noise(x * f, y * f, seed + o * 7); sum += amp; amp /= 2; f *= 2; } return v / sum; }
+export function fbm(x, y, seed) { let v = 0, amp = 0.5, f = 1, sum = 0; for (let o = 0; o < 4; o++) { v += amp * noise(x * f, y * f, seed + o * 7); sum += amp; amp /= 2; f *= 2; } return v / sum; }
 
 /**
  * The maps of a weathering in a colour ("#rrggbb"): {size, diffuse, normal} (square RGBA, row by row from the top: the top of the picture is the top of the wall). Alpha is 255 where the weathering is

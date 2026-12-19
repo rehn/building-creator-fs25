@@ -120,7 +120,7 @@ function cleanMaterials(raw) {
   const rows = (Array.isArray(raw) ? raw : []).filter(m => m && typeof m === "object" && !Array.isArray(m)).slice(0, MAX_MATERIALS), used = new Set(), out = [];
   for (const m of rows) {
     const id = Number.isInteger(m.id) && m.id > 0 && !used.has(m.id) ? m.id : Math.max(0, ...used) + 1;
-    used.add(id); out.push({id, name: text(m.name, `material${id}`), color: color(m.color), texture: cleanTexture(m.texture), smoothness: unit(m.smoothness, 0.3), metalness: unit(m.metalness, 0), tint: m.tint === true, roughness: round(clamp(num(m.roughness, 1), 0, 2)), occlusion: unit(m.occlusion, 1)});
+    used.add(id); out.push({id, name: text(m.name, `material${id}`), color: color(m.color), texture: cleanTexture(m.texture), smoothness: unit(m.smoothness, 0.3), metalness: unit(m.metalness, 0), tint: m.tint === true, roughness: round(clamp(num(m.roughness, 1), 0, 2)), occlusion: unit(m.occlusion, 1), dirt: round(clamp(num(m.dirt, 0), 0, 10)), moss: round(clamp(num(m.moss, 0), 0, 10))});   // (dirt, moss: how many metres up the game's dirt and moss reach on faces in this material, 0 none: weatherMask.mjs)
   }
   return out;
 }
