@@ -1,7 +1,0 @@
-Modeller: rust like dirt and moss, on the layer that is free
-
-The game's buildingShader has two layers (mask red: moss, blue: dirt). A material row can ask for rust (metres of reach); rust takes the dirt layer when no row has dirt, else the moss layer when no row has moss, else it shares the dirt layer. A tiling rust picture of ours stands in for the game's dirt or moss picture on that layer (Custommap mDirtDiffuse or mMossDiffuse). The preview colours the layer rust.
-
-Not tried in the game.
-
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
