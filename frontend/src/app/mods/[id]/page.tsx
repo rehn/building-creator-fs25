@@ -25,7 +25,7 @@ import { FolderSelect } from "@/components/FolderSelect";
 import { useFolders } from "@/lib/useFolders";
 import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState, isEmpty } from "@/lib/mods.mjs";
 import { History } from "@/editor/layout.mjs";
-import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, fitPlaneToTank, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
+import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, fitPlaneToTank, fitHeapParts, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
 
 type Kind = { id: string; name: string };
 type Groups = ReturnType<typeof projectGroups>;
@@ -658,7 +658,7 @@ export default function ModPage() {
                 // the look of the heap or tank: the built-in bunker, or a building or prop of the mod (the box is then put on it, and the mod draws no walls of its own)
                 const looks = draft.filter(q => !q.missing && shapes[q.ref] && shapes[q.ref] !== "error");
                 const lookPost = object.look ? looks.find(q => q.id === object.look) : undefined;
-                const fit = (q: ModPost) => changeObjects(((n: ModObject[]) => (object.type === "tank" ? fitPlaneToTank(n) : n))(fitToPost(objects, object.id, { id: q.id, x: q.x, z: q.z, y: q.y ?? 0, rot: q.rot, bounds: (shapes[q.ref] as Shape).bounds })));
+                const fit = (q: ModPost) => changeObjects(((n: ModObject[]) => (object.type === "tank" ? fitPlaneToTank(n) : object.type === "heap" ? fitHeapParts(n) : n))(fitToPost(objects, object.id, { id: q.id, x: q.x, z: q.z, y: q.y ?? 0, rot: q.rot, bounds: (shapes[q.ref] as Shape).bounds })));
                 return (
                   <>
                     {object.type === "heap" && !object.look && <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />}
@@ -682,6 +682,19 @@ export default function ModPage() {
                   </>
                 );
               })()}
+              {(object.type === "heaptip" || object.type === "heapload" || object.type === "heapinfo") && (
+                <>
+                  {object.type === "heaptip" && <p className="hint">{t("The tip area's box is the area the manure is tipped on, and its height is how high a trailer's tipping reaches.")}</p>}
+                  <div className="row"><button type="button" onClick={() => changeObjects(fitHeapParts(objects))} disabled={busy || !objects.some(o => o.type === "heap")}>{t("Fit to the heap")}</button></div>
+                  {object.type === "heaptip" && (
+                    <>
+                      <h4 className="sub">{t("Storage")}</h4>
+                      <label className="field">{t("Capacity in litres (0: by the size)")} <input type="number" min={0} step={100000} value={object.cap ?? 0} disabled={busy}
+                        onChange={e => changeObjects(setObjectOf(objects, object.id, { cap: Number(e.target.value) || 0 }))} /></label>
+                    </>
+                  )}
+                </>
+              )}
               {object.type === "tankplane" && (
                 <>
                   <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />
