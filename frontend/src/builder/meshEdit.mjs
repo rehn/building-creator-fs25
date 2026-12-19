@@ -726,3 +726,45 @@ function finishSimplify(m, tris, P, made, next, changed) {
   for (const t of live) if (made[t.id] !== undefined) keep[t.id] = made[t.id];
   return {mesh: cleanMesh({v, f, next}), made: keep};
 }
+
+/* ---------- Cut with a plane (knife) ---------- */
+/**
+ * A cut with a plane (bisect): the plane `normal . p = at` (normal: 0, 1 or 2 for the mesh's own x, y or z, or a vector) goes through the faces and splits every one it crosses along it. New vertices come
+ * on the edges it crosses; a face next to such an edge that the plane does not split (one not in `faces`, or one it only touches) gets the vertex as a corner too, so nothing cracks open. A face is split when
+ * the plane passes through exactly two of its corners, not next to each other (the new ones included); a face that is touched along an edge or lies in the plane is left alone. faces: only those faces are split
+ * (null: all). -> {mesh, made, verts}: made gives the second half of a split face the material of the first; verts are the new vertices and the corners of the split faces that lie on the plane (the cut line).
+ * The same mesh comes back when nothing was cut.
+ */
+export function cutWithPlane(m, normal, at0, {faces = null} = {}) {
+  const nrm = Array.isArray(normal) ? norm(normal) : [0, 1, 2].map(i => (i === normal ? 1 : 0)), EPS = 1e-4;
+  if (!dot(nrm, nrm) || !m.f.length) return {mesh: m, made: {}, verts: []};
+  const n = m.v.length / 3, dist = Array.from({length: n}, (_, i) => dot(nrm, at(m, i)) - at0), want = faces ? new Set(faces) : null;
+  const cutAt = new Map();   // (undirected edge -> the vertex on it)
+  const cross = (a, b) => (dist[a] > EPS && dist[b] < -EPS) || (dist[a] < -EPS && dist[b] > EPS);
+  const out = copy(m), crossing = [];
+  for (const f of m.f) {
+    if (want && !want.has(f.id)) continue;
+    f.v.forEach((a, k) => { const b = f.v[(k + 1) % f.v.length], key = ekey(a, b); if (cross(a, b) && !cutAt.has(key)) { cutAt.set(key, -1); crossing.push([a, b, key]); } });
+  }
+  if (!crossing.length && !m.f.some(f => (!want || want.has(f.id)) && f.v.filter(v => Math.abs(dist[v]) <= EPS).length === 2 && f.v.some(v => dist[v] > EPS) && f.v.some(v => dist[v] < -EPS))) return {mesh: m, made: {}, verts: []};
+  if (!room(m, crossing.length, crossing.length)) return {mesh: m, made: {}, verts: []};
+  const total = dist.slice();
+  for (const [a, b, key] of crossing) {
+    const t = dist[a] / (dist[a] - dist[b]), p = add(at(m, a), mul(sub(at(m, b), at(m, a)), t));
+    out.v.push(...p); const id = out.v.length / 3 - 1; cutAt.set(key, id); total[id] = 0;
+  }
+  const made = {}, verts = new Set(crossing.map(([, , key]) => cutAt.get(key))), faces2 = [];
+  let split = false;
+  for (const f of out.f) {
+    const ring = [];
+    f.v.forEach((a, k) => { const b = f.v[(k + 1) % f.v.length]; ring.push(a); const c = cutAt.get(ekey(a, b)); if (c !== undefined && c >= 0) ring.push(c); });
+    const onPlane = ring.map((v, i) => [v, i]).filter(([v]) => Math.abs(total[v]) <= EPS), isTarget = !want || want.has(f.id);
+    if (isTarget && onPlane.length === 2 && ((onPlane[1][1] - onPlane[0][1]) % ring.length + ring.length) % ring.length > 1 && ((onPlane[0][1] - onPlane[1][1]) % ring.length + ring.length) % ring.length > 1) {
+      const [i, j] = [onPlane[0][1], onPlane[1][1]], A = ring.slice(i, j + 1), B = [...ring.slice(j), ...ring.slice(0, i + 1)], id = out.next++;
+      faces2.push({id: f.id, v: A}, {id, v: B}); made[id] = f.id; split = true; for (const [v] of onPlane) verts.add(v);
+    } else faces2.push({id: f.id, v: ring});
+  }
+  if (!split && !crossing.length) return {mesh: m, made: {}, verts: []};
+  out.f = faces2;
+  return {mesh: cleanMesh(out), made, verts: [...verts]};
+}
