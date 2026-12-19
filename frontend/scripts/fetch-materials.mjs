@@ -9,7 +9,8 @@ import sharp from "sharp";
 export const IDS = ["Concrete034", "Concrete031", "Metal032", "Metal049A", "CorrugatedSteel007A", "Rust009", "Wood099", "Planks037A", "Planks023A", "Bricks105", "Bricks108A",
   "Asphalt031", "Plaster003", "Rubber004", "Gravel041", "Rock058", "Tiles107",
   "RoofingTiles014A", "RoofingTiles006", "Ground037", "Grass004", "Gravel023", "Wood066", "WoodFloor043", "Bricks059", "Bricks075A", "PaintedPlaster017", "Concrete042A", "Metal038",
-  "CorrugatedSteel005", "Rust003", "PaintedMetal006", "Tiles074", "Leather011", "Fabric030", "PavingStones070", "Moss002", "Metal011", "Metal001"];
+  "CorrugatedSteel005", "Rust003", "PaintedMetal006", "Tiles074", "Leather011", "Fabric030", "PavingStones070", "Moss002", "Metal011", "Metal001",
+  "Concrete025", "Concrete020", "Concrete037", "Concrete027"];
 const SIZE = 1024, QUALITY = 80;
 const out = new URL("../public/materials/", import.meta.url).pathname, work = mkdtempSync(join(tmpdir(), "acg-"));
 
