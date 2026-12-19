@@ -13,7 +13,8 @@ import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
 import { CG_MATERIALS, cgTextureId, parseCgTextureId } from "./cgMaterials.mjs";
-import { SURFACE_TEXTURES, CUTOUT_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextureMeters } from "./surfaceTextures.mjs";
+import { addWeatheringOverlay } from "./weatherPart.mjs";
+import { SURFACE_TEXTURES, CUTOUT_TEXTURES, WEATHER_TEXTURES, parseSurfaceTextureId, surfaceTextureId, surfaceTextureMeters } from "./surfaceTextures.mjs";
 import { MaterialPreview } from "./MaterialPreview";
 import { UvWindow } from "./UvWindow";
 import { RangeField } from "@/components/RangeField";
@@ -67,7 +68,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<BuilderView | null>(null);
   // the faces chosen for a material (the Faces card, a click in the Material view, shift or ctrl adds): one is the face the card edits, several are given a material and a uv layout together
-  const [faceSel, setFaceSel] = useState<string[]>([]);
+  const [faceSel, setFaceSel] = useState<string[]>([]), [weatherKind, setWeatherKind] = useState(WEATHER_TEXTURES[0].kind);
   const face = faceSel.length === 1 ? faceSel[0] : null;
   const setFace = (f: string | null) => setFaceSel(f === null ? [] : [f]);
   // what a click in the view does: "object" chooses a part and a drag moves it, "material" chooses a face of a part
@@ -443,6 +444,8 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <select value={m.texture ? (parseSurfaceTextureId(m.texture.id) ? "surface:" + parseSurfaceTextureId(m.texture.id)!.kind : m.texture.id) : ""} onChange={e => {
                   const v = e.target.value, fit = m.texture?.fit ?? false, tx = library.find(x => x.id === v), cg = parseCgTextureId(v);
                   if (cg) { change(updateMaterial(model, m.id, { texture: { id: v, meters: cg.meters, fit }, metalness: cg.metalMap ? 1 : cg.metalness })); return; }   // (a realistic material comes with the metal it has; with a metalness map the map says where, so the row starts at full)
+                  const wk = v.startsWith("surface:") ? WEATHER_TEXTURES.find(w => w.kind === v.slice(8)) : undefined;
+                  if (wk) { change(updateMaterial(model, m.id, { color: wk.color, texture: { id: surfaceTextureId(wk.kind, wk.color), meters: 1, fit: true } })); return; }   // (a weathering has its own colour, and its picture goes once over the face)
                   const texture = v.startsWith("surface:") ? { id: surfaceTextureId(v.slice(8), m.color), meters: surfaceTextureMeters(v.slice(8)), fit } : tx ? { id: tx.id, meters: tx.meters, fit } : null;
                   change(updateMaterial(model, m.id, { texture }));
                 }}>
@@ -453,6 +456,9 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   </optgroup>
                   <optgroup label={t("With holes (the game cuts them out)")}>
                     {CUTOUT_TEXTURES.map(c => <option key={c.kind} value={"surface:" + c.kind}>{t(c.label)}</option>)}
+                  </optgroup>
+                  <optgroup label={t("Weathering (on a thin part in front of a face)")}>
+                    {WEATHER_TEXTURES.map(c => <option key={c.kind} value={"surface:" + c.kind}>{t(c.label)}</option>)}
                   </optgroup>
                   <optgroup label={t("Surfaces of the buildings")}>
                     {SURFACE_TEXTURES.map(s => <option key={s.kind} value={"surface:" + s.kind}>{t(s.label)}</option>)}
@@ -774,6 +780,14 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 <div className="row">
                   <button type="button" title={t("Put the chosen faces that have a texture side by side on the texture, all at the same scale, like unwrapping in Blender. Edit them one by one after that")} onClick={() => change(layoutFaceUvs(model, part.id, faceSel))}>{t("Lay out the UVs side by side")}</button>
                   <button type="button" disabled={!faceSel.some(f => part.faceUv?.[f])} title={t("Take away the uv edits of the chosen faces")} onClick={() => change(faceSel.reduce((m, f) => setFaceUv(m, part.id, f, { du: 0, dv: 0, su: 1, sv: 1, rot: 0, c: {} }), model))}>{t("Reset the UVs")}</button>
+                </div>
+              )}
+              {face && part.shape === "box" && (
+                <div className="meshop">
+                  <select aria-label={t("Weathering")} value={weatherKind} onChange={e => setWeatherKind(e.target.value)}>
+                    {WEATHER_TEXTURES.map(c => <option key={c.kind} value={c.kind}>{t(c.label)}</option>)}
+                  </select>
+                  <button type="button" title={t("Add a thin part with rust, moss or dirt just outside this face: thick at the foot, thinning out upwards. Edit it like any part")} onClick={() => { const r = addWeatheringOverlay(model, part.id, face, weatherKind); if (r.id !== null) { change(r.model); setChosen(r.id); setFace(null); } }}>{t("Add weathering")}</button>
                 </div>
               )}
               {face && (
