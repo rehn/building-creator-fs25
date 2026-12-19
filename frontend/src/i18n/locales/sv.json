@@ -1455,6 +1455,8 @@
   "Highest level": "Högsta nivå",
   "Plane: back to automatic": "Planet: tillbaka till automatiskt",
   "Footing depth (the foundation goes this far under the ground: nothing shows, and the ground round the house is easier to adjust)": "Sulledjup (grunden går så här långt ner under marken: inget syns, och marken runt huset blir lättare att justera)",
+  "Height of the whole building": "Höjd på hela byggnaden",
+  "Every section is this high. The top floor takes what the floors below it leave.": "Alla sektioner är så här höga. Översta våningen tar det som våningarna under lämnar.",
   "Soft selection": "Mjukt urval",
   "Selection": "Urval",
   "Vertex tools": "Verktyg för hörn",
