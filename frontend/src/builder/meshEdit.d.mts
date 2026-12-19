@@ -1,6 +1,6 @@
 import type { Mesh } from "./mesh.mjs";
 export interface MeshResult { mesh: Mesh; made: Record<number, number> }
-export function moveVertices(m: Mesh, vids: number[], d: number[]): Mesh;
+export function moveVertices(m: Mesh, vids: number[], d: number[], weights?: Map<number, number> | null): Mesh;
 export function extrudeFaces(m: Mesh, fids: number[], dist: number): MeshResult;
 export function insetFaces(m: Mesh, fids: number[], amount: number): MeshResult;
 export function deleteFaces(m: Mesh, fids: number[]): Mesh;
@@ -13,9 +13,9 @@ export function slideEdges(m: Mesh, edges: number[], dist: number): Mesh;
 export function slideDirection(m: Mesh, edges: number[]): number[] | null;
 export function bevelVertices(m: Mesh, vertices: number[], width: number): MeshResult;
 export function faceFromVertices(m: Mesh, vertices: number[]): MeshResult;
-export function scaleVertices(m: Mesh, vertices: number[], s: number | number[], centre?: number[]): Mesh;
-export function rotateVertices(m: Mesh, vertices: number[], axis: 0 | 1 | 2 | number[], degrees: number, centre?: number[]): Mesh;
-export function scaleAlong(m: Mesh, vertices: number[], dir: number[], k: number, centre?: number[]): Mesh;
+export function scaleVertices(m: Mesh, vertices: number[], s: number | number[], centre?: number[], weights?: Map<number, number> | null): Mesh;
+export function rotateVertices(m: Mesh, vertices: number[], axis: 0 | 1 | 2 | number[], degrees: number, centre?: number[], weights?: Map<number, number> | null): Mesh;
+export function scaleAlong(m: Mesh, vertices: number[], dir: number[], k: number, centre?: number[], weights?: Map<number, number> | null): Mesh;
 export function fillHoles(m: Mesh, vertices?: number[] | null): MeshResult;
 export function mirrorMesh(m: Mesh, axis: 0 | 1 | 2, side?: 1 | -1, eps?: number): MeshResult;
 export function facesDirection(m: Mesh, faces: number[]): number[] | null;
@@ -23,3 +23,10 @@ export function recalcNormals(m: Mesh, faces?: number[] | null, opts?: { inward?
 export function dissolveEdges(m: Mesh, edges: number[]): Mesh;
 export function mergeFaces(m: Mesh, faces: number[]): Mesh;
 export function bridgeFaces(m: Mesh, faces: number[], opts?: { segments?: number }): MeshResult;
+export function softWeight(d: number, radius: number): number;
+export function vertexMiddle(m: Mesh, vertices: number[]): number[];
+export function softSelection(m: Mesh, vertices: number[], radius: number): { ids: number[]; weights: Map<number, number> };
+export function softMove(m: Mesh, vertices: number[], d: number[], radius: number): Mesh;
+export function softScale(m: Mesh, vertices: number[], scale: number | number[], radius: number, centre?: number[]): Mesh;
+export function softRotate(m: Mesh, vertices: number[], axis: 0 | 1 | 2 | number[], degrees: number, radius: number, centre?: number[]): Mesh;
+export function softScaleAlong(m: Mesh, vertices: number[], dir: number[], k: number, radius: number, centre?: number[]): Mesh;

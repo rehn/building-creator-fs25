@@ -174,7 +174,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   function editOverlay(part, edit) {
     const m = part.mesh, o = new THREE.Group(), chosenV = vertsOf(part, edit);
     const pos = [], col = [];
-    for (let i = 0; i < m.v.length / 3; i++) { const v = toObject(part, m, i); pos.push(v.x, v.y, v.z); col.push(...(chosenV.has(i) ? [0.91, 0.47, 0.13] : [0.1, 0.1, 0.1])); }
+    for (let i = 0; i < m.v.length / 3; i++) { const v = toObject(part, m, i); pos.push(v.x, v.y, v.z); const w = edit.soft ? edit.soft[i] || 0 : 0; col.push(...(chosenV.has(i) ? [0.91, 0.47, 0.13] : w > 0 ? [0.1 + 0.8 * w, 0.1 + 0.62 * w, 0.1 + 0.05 * w] : [0.1, 0.1, 0.1])); }   // (a vertex the soft selection reaches is shaded from dark to the chosen colour by its weight)
     const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     const points = new THREE.Points(pg, new THREE.PointsMaterial({size: 9, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true}));
     points.renderOrder = 8; points.raycast = () => {}; o.add(points);

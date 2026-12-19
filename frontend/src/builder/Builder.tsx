@@ -10,7 +10,7 @@ import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
 import { meshFromObj } from "./objMesh.mjs";
 import { weatherProfiles } from "./weatherMask.mjs";
-import { bridgeFaces, dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { softMove, softScale, softRotate, softScaleAlong, softSelection, bridgeFaces, dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -119,7 +119,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   // mesh editing (a mesh part chosen alone): vertices or faces to choose and change, see the mesh card
   const [edit, setEdit] = useState<{ kind: "vertex" | "edge" | "face" } | null>(null);
   const [meshSel, setMeshSel] = useState<number[]>([]);
-  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [bridgeSeg, setBridgeSeg] = useState(1), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
+  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [bridgeSeg, setBridgeSeg] = useState(1), [softOn, setSoftOn] = useState(false), [softRadius, setSoftRadius] = useState(0.5), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
   // chosen edges that can slide (a loop) get one arrow along the way they slide, in the world, instead of the axis arrows
   const slideDirWorld = (() => {
@@ -130,6 +130,13 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     return [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
   })();
   // chosen faces get an arrow along the way they face (turned into the world): drag it to extrude them
+  // the vertices the soft selection reaches, as a weight for each (the view shades them), only when it is on and something is chosen
+  const softShade = (() => {
+    if (!editPart || !edit || !softOn || softRadius <= 0 || !meshSel.length) return undefined;
+    const ids = edit.kind === "vertex" ? meshSel : edit.kind === "edge" ? [...new Set(meshSel.flatMap(edgeEnds))] : [...new Set(editPart.mesh!.f.filter(f => meshSel.includes(f.id)).flatMap(f => f.v))], w = softSelection(editPart.mesh!, ids, softRadius).weights, out = new Array(editPart.mesh!.v.length / 3).fill(0);
+    for (const [i, v] of w) out[i] = v;
+    return out;
+  })();
   const extrudeDirWorld = (() => {
     if (!editPart || !edit || edit.kind !== "face" || !meshSel.length) return undefined;
     const d = facesDirection(editPart.mesh!, meshSel);
@@ -137,7 +144,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const R = turnMatrix(editPart);
     return [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2]);
   })();
-  useEffect(() => { view.current?.show(model, selection, mode === "material" ? (faceSel.length > 1 ? faceSel : face) : null, editPart && edit ? { kind: edit.kind, sel: meshSel, ...(slideDirWorld ? { slideDir: slideDirWorld } : {}), ...(extrudeDirWorld ? { extrudeDir: extrudeDirWorld } : {}) } : null); }, [model, selection, face, faceSel, mode, loaded, editPart, edit, meshSel, edgeHandle]);  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { view.current?.show(model, selection, mode === "material" ? (faceSel.length > 1 ? faceSel : face) : null, editPart && edit ? { kind: edit.kind, sel: meshSel, ...(slideDirWorld ? { slideDir: slideDirWorld } : {}), ...(extrudeDirWorld ? { extrudeDir: extrudeDirWorld } : {}), ...(softShade ? { soft: softShade } : {}) } : null); }, [model, selection, face, faceSel, mode, softOn, softRadius, loaded, editPart, edit, meshSel, edgeHandle]);  // eslint-disable-line react-hooks/exhaustive-deps
   // the toolbar over the view: the steps of a move and a turn, wires, looking from the front, side or top
   const [tool, setTool] = useState<"move" | "rotate" | "scale" | "none">("move");
   useEffect(() => { view.current?.setTool(tool); }, [tool]);
@@ -211,13 +218,15 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const meshDelete = () => { if (!editPart || !edit || !meshSel.length || edit.kind === "edge") return; const ids = edit.kind === "face" ? meshSel : editPart.mesh!.f.filter(f => f.v.some(v => meshSel.includes(v))).map(f => f.id); meshOp(m => deleteFaces(m, ids), false); };
   const editPick = useRef<(ids: number[], add: boolean) => void>(() => {});
   editPick.current = (ids, add) => setMeshSel(sel => add ? ids.reduce((acc, id) => toggleId(acc, id), sel) : ids);
+  const softRef = useRef(0);   // (the radius of the soft selection while it is on, else 0: what the arrows, rings and cubes of the view use)
+  softRef.current = softOn ? softRadius : 0;
   const editSlide = useRef<(by: number[]) => void>(() => {});
   editSlide.current = by => {
     const m = modelRef.current, p = m.parts.find(q => q.id === pickedRef.current);
     if (!p || p.shape !== "mesh" || !editRef.current) return;
     const R = turnMatrix(p), local = [0, 1, 2].map(i => R[0][i] * by[0] + R[1][i] * by[1] + R[2][i] * by[2]);   // (the world step turned back into the part's own axes: R transposed)
     const vids = vertsOfChoice(p, editRef.current.kind, meshSelRef.current);
-    if (vids.length) commit(editMesh(m, p.id, mesh => moveVertices(mesh, vids, local)));
+    if (vids.length) commit(editMesh(m, p.id, mesh => softMove(mesh, vids, local, softRef.current)));
   };
   const editSlideLoop = useRef<(by: number) => void>(() => {});
   editSlideLoop.current = by => {
@@ -231,7 +240,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const m = modelRef.current, p = m.parts.find(q => q.id === pickedRef.current);
     if (!p || p.shape !== "mesh" || !editRef.current || !deg) return;
     const vids = vertsOfChoice(p, editRef.current.kind, meshSelRef.current), w = axis === "x" ? [1, 0, 0] : axis === "y" ? [0, 1, 0] : [0, 0, 1];
-    if (vids.length) commit(editMesh(m, p.id, mesh => rotateVertices(mesh, vids, localAxis(p, w), deg)));
+    if (vids.length) commit(editMesh(m, p.id, mesh => softRotate(mesh, vids, localAxis(p, w), deg, softRef.current)));
   };
   const editScale = useRef<(axis: "x" | "y" | "z" | "all", k: number) => void>(() => {});
   editScale.current = (axis, k) => {
@@ -239,7 +248,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     if (!p || p.shape !== "mesh" || !editRef.current || k === 1) return;
     const vids = vertsOfChoice(p, editRef.current.kind, meshSelRef.current);
     if (!vids.length) return;
-    commit(editMesh(m, p.id, mesh => axis === "all" ? scaleVertices(mesh, vids, k) : scaleAlong(mesh, vids, localAxis(p, axis === "x" ? [1, 0, 0] : axis === "y" ? [0, 1, 0] : [0, 0, 1]), k)));
+    commit(editMesh(m, p.id, mesh => axis === "all" ? softScale(mesh, vids, k, softRef.current) : softScaleAlong(mesh, vids, localAxis(p, axis === "x" ? [1, 0, 0] : axis === "y" ? [0, 1, 0] : [0, 0, 1]), k, softRef.current)));
   };
   const editExtrude = useRef<(by: number) => void>(() => {});
   editExtrude.current = by => {
@@ -738,18 +747,22 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   </>
                 )}
                 <div className="meshop">
+                  <label className="check" title={t("Move, turn and scale take the vertices near the chosen ones along, less and less the farther away they are. The vertices it reaches are shaded")}><input type="checkbox" checked={softOn} onChange={e => setSoftOn(e.target.checked)} /> {t("Soft selection")}</label>
+                  <label className="field">{t("Radius (m)")} <input type="number" step={0.1} min={0.05} max={20} value={softRadius} disabled={!softOn} onChange={e => setSoftRadius(Math.max(0.05, Math.min(20, Number(e.target.value) || 0.5)))} /></label>
+                </div>
+                <div className="meshop">
                   <label className="field">{t("Scale by")} <input type="number" step={0.1} min={0.01} value={scaleBy} onChange={e => setScaleBy(Math.max(0.01, Number(e.target.value) || 1))} /></label>
                   <select aria-label={t("Axes to scale")} value={scaleAxes} onChange={e => setScaleAxes(e.target.value as "all" | "x" | "y" | "z")}>
                     <option value="all">{t("All axes")}</option><option value="x">x</option><option value="y">y</option><option value="z">z</option>
                   </select>
-                  <button type="button" disabled={!chosenVerts.length} title={t("Scale what is chosen about its own middle")} onClick={() => meshOp(m => scaleVertices(m, chosenVerts, scaleAxes === "all" ? scaleBy : [scaleAxes === "x" ? scaleBy : 1, scaleAxes === "y" ? scaleBy : 1, scaleAxes === "z" ? scaleBy : 1]))}>{t("Scale")}</button>
+                  <button type="button" disabled={!chosenVerts.length} title={t("Scale what is chosen about its own middle")} onClick={() => meshOp(m => softScale(m, chosenVerts, scaleAxes === "all" ? scaleBy : [scaleAxes === "x" ? scaleBy : 1, scaleAxes === "y" ? scaleBy : 1, scaleAxes === "z" ? scaleBy : 1], softRef.current))}>{t("Scale")}</button>
                 </div>
                 <div className="meshop">
                   <label className="field">{t("Turn by (degrees)")} <input type="number" step={5} value={vertTurn} onChange={e => setVertTurn(Number(e.target.value) || 0)} /></label>
                   <select aria-label={t("Axis to turn about")} value={turnAxis} onChange={e => setTurnAxis(Number(e.target.value) as 0 | 1 | 2)}>
                     <option value={0}>x</option><option value={1}>y</option><option value={2}>z</option>
                   </select>
-                  <button type="button" disabled={!chosenVerts.length} title={t("Turn what is chosen about its own middle, on one of the axes of the part")} onClick={() => meshOp(m => rotateVertices(m, chosenVerts, turnAxis, vertTurn))}>{t("Turn")}</button>
+                  <button type="button" disabled={!chosenVerts.length} title={t("Turn what is chosen about its own middle, on one of the axes of the part")} onClick={() => meshOp(m => softRotate(m, chosenVerts, turnAxis, vertTurn, softRef.current))}>{t("Turn")}</button>
                 </div>
                 <div className="row"><button type="button" title={t("Close an open hole with a face (only the holes the chosen vertices are on, or all of them when nothing is chosen)")} onClick={() => meshOp(m => fillHoles(m, chosenVerts.length ? chosenVerts : null))}>{t("Fill hole")}</button></div>
                 <div className="row"><button type="button" title={t("Make the faces agree and face out, each separate piece for itself: in the face mode the pieces the chosen faces are in, else the whole mesh. Use it when a face looks dark or inside out, after an import or a mirror")} onClick={() => meshOp(m => recalcNormals(m, edit.kind === "face" && meshSel.length ? meshSel : null))}>{t("Recalculate normals")}</button></div>
