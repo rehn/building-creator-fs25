@@ -21,7 +21,8 @@ export const capacityOf = o => o.cap > 0 ? Math.round(o.cap) : Math.max(1000, Ma
 export function planeOf(o) {
   const inset = Number.isFinite(o.inset) ? o.inset : WALL, y0 = o.y || 0, lo = y0 + (Number.isFinite(o.lo) ? o.lo : 0.05);
   const hi = Math.max(lo + 0.01, y0 + (Number.isFinite(o.hi) ? o.hi : o.h - 0.05));
-  return {rx: Math.max(0.1, o.w / 2 - inset), rz: Math.max(0.1, o.d / 2 - inset), lo: round(lo), hi: round(hi), square: o.plane === "square"};
+  const poly = o.plane === "polygon";   // (a regular polygon: a prop with 12 sides is filled to its corners; rx and rz reach the corners, `turn` is where the first one is)
+  return {rx: Math.max(0.1, o.w / 2 - inset), rz: Math.max(0.1, o.d / 2 - inset), lo: round(lo), hi: round(hi), square: o.plane === "square", sides: poly ? Math.max(3, Math.min(64, Math.round(o.sides || 12))) : 32, turn: poly ? (o.pturn || 0) : 0};
 }
 
 const round = v => Math.round(v * 1000) / 1000;
@@ -43,8 +44,8 @@ export function tankOf(o) {
 }
 
 /** The liquid's surface: a disc (a fan of triangles from the middle) of radii rx, rz, its picture repeating every `tile` metres. */
-export function discMesh(rx, rz, tile = FLAT_TILE, sides = 32) {
-  const ring = Array.from({length: sides}, (_, k) => [rx * Math.cos(2 * Math.PI * k / sides), rz * Math.sin(2 * Math.PI * k / sides)]);
+export function discMesh(rx, rz, tile = FLAT_TILE, sides = 32, turn = 0) {   // (sides: 32 is a disc; fewer is a regular polygon with a corner at `turn` degrees from +x, rx and rz reaching its corners)
+  const t0 = turn * Math.PI / 180, ring = Array.from({length: sides}, (_, k) => [rx * Math.cos(t0 + 2 * Math.PI * k / sides), rz * Math.sin(t0 + 2 * Math.PI * k / sides)]);
   const pts = [[0, 0], ...ring];
   return {p: pts.flatMap(([x, z]) => [round(x), 0, round(z)]), n: pts.flatMap(() => [0, 1, 0]), uv: pts.flatMap(([x, z]) => [round(x / tile), round(z / tile)]),
     i: ring.flatMap((_, k) => [0, 1 + (k + 1) % sides, 1 + k])};
@@ -77,7 +78,7 @@ export function tankScene(c) {
   const concrete = "#9a9a94";
   const wallAttrs = {static: true, collisionFilterGroup: "0x1034", collisionFilterMask: "0xfffffbff"};
   // the plane: the game's has its material without a shader of its own (liquidManure_mat); the picture repeats every FLAT_TILE metres
-  const geo = pl.square ? squareMesh(pl.rx, pl.rz) : discMesh(pl.rx, pl.rz);
+  const geo = pl.square ? squareMesh(pl.rx, pl.rz) : discMesh(pl.rx, pl.rz, FLAT_TILE, pl.sides, pl.turn);
   const liquid = doc.material(LIQUID.name, {}, LIQUID.maps);
   const own = !o.look;   // (the wall is drawn here unless a prop is its look: the prop has the walls and their collision)
   const nodes = [tg("liquidManureTank", [0, 0, 0], [

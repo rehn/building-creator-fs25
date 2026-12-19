@@ -211,7 +211,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
       m.position.set(w.center[0] - at[0], w.center[1] - at[1], w.center[2] - at[2]); m.rotation.y = w.rotation[1] * Math.PI / 180;
       out.push(m);
     }
-    const pl = planeOf(ob), liquid = new THREE.Mesh((pl.square ? new THREE.BoxGeometry(1, 0.05, 1) : new THREE.CylinderGeometry(0.5, 0.5, 0.05, 48)).scale(2 * pl.rx, 1, 2 * pl.rz), new THREE.MeshLambertMaterial({color: 0x4a3c26}));
+    const pl = planeOf(ob), liquid = new THREE.Mesh((pl.square ? new THREE.BoxGeometry(1, 0.05, 1) : new THREE.CylinderGeometry(0.5, 0.5, 0.05, pl.sides === 32 ? 48 : pl.sides, 1, false, Math.PI / 2 - pl.turn * Math.PI / 180)).scale(2 * pl.rx, 1, 2 * pl.rz), new THREE.MeshLambertMaterial({color: 0x4a3c26}));
     liquid.position.set(0, pl.lo + Math.max(0, Math.min(1, heapFill)) * (pl.hi - pl.lo) - at[1], 0);   // (the plane between its lowest and highest level, as far up as the preview fill says)
     out.push(liquid);
     return out;
