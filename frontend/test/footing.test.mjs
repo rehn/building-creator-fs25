@@ -21,11 +21,18 @@ test("with a footing the foundation goes that far under the ground and its top s
 test("without a plinth a footing is a slab under the walls, up to the ground", () => {
   const b = buildGeometry(sanitize({foundation: 0, footing: 0.4})), none = buildGeometry(sanitize({foundation: 0}));
   assert.ok(minY(none, "foundation") > -0.1, "without it only the door sill goes a few cm down");
-  assert.ok(Math.abs(minY(b, "foundation") + 0.4) < 1e-9); assert.ok(maxY(b, "foundation") <= 1e-9, "its top is the ground");
+  assert.ok(minY(b, "foundation") <= -0.4 + 1e-9, "the slab and the entrance deck go down"); assert.ok(maxY(b, "foundation") <= 1e-9, "its top is the ground");
 });
 
 test("the placing test area reaches under the ground by the footing, and the footing is kept in range", () => {
   const geo = buildGeometry(sanitize({foundation: 0.4, footing: 0.6})), t = placementAreas(geo).test;
   assert.ok(t.min[1] <= -0.6 + 1e-9);
   assert.equal(sanitize({footing: 9}).footing, 1.5); assert.equal(sanitize({footing: -1}).footing, 0);
+});
+
+test("the doorstep and the steps of an entrance go under the ground too (what sticks out past the plinth at the door)", () => {
+  const p = sanitize({foundation: 0.4, footing: 0.5}), geo = buildGeometry(p), g = geo.G.foundation;
+  let lo = Infinity, n = 0;
+  for (let i = 0; i < g.p.length; i += 3) { const out = Math.abs(g.p[i]) > p.width / 2 + 0.1 || Math.abs(g.p[i + 2]) > p.depth / 2 + 0.1; if (out) { n++; lo = Math.min(lo, g.p[i + 1]); } }
+  assert.ok(n > 0, "there is a doorstep beyond the plinth"); assert.ok(Math.abs(lo + 0.5) < 1e-9, `its bottom is ${lo}`);
 });
