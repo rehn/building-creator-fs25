@@ -74,3 +74,38 @@ test("the + Box, + Cylinder ... buttons put the new part on the chosen flat face
   assert.match(src, /addPartOnFace\(model, part\.id, face, shape\)/);
   assert.doesNotMatch(src, /Put on this face/); assert.doesNotMatch(src, /attachShape/);
 });
+
+const boxOf = (m, r) => m.parts.find(p => p.id === r.id), axesOf = p => { const R = turnMatrix(p); return [0, 1, 2].map(i => [R[0][i], R[1][i], R[2][i]]); };
+
+test("a box on a face of a box keeps the box's axes: w, h and d are along the shape's x, y and z, the size across the face is the face's, 1 metre out", () => {
+  const src = addPart(sanitize({}), {shape: "box", w: 2, h: 1, d: 4, x: 0, y: 0, z: 0});
+  const rf = addPartOnFace(src, 1, "pz", "box"), front = boxOf(rf.model, rf);
+  assert.deepEqual([front.rotX, front.rotY, front.rotZ], [0, 0, 0]); assert.deepEqual([front.w, front.h, front.d], [2, 1, 1]);
+  nearV(centreOf(front), [0, 0.5, 2.5], "its middle half a metre out of the front");
+  const r2 = addPartOnFace(src, 1, "py", "box"), top = boxOf(r2.model, r2);
+  assert.deepEqual([top.w, top.h, top.d], [2, 1, 4]); nearV(centreOf(top), [0, 1.5, 0], "on top"); assert.deepEqual([top.rotX, top.rotY, top.rotZ], [0, 0, 0]);
+  const r3 = addPartOnFace(src, 1, "nx", "box"), left = boxOf(r3.model, r3);
+  assert.deepEqual([left.w, left.h, left.d], [1, 1, 4]); nearV(centreOf(left), [-1.5, 0.5, 0], "on the left");
+});
+
+test("a turned box: the new box is turned the same, so its width is still along the shape's x", () => {
+  const src = addPart(sanitize({}), {shape: "box", w: 2, h: 1, d: 4, x: 3, y: 1, z: -2, rotY: 90, rotX: 20});
+  const r = addPartOnFace(src, 1, "pz", "box"), n = boxOf(r.model, r), frame = faceFrame(src.parts[0], "pz");
+  assert.deepEqual([n.rotX, n.rotY, n.rotZ], [20, 90, 0]); assert.deepEqual([n.w, n.h, n.d], [2, 1, 1]);
+  const a = axesOf(src.parts[0]), b = axesOf(n);
+  for (let i = 0; i < 3; i++) nearV(b[i], a[i], `axis ${i}`);
+  nearV(centreOf(n), frame.centre.map((v, i) => v + frame.normal[i] * 0.5), "half a metre out of the face");
+});
+
+test("a box on the end of a pipe: as wide as the pipe in the pipe's x and z, 1 metre along its axis (h), turned as the pipe is", () => {
+  const m = pipe({rotX: 30}), r = addPartOnFace(m, 1, "top", "box"), n = boxOf(r.model, r);
+  assert.deepEqual([n.w, n.h, n.d], [0.6, 1, 0.6]); assert.equal(n.rotX, 30);
+  const face = faceFrame(m.parts[0], "top");
+  nearV(centreOf(n), face.centre.map((v, i) => v + face.normal[i] * 0.5), "on the end");
+});
+
+test("a box on a slanted face (not across an axis of the part) still stands out of the face: h along the normal", () => {
+  const mesh = {v: [-1, 0, -1, 1, 0, -1, 1, 1, 1, -1, 1, 1], f: [{id: 1, v: [0, 3, 2, 1]}], next: 2};   // (one quad tipped 45 degrees)
+  const m = addPart(sanitize({}), {shape: "mesh", mesh}), r = addPartOnFace(m, 1, "f1", "box"), n = boxOf(r.model, r), frame = faceFrame(m.parts[0], "f1");
+  nearV(up(n), frame.normal, "up along the normal"); assert.ok(n.w > 0 && n.d > 0);
+});

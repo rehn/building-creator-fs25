@@ -1,6 +1,8 @@
 // A part on a face (Lars, 2026-12-19: put the next pipe on the end of a pipe): a new part stands on a flat face of another part, its base in the middle of the face and pointing straight out of it. Pure, no DOM.
 import { sanitize, addPart, updatePart, partMesh, placedMesh, faceOfTriangle, turnMatrix } from "./model.mjs";
 
+const DEPTH = 1;   // (metres: how far out of the face a box on it goes, until it is set)
+
 const norm = v => { const l = Math.hypot(...v); return l > 1e-12 ? v.map(x => x / l) : [0, 1, 0]; };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -30,6 +32,26 @@ export function faceFrame(part, faceId) {
 /** The size of a face of a box part: [its two sides]. */
 const boxSides = (part, f) => (f === "nx" || f === "px" ? [part.d, part.h] : f === "ny" || f === "py" ? [part.w, part.d] : [part.w, part.h]);
 
+/** How far a face reaches along the part's own x, y and z (its width, height and depth as the part has them): [ex, ey, ez]; one of them is 0 for a flat face that lies across an axis. */
+function faceExtents(part, faceId) {
+  const g = partMesh(part), names = faceOfTriangle(part), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  names.forEach((f, t) => { if (f === faceId) for (let k = 0; k < 3; k++) { const v = g.i[t * 3 + k]; for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], g.p[v * 3 + a]); hi[a] = Math.max(hi[a], g.p[v * 3 + a]); } } });
+  return [0, 1, 2].map(a => (hi[a] > lo[a] ? hi[a] - lo[a] : 0));
+}
+
+/**
+ * A box on a face whose normal runs along one of the part's own axes: the box is turned as the part is, so its width, height and depth are along the part's x, y and z, its size across the face is the
+ * size of the face (its own width, height or depth) and DEPTH along the normal. -> the new part's settings (with its middle) or null when the face is not across an axis of the part.
+ */
+function alignedBox(src, faceId, frame) {
+  const R = turnMatrix(src), axes = [0, 1, 2].map(i => [R[0][i], R[1][i], R[2][i]]), along = axes.findIndex(a => Math.abs(a[0] * frame.normal[0] + a[1] * frame.normal[1] + a[2] * frame.normal[2]) > 0.999);
+  if (along < 0) return null;
+  const size = faceExtents(src, faceId).map(v => Math.max(0.01, v));
+  size[along] = DEPTH;
+  const out = frame.normal.map((v, i) => frame.centre[i] + v * DEPTH / 2);   // (the middle of the box: half its depth out from the middle of the face)
+  return {w: size[0], h: size[1], d: size[2], rotX: src.rotX, rotY: src.rotY, rotZ: src.rotZ, middle: out};
+}
+
 /**
  * The project with a part of `shape` ("pipe", "bend", "cylinder", "cone", "sphere", "box") standing on the flat face `faceId` of part `partId`: its base in the middle of the face, its up out of the face, as wide as the
  * pipe or cylinder it grows from (a box face: half the shorter side), the wall, height and number of sides of a pipe copied, and the group and colour of the part. -> {model, id: the new part, or null when
@@ -45,6 +67,15 @@ export function addPartOnFace(model, partId, faceId, shape) {
   const fields = shape === "box" ? {w: 2 * r, h: 1, d: 2 * r}
     : shape === "bend" ? {r, t: wall, seg: src.seg, bendR: src.bendR ?? Math.max(1, r * 3), bendA: src.bendA ?? 90}
     : shape === "pipe" ? {r, t: wall, h, seg: src.seg} : shape === "sphere" ? {r, seg: src.seg} : {r, h, seg: src.seg};
+  if (shape === "box") {   // (a box on a face across one of the part's own axes keeps the part's axes, so its w, h and d are along the part's x, y and z)
+    const b = alignedBox(src, faceId, frame);
+    if (b) {
+      const {middle, ...fields} = b, next = addPart(m, {shape: "box", color: src.color, ...(src.group !== undefined ? {group: src.group} : {}), ...fields});
+      if (next.parts.length === m.parts.length) return {model: m, id: null};
+      const q = next.parts[next.parts.length - 1];
+      return {model: updatePart(next, q.id, {x: middle[0], y: middle[1] - q.h / 2, z: middle[2]}), id: q.id};
+    }
+  }
   const turn = eulerForUp(frame.normal), before = m.parts.length;
   let next = addPart(m, {shape, color: src.color, ...(src.group !== undefined ? {group: src.group} : {}), ...fields, ...turn});
   if (next.parts.length === before) return {model: m, id: null};
