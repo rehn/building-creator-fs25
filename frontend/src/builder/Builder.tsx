@@ -10,7 +10,7 @@ import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
 import { meshFromObj } from "./objMesh.mjs";
 import { weatherProfiles } from "./weatherMask.mjs";
-import { simplifyMesh, softMove, softScale, softRotate, softScaleAlong, softSelection, bridgeFaces, dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { cutWithPlane, simplifyMesh, softMove, softScale, softRotate, softScaleAlong, softSelection, bridgeFaces, dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -119,7 +119,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   // mesh editing (a mesh part chosen alone): vertices or faces to choose and change, see the mesh card
   const [edit, setEdit] = useState<{ kind: "vertex" | "edge" | "face" } | null>(null);
   const [meshSel, setMeshSel] = useState<number[]>([]);
-  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [bridgeSeg, setBridgeSeg] = useState(1), [simplifyKeep, setSimplifyKeep] = useState(50), [softOn, setSoftOn] = useState(false), [softRadius, setSoftRadius] = useState(0.5), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
+  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [bridgeSeg, setBridgeSeg] = useState(1), [simplifyKeep, setSimplifyKeep] = useState(50), [cutAxis, setCutAxis] = useState<0 | 1 | 2>(1), [cutAt, setCutAt] = useState(0.5), [softOn, setSoftOn] = useState(false), [softRadius, setSoftRadius] = useState(0.5), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
   // chosen edges that can slide (a loop) get one arrow along the way they slide, in the world, instead of the axis arrows
   const slideDirWorld = (() => {
@@ -207,6 +207,20 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     let made: number[] = [];
     change(editMesh(model, editPart.id, m => { const r = bridgeFaces(m, meshSel, { segments: bridgeSeg }); made = Object.keys(r.made).map(Number); return r; }));
     setMeshSel(made);
+  };
+  // a cut with a plane across the part's own axis: the faces it goes through are split (the chosen faces only, in the face mode with some chosen), and the new vertices on the cut are chosen
+  const doCut = () => {
+    if (!editPart) return;
+    let verts: number[] = [];
+    change(editMesh(model, editPart.id, m => { const r = cutWithPlane(m, cutAxis, cutAt, { faces: edit && edit.kind === "face" && meshSel.length ? meshSel : null }); verts = r.verts; return r; }));
+    setEdit({ kind: "vertex" }); setMeshSel(verts);
+  };
+  /** where the plane goes through the middle: of the chosen vertices on the axis, else of the mesh */
+  const cutMiddle = () => {
+    if (!editPart) return;
+    const v = editPart.mesh!.v, pick = chosenVerts.length ? chosenVerts : Array.from({ length: v.length / 3 }, (_, i) => i);
+    const lo = Math.min(...pick.map(i => v[i * 3 + cutAxis])), hi = Math.max(...pick.map(i => v[i * 3 + cutAxis]));
+    setCutAt(Math.round((lo + hi) / 2 * 1000) / 1000);
   };
   const doLoopCut = () => {
     if (!editPart) return;
@@ -766,6 +780,14 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 </div>
                 <div className="row"><button type="button" title={t("Close an open hole with a face (only the holes the chosen vertices are on, or all of them when nothing is chosen)")} onClick={() => meshOp(m => fillHoles(m, chosenVerts.length ? chosenVerts : null))}>{t("Fill hole")}</button></div>
                 <div className="row"><button type="button" title={t("Make the faces agree and face out, each separate piece for itself: in the face mode the pieces the chosen faces are in, else the whole mesh. Use it when a face looks dark or inside out, after an import or a mirror")} onClick={() => meshOp(m => recalcNormals(m, edit.kind === "face" && meshSel.length ? meshSel : null))}>{t("Recalculate normals")}</button></div>
+                <div className="meshop">
+                  <select aria-label={t("Axis to cut across")} value={cutAxis} onChange={e => setCutAxis(Number(e.target.value) as 0 | 1 | 2)}>
+                    <option value={0}>x</option><option value={1}>y</option><option value={2}>z</option>
+                  </select>
+                  <label className="field">{t("At (m)")} <input type="number" step={0.05} value={cutAt} onChange={e => setCutAt(Number(e.target.value) || 0)} /></label>
+                  <button type="button" title={t("Put the plane through the middle of the chosen vertices (or of the mesh) on that axis")} onClick={cutMiddle}>{t("Middle")}</button>
+                  <button type="button" title={t("Cut the faces the plane goes through in two along it, like a knife (the chosen faces only in the face mode, else all). The new vertices on the cut are chosen")} onClick={doCut}>{t("Cut with a plane")}</button>
+                </div>
                 <div className="meshop">
                   <label className="field" title={t("How many of the faces are kept")}>{t("Keep (%)")} <input type="number" step={5} min={5} max={95} value={simplifyKeep} onChange={e => setSimplifyKeep(Math.max(5, Math.min(95, Math.round(Number(e.target.value) || 50))))} /></label>
                   <button type="button" title={t("Fewer faces with as little change of shape as can be: every face becomes a triangle and the edges that change the shape least are collapsed. A border stays where it is. For a heavy mesh, or for the game")} onClick={() => meshOp(m => simplifyMesh(m, { ratio: simplifyKeep / 100 }), false)}>{t("Simplify")}</button>

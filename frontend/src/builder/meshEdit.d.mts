@@ -31,3 +31,4 @@ export function softScale(m: Mesh, vertices: number[], scale: number | number[],
 export function softRotate(m: Mesh, vertices: number[], axis: 0 | 1 | 2 | number[], degrees: number, radius: number, centre?: number[]): Mesh;
 export function softScaleAlong(m: Mesh, vertices: number[], dir: number[], k: number, radius: number, centre?: number[]): Mesh;
 export function simplifyMesh(m: Mesh, opts?: { ratio?: number; target?: number; maxError?: number }): MeshResult;
+export function cutWithPlane(m: Mesh, normal: 0 | 1 | 2 | number[], at: number, opts?: { faces?: number[] | null }): MeshResult & { verts: number[] };
