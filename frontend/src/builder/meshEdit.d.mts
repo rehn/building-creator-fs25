@@ -30,3 +30,4 @@ export function softMove(m: Mesh, vertices: number[], d: number[], radius: numbe
 export function softScale(m: Mesh, vertices: number[], scale: number | number[], radius: number, centre?: number[]): Mesh;
 export function softRotate(m: Mesh, vertices: number[], axis: 0 | 1 | 2 | number[], degrees: number, radius: number, centre?: number[]): Mesh;
 export function softScaleAlong(m: Mesh, vertices: number[], dir: number[], k: number, radius: number, centre?: number[]): Mesh;
+export function simplifyMesh(m: Mesh, opts?: { ratio?: number; target?: number; maxError?: number }): MeshResult;

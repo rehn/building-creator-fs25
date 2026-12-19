@@ -10,7 +10,7 @@ import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
 import { meshFromObj } from "./objMesh.mjs";
 import { weatherProfiles } from "./weatherMask.mjs";
-import { softMove, softScale, softRotate, softScaleAlong, softSelection, bridgeFaces, dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { simplifyMesh, softMove, softScale, softRotate, softScaleAlong, softSelection, bridgeFaces, dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -119,7 +119,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   // mesh editing (a mesh part chosen alone): vertices or faces to choose and change, see the mesh card
   const [edit, setEdit] = useState<{ kind: "vertex" | "edge" | "face" } | null>(null);
   const [meshSel, setMeshSel] = useState<number[]>([]);
-  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [bridgeSeg, setBridgeSeg] = useState(1), [softOn, setSoftOn] = useState(false), [softRadius, setSoftRadius] = useState(0.5), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
+  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [bridgeSeg, setBridgeSeg] = useState(1), [simplifyKeep, setSimplifyKeep] = useState(50), [softOn, setSoftOn] = useState(false), [softRadius, setSoftRadius] = useState(0.5), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
   // chosen edges that can slide (a loop) get one arrow along the way they slide, in the world, instead of the axis arrows
   const slideDirWorld = (() => {
@@ -766,6 +766,10 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                 </div>
                 <div className="row"><button type="button" title={t("Close an open hole with a face (only the holes the chosen vertices are on, or all of them when nothing is chosen)")} onClick={() => meshOp(m => fillHoles(m, chosenVerts.length ? chosenVerts : null))}>{t("Fill hole")}</button></div>
                 <div className="row"><button type="button" title={t("Make the faces agree and face out, each separate piece for itself: in the face mode the pieces the chosen faces are in, else the whole mesh. Use it when a face looks dark or inside out, after an import or a mirror")} onClick={() => meshOp(m => recalcNormals(m, edit.kind === "face" && meshSel.length ? meshSel : null))}>{t("Recalculate normals")}</button></div>
+                <div className="meshop">
+                  <label className="field" title={t("How many of the faces are kept")}>{t("Keep (%)")} <input type="number" step={5} min={5} max={95} value={simplifyKeep} onChange={e => setSimplifyKeep(Math.max(5, Math.min(95, Math.round(Number(e.target.value) || 50))))} /></label>
+                  <button type="button" title={t("Fewer faces with as little change of shape as can be: every face becomes a triangle and the edges that change the shape least are collapsed. A border stays where it is. For a heavy mesh, or for the game")} onClick={() => meshOp(m => simplifyMesh(m, { ratio: simplifyKeep / 100 }), false)}>{t("Simplify")}</button>
+                </div>
                 <div className="meshop">
                   <select aria-label={t("Mirror across")} value={`${mirrorAxis}${mirrorSide}`} onChange={e => { setMirrorAxis(Number(e.target.value[0]) as 0 | 1 | 2); setMirrorSide(e.target.value.slice(1) === "-1" ? -1 : 1); }}>
                     {([0, 1, 2] as const).flatMap(a => ([1, -1] as const).map(sd => <option key={`${a}${sd}`} value={`${a}${sd}`}>{(sd === 1 ? "+" : "-") + "xyz"[a]}</option>))}

@@ -632,3 +632,97 @@ export function softScaleAlong(m, vids, dir, k, radius, centre) {
   const s = softSelection(m, vids, radius);
   return scaleAlong(m, s.ids, dir, k, centre || vertexMiddle(m, vids), s.weights);
 }
+
+/* ---------- Simplify ---------- */
+/**
+ * Fewer faces for a mesh with as little change of shape as can be: the faces are made triangles (a quad is two, the second with a new id that takes the material of the first), then the edge whose
+ * collapse changes the shape least is collapsed again and again until `target` triangles are left (default: `ratio` of them, 0.5). The cost of a collapse is the quadric error of Garland and Heckbert: the
+ * sum of the squared distances from the new place to the planes of the faces round the two ends, the new place the better of the two ends and their middle. Collapses that would flip a face, change what
+ * the mesh is joined to (the link condition) or pull the border of an open mesh in are not done; a border stays where it is (its corners too). It stops when nothing can be collapsed or the cheapest
+ * collapse costs more than maxError (squared metres). -> {mesh, made} (the same mesh when it is small enough already).
+ */
+export function simplifyMesh(m, {ratio = 0.5, target, maxError = Infinity} = {}) {
+  const tris = [], made = {};
+  let next = m.next;
+  for (const f of m.f) for (let k = 1; k < f.v.length - 1; k++) {
+    const id = k === 1 ? f.id : next++;
+    if (k > 1) made[id] = f.id;
+    tris.push({id, v: [f.v[0], f.v[k], f.v[k + 1]], dead: false});
+  }
+  const goal = Math.max(4, Math.round(target ?? tris.length * ratio));
+  if (tris.length <= goal) return {mesh: m, made: {}};
+  const n = m.v.length / 3, P = Array.from({length: n}, (_, i) => at(m, i)), alive = new Array(n).fill(true), Q = Array.from({length: n}, () => new Float64Array(10));
+  const addPlane = (q, nrm, p, w) => {   // (the plane nrm . x = nrm . p, weight w, into the quadric q)
+    const [a, b, c] = nrm, d = -dot(nrm, p);
+    q[0] += w * a * a; q[1] += w * a * b; q[2] += w * a * c; q[3] += w * a * d; q[4] += w * b * b; q[5] += w * b * c; q[6] += w * b * d; q[7] += w * c * c; q[8] += w * c * d; q[9] += w * d * d;
+  };
+  const err = (q, p) => { const [x, y, z] = p; return q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9]; };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const triNormal = (a, b, c) => cross(sub(b, a), sub(c, a));   // (twice the area along the normal)
+  const uses = new Map(), vertTris = Array.from({length: n}, () => new Set());
+  tris.forEach((t, i) => { t.v.forEach((a, k) => { const b = t.v[(k + 1) % 3], key = ekey(a, b); uses.set(key, (uses.get(key) || 0) + 1); vertTris[a].add(i); }); });
+  tris.forEach(t => {
+    const nn = triNormal(P[t.v[0]], P[t.v[1]], P[t.v[2]]), area = Math.hypot(...nn) / 2, u = norm(nn);
+    if (area < 1e-14) return;
+    for (const v of t.v) addPlane(Q[v], u, P[t.v[0]], area);
+    t.v.forEach((a, k) => {   // (a border edge: a plane through it across the face, so the border is not pulled in)
+      const b = t.v[(k + 1) % 3];
+      if (uses.get(ekey(a, b)) !== 1) return;
+      const e = sub(P[b], P[a]), w = norm(cross(e, u)), len = Math.hypot(...e);
+      if (len < 1e-12) return;
+      addPlane(Q[a], w, P[a], 1000 * len); addPlane(Q[b], w, P[a], 1000 * len);
+    });
+  });
+  let count = tris.length;
+  while (count > goal) {
+    const edges = new Map(), edgeUse = new Map();
+    tris.forEach((t, i) => { if (!t.dead) t.v.forEach((a, k) => { const b = t.v[(k + 1) % 3], key = ekey(a, b); edgeUse.set(key, (edgeUse.get(key) || 0) + 1); if (!edges.has(key)) edges.set(key, [Math.min(a, b), Math.max(a, b)]); }); });
+    const border = new Set(); for (const [key, c] of edgeUse) if (c === 1) { const [a, b] = edges.get(key); border.add(a); border.add(b); }
+    const list = [];
+    for (const [key, [a, b]] of edges) {
+      const q = new Float64Array(10); for (let k = 0; k < 10; k++) q[k] = Q[a][k] + Q[b][k];
+      const edgeBorder = edgeUse.get(key) === 1;
+      const cands = border.has(a) && border.has(b) ? (edgeBorder ? [P[a], P[b], mul(add(P[a], P[b]), 0.5)] : []) : border.has(a) ? [P[a]] : border.has(b) ? [P[b]] : [P[a], P[b], mul(add(P[a], P[b]), 0.5)];
+      let best = null, cost = Infinity;
+      for (const c of cands) { const e = err(q, c); if (e < cost - 1e-15) { cost = e; best = c; } }
+      if (best) list.push({a, b, cost, pos: best, shared: edgeUse.get(key)});
+    }
+    list.sort((x, y) => x.cost - y.cost);
+    let done = false;
+    for (const c of list) {
+      if (c.cost > maxError) return finishSimplify(m, tris, P, made, next, count < tris.length);
+      const na = new Set(), nb = new Set();
+      for (const i of vertTris[c.a]) for (const v of tris[i].v) if (v !== c.a) na.add(v);
+      for (const i of vertTris[c.b]) for (const v of tris[i].v) if (v !== c.b) nb.add(v);
+      let common = 0; for (const v of na) if (nb.has(v)) common++;
+      if (common !== c.shared) continue;   // (the link condition: collapsing would join what is not joined)
+      let ok = true;
+      for (const [vs, other] of [[vertTris[c.a], c.b], [vertTris[c.b], c.a]]) {
+        for (const i of vs) {
+          const t = tris[i]; if (t.v.includes(other)) continue;
+          const before = triNormal(P[t.v[0]], P[t.v[1]], P[t.v[2]]), moved = t.v.map(v => (v === c.a || v === c.b ? c.pos : P[v])), after = triNormal(...moved);
+          if (Math.hypot(...after) < 1e-12 || dot(norm(before), norm(after)) < 0.2) { ok = false; break; }
+        }
+        if (!ok) break;
+      }
+      if (!ok) continue;
+      P[c.a] = c.pos; for (let k = 0; k < 10; k++) Q[c.a][k] += Q[c.b][k];
+      for (const i of [...vertTris[c.b]]) {
+        const t = tris[i]; t.v = t.v.map(v => (v === c.b ? c.a : v));
+        if (new Set(t.v).size < 3) { t.dead = true; count--; for (const v of t.v) vertTris[v].delete(i); } else vertTris[c.a].add(i);
+      }
+      vertTris[c.b].clear(); alive[c.b] = false; done = true; break;
+    }
+    if (!done) break;
+  }
+  return finishSimplify(m, tris, P, made, next, count < tris.length);
+}
+
+function finishSimplify(m, tris, P, made, next, changed) {
+  if (!changed) return {mesh: m, made: {}};
+  const live = tris.filter(t => !t.dead), used = [...new Set(live.flatMap(t => t.v))].sort((x, y) => x - y), map = new Map(used.map((v, i) => [v, i])), v = [];
+  for (const i of used) v.push(...P[i]);
+  const f = live.map(t => ({id: t.id, v: t.v.map(x => map.get(x))})), keep = {};
+  for (const t of live) if (made[t.id] !== undefined) keep[t.id] = made[t.id];
+  return {mesh: cleanMesh({v, f, next}), made: keep};
+}
