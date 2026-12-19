@@ -51,6 +51,10 @@ export const OBJECT_TYPES = {
     hint: "A concrete bunker with three walls and no floor, open on its +z side like the game itself (turn it with the Turn slider): tip manure into it from a trailer and load it with a loader from the open side, where the load icon floats. Width is across the back wall, Depth is how deep it goes. The capacity follows the volume: 4 000 000 l at 9.6 x 14.6 x 3.2 m. Not tried in the game."},
   tank: {name: "Liquid manure tank", glyph: null, icon: false, size: [18, 18, 0.8],
     hint: "A round open concrete tank on the ground that the barns fill with liquid manure by themselves (a tank extension in the game). Width and Depth are the tank across (equal: a circle), Height is the rim, and the liquid rises from the floor to just under it. Turn it with the Turn slider. Keep it near a barn of the mod."},
+  tankplane: {name: "Liquid plane", glyph: null, icon: false, size: [17.2, 17.2, 0.7],
+    hint: "The surface the game raises and lowers with the stock of liquid manure. Put it inside the tank: Width and Depth are how far it reaches (to the corners of a polygon), Y is its lowest level and Height how far it rises to its highest. Turn it with the Turn slider. The storage's capacity is set here too."},
+  tankinfo: {name: "Tank info box", glyph: null, icon: false, size: [28, 28, 10],
+    hint: "Standing in this box shows how much liquid manure there is. It usually goes round the whole tank."},
   pasture: {name: "Pasture (fence)", glyph: null, icon: false,
     hint: "The fence, out from one wall. Its ends snap to the building's corners; the animals' way out is in the middle of the wall it encloses. In the game you can still drag the fence to any shape when placing the building."},
 };
@@ -83,11 +87,32 @@ const specOf = kind => kind.objects || {types: [], required: [], defaults: () =>
 /** The types a building can have: none (the game objects belong to the mod, docs/PLAN_MALLAR.md), but for the mod's frame (kind.gameObjects): its own and the shared ones. */
 export const allowedTypes = kind => (kind.gameObjects ? [...new Set([...specOf(kind).types, ...Object.values(SHARED_GROUPS).filter(ts => !handled(kind, ts)).flat()])] : []);
 
+/** The old tank had its plane, capacity and info box as fields of its own (inset, lo, hi, plane, sides, pturn, cap, info); they are objects now (tankplane, tankinfo), made from the fields. The same list when it is done. */
+export function migrateTank(list) {
+  if (!Array.isArray(list)) return list;
+  const t = list.find(o => o && o.type === "tank");
+  if (!t) return list;
+  const OLD = ["inset", "lo", "hi", "plane", "sides", "pturn", "cap", "info"];
+  const hasOld = OLD.some(k => t[k] !== undefined), hasPlane = list.some(o => o && o.type === "tankplane");
+  if (!hasOld && hasPlane) return list;
+  let id = list.reduce((m, o) => Math.max(m, Number.isFinite(+o && o.id) ? +o.id : 0), 0);
+  const w = +t.w || 18, d = +t.d || 18, h = +t.h || 0.8, y0 = +t.y || 0, ins = Number.isFinite(+t.inset) && t.inset !== null ? +t.inset : 0.4;
+  const lo = Number.isFinite(+t.lo) && t.lo !== null && t.lo !== undefined ? +t.lo : 0.05, hi = Math.max(lo + 0.01, Number.isFinite(+t.hi) && t.hi !== null && t.hi !== undefined ? +t.hi : h - 0.05);
+  const out = list.map(o => (o === t ? Object.fromEntries(Object.entries(t).filter(([k]) => !OLD.includes(k))) : o));
+  if (!hasPlane) out.push({id: ++id, type: "tankplane", x: t.x, z: t.z, ...(y0 + lo ? {y: round(y0 + lo)} : {}), w: round(Math.max(0.2, w - 2 * ins)), d: round(Math.max(0.2, d - 2 * ins)), h: round(hi - lo),
+    ...(t.turn || t.pturn ? {turn: round((((+t.turn || 0) + (t.plane === "polygon" ? +t.pturn || 0 : 0)) % 360 + 360) % 360)} : {}), ix: 0, iz: 0,
+    ...(t.plane === "square" || t.plane === "polygon" ? {plane: t.plane} : {}), ...(t.plane === "polygon" ? {sides: t.sides || 12} : {}),
+    cap: +t.cap > 0 ? Math.round(+t.cap) : Math.max(1000, Math.round(500000 * (w * d) / (18 * 18)))});
+  if (t.info && !list.some(o => o && o.type === "tankinfo")) out.push({id: ++id, type: "tankinfo", x: t.x, z: t.z, ...(y0 ? {y: y0} : {}), w: round(w + 10), d: round(d + 10), h: 10, ...(t.turn ? {turn: t.turn} : {}), ix: 0, iz: 0});
+  return out;
+}
+
 /**
  * The objects as the building can have them: known types its kind takes, one of each, numbers in range;
  * any it must have and doesn't get the kind's default. p: the building's settings (for its walls).
  */
 export function cleanObjects(list, kind, p, sharedDefaults = null) {
+  list = migrateTank(list);
   const spec = specOf(kind), allowed = allowedTypes(kind), out = [], seen = new Set();
   let id = 0;
   for (const o of Array.isArray(list) ? list : []) {
@@ -119,11 +144,10 @@ function cleanBox(o) {
   const y = round(clamp(num(o.y, 0), L.y));   // (left out when 0: the object stands on the ground, as every saved one does)
   const turn = turnOf(o.turn);   // (a mod's objects can be turned round the Y axis, about their middle; width along the turned X, depth along the turned Z)
   const postLook = (o.type === "heap" || o.type === "tank") && typeof o.look === "string" && o.look ? {look: o.look.slice(0, 64)} : {};   // (a heap that looks like a post of the mod: its id; none is the built-in bunker)
-  // a tank: its liquid plane (inset from the sides, lowest and highest level, round or square), its capacity (0 = by the size) and an info box (liquidmanure.mjs planeOf)
-  const given = k => o[k] !== null && o[k] !== undefined && o[k] !== "" && Number.isFinite(+o[k]);
-  const tankSet = o.type !== "tank" ? {} : {
-    ...(given("inset") ? {inset: round(clamp(+o.inset, [0, 20]))} : {}), ...(given("lo") ? {lo: round(clamp(+o.lo, [0, 30]))} : {}), ...(given("hi") ? {hi: round(clamp(+o.hi, [0, 30]))} : {}),
-    ...(o.plane === "square" ? {plane: "square"} : o.plane === "polygon" ? {plane: "polygon", sides: Math.max(3, Math.min(64, Math.round(num(o.sides, 12)))), ...(num(o.pturn, 0) ? {pturn: round(((num(o.pturn, 0) % 360) + 360) % 360)} : {})} : {}), ...(+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {}), ...(o.info ? {info: true} : {})};
+  // the liquid plane: its shape (round, rectangle or a polygon with sides) and the storage capacity (0 = by its size); where it is and how big is the box (liquidmanure.mjs planeOf)
+  const tankSet = o.type !== "tankplane" ? {} : {
+    ...(o.plane === "square" ? {plane: "square"} : o.plane === "polygon" ? {plane: "polygon", sides: Math.max(3, Math.min(64, Math.round(num(o.sides, 12))))} : {}),
+    ...(+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {})};
   return {type: o.type, ...look, ...postLook, ...tankSet, ...(turn ? {turn} : {}), x: round(clamp(num(o.x, 0), L.x)), z: round(clamp(num(o.z, 0), L.z)), ...(y ? {y} : {}),
     w: round(clamp(num(o.w, def[0]), L.w)), d: round(clamp(num(o.d, def[1]), L.d)), h: round(clamp(num(o.h, def[2]), L.h)),
     ix: round(clamp(num(o.ix, 0), L.ix)), iz: round(clamp(num(o.iz, 0), L.iz))};

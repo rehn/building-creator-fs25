@@ -13,9 +13,9 @@ const p = settingsFor({width: 14, depth: 8, foundation: 0.3});
 const tank = () => addGroup([], "liquidmanure", p, [20, 10]);
 const make = async objects => { const r = await makeModPackage({name: "Tank", posts, objects}); return {...r, xml: text(r.files.get("house.xml")), i3d: text(r.files.get("house.i3d"))}; };
 
-test("the tank is a function in the registry: Storage, the game's siloExtension, one object type", () => {
+test("the tank is a function in the registry: Storage, the game's siloExtension, three object types", () => {
   const f = FUNCTIONS.find(x => x.id === "liquidmanure");
-  assert.deepEqual({name: f.name, category: f.category, gameType: f.gameType, types: f.types}, {name: "Liquid manure tank", category: "storage", gameType: "siloExtension", types: ["tank"]});
+  assert.deepEqual({name: f.name, category: f.category, gameType: f.gameType, types: f.types}, {name: "Liquid manure tank", category: "storage", gameType: "siloExtension", types: ["tank", "tankplane", "tankinfo"]});
   assert.ok(OBJECT_TYPES.tank.name && OBJECT_TYPES.tank.hint && OBJECT_TYPES.tank.size.length === 3);
   assert.ok(GROUPS.some(g => g.id === "liquidmanure" && g.category === "storage"));
   assert.ok(PLACEABLE_TYPES.some(t => t.id === "liquidmanure" && t.gameType === "siloExtension"));
