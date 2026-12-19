@@ -10,7 +10,7 @@ import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
 import { meshFromObj } from "./objMesh.mjs";
 import { weatherProfiles } from "./weatherMask.mjs";
-import { dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { bridgeFaces, dissolveEdges, mergeFaces, recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -119,7 +119,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   // mesh editing (a mesh part chosen alone): vertices or faces to choose and change, see the mesh card
   const [edit, setEdit] = useState<{ kind: "vertex" | "edge" | "face" } | null>(null);
   const [meshSel, setMeshSel] = useState<number[]>([]);
-  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
+  const [edgeHandle, setEdgeHandle] = useState<"slide" | "axes">("slide"), [bevelBy, setBevelBy] = useState(0.1), [bevelSeg, setBevelSeg] = useState(1), [slideBy, setSlideBy] = useState(0.1), [cutCount, setCutCount] = useState(1), [extrudeBy, setExtrudeBy] = useState(0.25), [insetBy, setInsetBy] = useState(0.1), [mergeBy, setMergeBy] = useState(0.01), [bridgeSeg, setBridgeSeg] = useState(1), [scaleBy, setScaleBy] = useState(1.5), [scaleAxes, setScaleAxes] = useState<"all" | "x" | "y" | "z">("all"), [vertTurn, setVertTurn] = useState(15), [turnAxis, setTurnAxis] = useState<0 | 1 | 2>(1), [mirrorAxis, setMirrorAxis] = useState<0 | 1 | 2>(0), [mirrorSide, setMirrorSide] = useState<1 | -1>(1);
   const editPart = edit && chosen !== null ? model.parts.find(q => q.id === chosen && q.shape === "mesh") ?? null : null;
   // chosen edges that can slide (a loop) get one arrow along the way they slide, in the world, instead of the axis arrows
   const slideDirWorld = (() => {
@@ -194,6 +194,13 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   const meshOp = (op: Parameters<typeof editMesh>[2], keep = true) => { if (!editPart) return; change(editMesh(model, editPart.id, op)); if (!keep) setMeshSel([]); };
   const setKind = (kind: "vertex" | "edge" | "face") => { setEdit({ kind }); setMeshSel([]); };
   // a loop cut leaves its new edges chosen, so they can be slid at once
+  // a bridge between two chosen faces leaves the new faces of the tunnel chosen
+  const doBridge = () => {
+    if (!editPart) return;
+    let made: number[] = [];
+    change(editMesh(model, editPart.id, m => { const r = bridgeFaces(m, meshSel, { segments: bridgeSeg }); made = Object.keys(r.made).map(Number); return r; }));
+    setMeshSel(made);
+  };
   const doLoopCut = () => {
     if (!editPart) return;
     const loop: number[] = [];
@@ -717,6 +724,10 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                       <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => subdivideFaces(m, meshSel))}>{t("Subdivide")}</button>
                       <button type="button" disabled={!meshSel.length} onClick={() => meshOp(m => flipFaces(m, meshSel))}>{t("Flip")}</button>
                       <button type="button" disabled={meshSel.length < 2} title={t("Make the chosen faces that touch one face each, by taking away the edges between them")} onClick={() => meshOp(m => mergeFaces(m, meshSel), false)}>{t("Merge faces")}</button>
+                    </div>
+                    <div className="meshop">
+                      <label className="field" title={t("How many steps the tunnel has between the two faces")}>{t("Segments")} <input type="number" step={1} min={1} max={16} value={bridgeSeg} onChange={e => setBridgeSeg(Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1))))} /></label>
+                      <button type="button" disabled={meshSel.length !== 2} title={t("Take away the two chosen faces and join where they were with a tunnel: two faces with the same number of corners")} onClick={doBridge}>{t("Bridge")}</button>
                     </div>
                   </>
                 ) : (

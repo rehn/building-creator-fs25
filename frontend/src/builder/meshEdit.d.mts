@@ -22,3 +22,4 @@ export function facesDirection(m: Mesh, faces: number[]): number[] | null;
 export function recalcNormals(m: Mesh, faces?: number[] | null, opts?: { inward?: boolean }): Mesh;
 export function dissolveEdges(m: Mesh, edges: number[]): Mesh;
 export function mergeFaces(m: Mesh, faces: number[]): Mesh;
+export function bridgeFaces(m: Mesh, faces: number[], opts?: { segments?: number }): MeshResult;
