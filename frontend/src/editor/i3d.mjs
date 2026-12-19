@@ -15,14 +15,14 @@ export const v3 = a => a.map(num).join(" ");
  */
 const CPU_MESH = 256;
 
-function shapeXml(name, id, g, uv, {cpu = false} = {}) {
+function shapeXml(name, id, g, uv, {cpu = false, uv2 = null} = {}) {
   uv = uv || g.uv;
   const nv = g.p.length / 3, nt = g.i.length / 3;
   const v = [], t = [];
-  for (let i = 0; i < nv; i++) v.push(`        <v p="${num(g.p[i*3])} ${num(g.p[i*3+1])} ${num(g.p[i*3+2])}" n="${num(g.n[i*3])} ${num(g.n[i*3+1])} ${num(g.n[i*3+2])}" t0="${num(uv[i*2])} ${num(uv[i*2+1])}"/>`);
+  for (let i = 0; i < nv; i++) v.push(`        <v p="${num(g.p[i*3])} ${num(g.p[i*3+1])} ${num(g.p[i*3+2])}" n="${num(g.n[i*3])} ${num(g.n[i*3+1])} ${num(g.n[i*3+2])}" t0="${num(uv[i*2])} ${num(uv[i*2+1])}"${uv2 ? ` t1="${num(uv2[i*2])} ${num(uv2[i*2+1])}"` : ""}/>`);
   for (let i = 0; i < nt; i++) t.push(`        <t vi="${g.i[i*3]} ${g.i[i*3+1]} ${g.i[i*3+2]}"/>`);
   return `    <IndexedTriangleSet name="${name}" shapeId="${id}"${cpu ? ` meshUsage="${CPU_MESH}"` : ""}>
-      <Vertices count="${nv}" normal="true" uv0="true">
+      <Vertices count="${nv}" normal="true" uv0="true"${uv2 ? ' uv1="true"' : ""}>
 ${v.join("\n")}
       </Vertices>
       <Triangles count="${nt}">
@@ -193,17 +193,19 @@ export class I3dDoc {
     if (k >= 0) return k + 1;
     this.files.push(path); return this.files.length;
   }
-  /** A material: attributes (diffuseColor, alphaBlending ...) and maps [[kind, path]] (Texture, Normalmap ...). */
-  material(name, attrs = {}, maps = []) {
-    this.materials.push({name, attrs, maps: maps.map(([kind, path]) => [kind, this.file(path)])});
+  /**
+   * A material: attributes (diffuseColor, alphaBlending, customShaderId ...) and maps [[kind, path, {name}?]] (Texture, Normalmap ..., Custommap with its name); parameters: [[name, value]] (CustomParameter of a shader).
+   */
+  material(name, attrs = {}, maps = [], {parameters = []} = {}) {
+    this.materials.push({name, attrs, parameters, maps: maps.map(([kind, path, extra]) => [kind, this.file(path), extra])});
     return this.materials.length;
   }
-  /** A mesh, with its own uvs if given; cpu: keep it in memory (collision and triggers). */
-  shape(name, g, {uv, cpu = false} = {}) {
+  /** A mesh, with its own uvs if given; uv2: a second uv set (t1, for a mask map on uv1); cpu: keep it in memory (collision and triggers). */
+  shape(name, g, {uv, uv2 = null, cpu = false} = {}) {
     const id = this.shapes.length + 1;
-    this.shapes.push(shapeXml(name, id, g, uv, {cpu}));
+    this.shapes.push(shapeXml(name, id, g, uv, {cpu, uv2}));
     // (the same mesh for the binary file: a mesh the game keeps in memory has mesh usage 256 and no tangents, one that is drawn has tangents)
-    this.raw.push({id, name, positions: g.p, normals: g.n, uv: uv || g.uv, indices: g.i, usage: cpu ? CPU_MESH : 0, tangents: !cpu});
+    this.raw.push({id, name, positions: g.p, normals: g.n, uv: uv || g.uv, ...(uv2 ? {uv2} : {}), indices: g.i, usage: cpu ? CPU_MESH : 0, tangents: !cpu});
     return id;
   }
   /** The meshes as a binary .i3d.shapes file (what write's shapesFile points at). */
@@ -213,7 +215,8 @@ export class I3dDoc {
     const files = this.files.map((f, k) => `    <File fileId="${k + 1}" filename="${f}"/>`);
     const mats = this.materials.map((m, k) => {
       const head = `    <Material name="${m.name}" materialId="${k + 1}"${Object.entries(m.attrs).filter(([, v]) => v !== undefined).map(([a, v]) => ` ${a}="${attrText(v)}"`).join("")}`;
-      return m.maps.length ? `${head}>\n${m.maps.map(([kind, id]) => `      <${kind} fileId="${id}"/>`).join("\n")}\n    </Material>` : head + "/>";
+      const inner = [...m.parameters.map(([n, v]) => `      <CustomParameter name="${n}" value="${attrText(v)}"/>`), ...m.maps.map(([kind, id, extra]) => `      <${kind}${extra && extra.name ? ` name="${extra.name}"` : ""} fileId="${id}"/>`)];
+      return inner.length ? `${head}>\n${inner.join("\n")}\n    </Material>` : head + "/>";
     });
     return `<?xml version="1.0" encoding="iso-8859-1"?>
 <i3D name="${name}" version="1.6" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://i3d.giants.ch/schema/i3d-1.6.xsd">

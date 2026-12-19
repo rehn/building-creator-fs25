@@ -5,6 +5,7 @@
 // Pure, no DOM. v is counted from the bottom of the picture (as Giants Editor / Blender do): not tried in the game yet.
 import { I3dDoc, tg, shape } from "../editor/i3d.mjs";
 import { encodeDds } from "../editor/dds.mjs";
+import { weatherProfiles, weatherBounds, weatherUv, weatherMaskPixels } from "./weatherMask.mjs";
 import { sanitize, partMesh, placedMesh, partUv, partFaces, faceOfTriangle, faceMaterial, faceColor, inGroups } from "./model.mjs";
 
 export const PAD = 8, COLOR_H = 8, MAX_TILES = 16, MIN_WIDTH = 128, MAX_HEIGHT = 4096, COLOR_WIDTH = 16, DEFAULT_WIDTH = 1024;
@@ -56,7 +57,8 @@ export function atlasLayout(model, {width = DEFAULT_WIDTH, autoWidth = false} = 
   }
   let y = 0;
   for (const r of rows) { y += PAD; r.y = y; r.h = bodyH(r); y += r.h + PAD; }
-  return {width: W, height: pow2(y), fits: y <= MAX_HEIGHT, rows};
+  const profiles = weatherProfiles(m);   // (a row asks for dirt or moss: the mask picture comes with the atlas, weatherMask.mjs)
+  return {width: W, height: pow2(y), fits: y <= MAX_HEIGHT, rows, ...(profiles ? {weather: {profiles, bounds: weatherBounds(m)}} : {})};
 }
 
 /** The uvs of a part's mesh (partMesh order) in the atlas: a colour face in the middle of its row, a texture face by its real size inside its texture's row. */
@@ -100,12 +102,13 @@ export function atlasPixels(layout, load) {
 }
 
 /** The files of the atlas in the export. */
-export const atlasFiles = name => ({diffuse: `textures/${name}_diffuse.dds`, normal: `textures/${name}_normal.dds`, specular: `textures/${name}_specular.dds`});
+export const atlasFiles = (name, mask = false) => ({diffuse: `textures/${name}_diffuse.dds`, normal: `textures/${name}_normal.dds`, specular: `textures/${name}_specular.dds`, ...(mask ? {mask: `textures/${name}_mask.dds`} : {})});
 
 /** The three DDS files (with mips) of the atlas: {diffuse, normal, specular} as Uint8Array. */
 export function atlasDdsFiles(layout, load) {
   const px = atlasPixels(layout, load), out = {};
   for (const k of ["diffuse", "normal", "specular"]) out[k] = encodeDds(layout.width, layout.height, px[k]);
+  if (layout.weather) { const img = weatherMaskPixels(layout.weather.profiles, layout.weather.bounds); out.mask = encodeDds(img.width, img.height, img.rgba); }   // (the dirt and moss mask: R moss, G occlusion, B dirt)
   return out;
 }
 
@@ -115,10 +118,14 @@ export function atlasDdsFiles(layout, load) {
  * -> {i3d, doc, layout, textures (ids of the user's textures the atlas is made of)}. The pictures come from atlasDdsFiles(layout, load).
  */
 export function exportI3dAtlas(model, {name = "prop", width = DEFAULT_WIDTH, binary = true, collision = true, extraNodes = [], heapHeight = 0, bunkerWalls = false} = {}) {
-  const m = sanitize(model), layout = atlasLayout(m, {width, autoWidth: true}), doc = new I3dDoc(), f = atlasFiles(name);
-  const material = doc.material("atlas", {}, [["Texture", f.diffuse], ["Normalmap", f.normal], ["Glossmap", f.specular]]);
+  const m = sanitize(model), layout = atlasLayout(m, {width, autoWidth: true}), doc = new I3dDoc(), weather = layout.weather, f = atlasFiles(name, !!weather);
+  // dirt and moss the game's way: the buildingShader reads the mask on the second uv set (mMaskMap) and mixes in its own dirt and moss pictures (a placeable of the game, chickenCoop01, has the same material)
+  const material = weather
+    ? doc.material("atlas", {customShaderId: doc.file("$data/shaders/buildingShader.xml")}, [["Custommap", "$data/maps/textures/shared/mapDirt_diffuse.png", {name: "mDirtDiffuse"}], ["Custommap", f.mask, {name: "mMaskMap"}],
+      ["Custommap", "$data/maps/textures/shared/mapMoss_diffuse.png", {name: "mMossDiffuse"}], ["Texture", f.diffuse], ["Normalmap", f.normal], ["Glossmap", f.specular]], {parameters: [["dirtMossMix", "1 1"], ["dirtMossSmoothness", "0.12 0.12"]]})
+    : doc.material("atlas", {}, [["Texture", f.diffuse], ["Normalmap", f.normal], ["Glossmap", f.specular]]);
   const entries = m.parts.map(p => ({part: p, node: shape(p.name, {
-    translation: [p.x, p.y, p.z], shapeId: doc.shape(p.name, {...placedMesh(p), uv: partAtlasUv(m, p, layout)}),
+    translation: [p.x, p.y, p.z], shapeId: doc.shape(p.name, {...placedMesh(p), uv: partAtlasUv(m, p, layout)}, weather ? {uv2: weatherUv(m, p, weather.profiles, weather.bounds)} : {}),
     castsShadows: true, receiveShadows: true, materialIds: material,
   })}));
   const nodes = inGroups(m, entries);

@@ -17,6 +17,9 @@ export function weatherMask(y, along, reach, seed = 1) {
   return clamp01(1 - smoothstep(0.25, 1, t));
 }
 
+/** How many bands the mask picture has: the bands rounded up to a power of two (the game wants a picture of 2, 4 or 8 bands to be a power of two wide). */
+export function bandCount(profiles) { let n = 1; while (n < profiles.bands.length) n *= 2; return n; }
+
 /** The bands of a project: {bands: [{dirt, moss}] (the first is the empty one), bandOf(row | null)}; null when no material row asks for dirt or moss. More pairs than MAX_BANDS: the rest get the empty band. */
 export function weatherProfiles(model) {
   const m = sanitize(model), bands = [{dirt: 0, moss: 0}], key = r => `${r.dirt}|${r.moss}`, index = new Map();
@@ -47,7 +50,7 @@ export function weatherBounds(model) {
  * share of the prop's height. profiles: weatherProfiles(model), bounds: weatherBounds(model).
  */
 export function weatherUv(model, part, profiles, bounds) {
-  const m = sanitize(model), g = partMesh(part), placed = placedMesh(part), names = faceOfTriangle(part), n = profiles.bands.length, uv = new Array(g.p.length / 3 * 2).fill(0);
+  const m = sanitize(model), g = partMesh(part), placed = placedMesh(part), names = faceOfTriangle(part), n = bandCount(profiles), uv = new Array(g.p.length / 3 * 2).fill(0);
   names.forEach((f, t) => {
     const band = profiles.bandOf(faceMaterial(m, part, f));
     for (let k = 0; k < 3; k++) {
@@ -62,11 +65,11 @@ export function weatherUv(model, part, profiles, bounds) {
 
 /** The mask picture as RGBA (image order, the top row first, which is v = 1): {width, height, rgba}. R moss, G open occlusion (255), B dirt. */
 export function weatherMaskPixels(profiles, bounds) {
-  const n = profiles.bands.length, width = BAND_WIDTH * n, height = MASK_HEIGHT, rgba = new Uint8ClampedArray(width * height * 4);
+  const n = bandCount(profiles), width = BAND_WIDTH * n, height = MASK_HEIGHT, rgba = new Uint8ClampedArray(width * height * 4);
   for (let row = 0; row < height; row++) {
     const y = (1 - (row + 0.5) / height) * bounds.h;
     for (let b = 0; b < n; b++) for (let x = 0; x < BAND_WIDTH; x++) {
-      const along = ((x + 0.5) / BAND_WIDTH) * bounds.len, o = (row * width + b * BAND_WIDTH + x) * 4, band = profiles.bands[b];
+      const along = ((x + 0.5) / BAND_WIDTH) * bounds.len, o = (row * width + b * BAND_WIDTH + x) * 4, band = profiles.bands[b] ?? {dirt: 0, moss: 0};
       rgba[o] = Math.round(255 * weatherMask(y, along, band.moss, 2));
       rgba[o + 1] = 255;
       rgba[o + 2] = Math.round(255 * weatherMask(y, along, band.dirt, 1));

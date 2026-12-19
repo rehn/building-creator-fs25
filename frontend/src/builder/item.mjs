@@ -11,7 +11,7 @@ const itemStem = name => String(name || "").normalize("NFKD").replace(/[̀-ͯ]/g
 const round = v => Math.round(v * 1000) / 1000;
 
 /**
- * The item for a project. -> {files: Map(name -> string | Uint8Array) (i3d, .i3d.shapes, .obj), pictures: {diffuse, normal, specular} (the atlas files to add),
+ * The item for a project. -> {files: Map(name -> string | Uint8Array) (i3d, .i3d.shapes, .obj), pictures: {diffuse, normal, specular, mask when the prop has dirt or moss} (the atlas files to add),
  * meta (as My items keeps it: i3d, obj, hidden = the collision shapes, box, mount "floor", turn 0, kinds [], use "piece", texture = the atlas's diffuse picture), layout, textures (ids of My textures it is made of)}.
  * @param {unknown} model
  * @param {{name?: string, width?: number}} [options] width: the atlas's texture width (a power of two, 1024 or 2048)
@@ -19,7 +19,7 @@ const round = v => Math.round(v * 1000) / 1000;
 export function makeItem(model, {name = "item", width} = {}) {
   const m = sanitize(model), stem = itemStem(name);
   const atlas = exportI3dAtlas(m, {name: stem, ...(width ? {width} : {})});
-  const pictures = Object.fromEntries(Object.entries(atlasFiles(stem)).map(([k, v]) => [k, v.replace(/^textures\//, "")]));
+  const pictures = Object.fromEntries(Object.entries(atlasFiles(stem, !!atlas.layout.weather)).map(([k, v]) => [k, v.replace(/^textures\//, "")]));
   const i3d = flattenI3d(atlas.i3d, [...Object.values(pictures), stem + ".i3d.shapes"]);
   // the preview: every part as it stands, as triangles in an .obj (the collision is not in it)
   const obj = ["# Wavefront OBJ file", "# made by the House to i3d modeller"], min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
