@@ -552,3 +552,33 @@ export function mergeFaces(m, fids) {
   }
   return any ? tidy(out) : m;
 }
+
+/* ---------- Bridge ---------- */
+/**
+ * A bridge between two faces: both are taken away and a tunnel of quads joins the rings of their corners where they were (`segments` quads along it, rings of new vertices between). The corners are matched
+ * so that the sum of the squares of the distances between the pairs is the smallest, the second ring being walked the other way round (as it must, to close the mesh). Nothing unless exactly two different
+ * faces with the same number of corners that share no vertex. The vertices stay as they are (the new ones come last), so a choice of vertices still holds. -> {mesh, made}: every new face takes the material of the
+ * first face.
+ */
+export function bridgeFaces(m, fids, {segments = 1} = {}) {
+  const ids = [...new Set(fids)], A = ids.length === 2 ? m.f.find(f => f.id === ids[0]) : null, B = ids.length === 2 ? m.f.find(f => f.id === ids[1]) : null;
+  const seg = Math.max(1, Math.min(16, Math.round(segments) || 1));
+  if (!A || !B || A.v.length !== B.v.length || A.v.some(v => B.v.includes(v)) || !room(m, A.v.length * (seg - 1), A.v.length * seg - 2)) return {mesh: m, made: {}};
+  const n = A.v.length;
+  let best = 0, cost = Infinity;
+  for (let s = 0; s < n; s++) {   // (corner i of A goes with corner s - i of B)
+    let c = 0;
+    for (let i = 0; i < n; i++) { const d = sub(at(m, A.v[i]), at(m, B.v[(((s - i) % n) + n) % n])); c += dot(d, d); }
+    if (c < cost - 1e-12) { cost = c; best = s; }
+  }
+  const out = copy(m), rings = [[...A.v]], partner = i => B.v[(((best - i) % n) + n) % n];
+  for (let k = 1; k < seg; k++) rings.push(A.v.map((a, i) => { const p = at(m, a), q = at(m, partner(i)), t = k / seg; out.v.push(...add(p, mul(sub(q, p), t))); return out.v.length / 3 - 1; }));
+  rings.push(A.v.map((_, i) => partner(i)));
+  out.f = out.f.filter(f => f.id !== A.id && f.id !== B.id);
+  const made = {};
+  for (let k = 0; k < seg; k++) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, id = out.next++;
+    out.f.push({id, v: [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]]}); made[id] = A.id;   // (along the first ring's own edge, so the new face runs it as the face did: the neighbours run it the other way)
+  }
+  return {mesh: cleanMesh(out), made};
+}
