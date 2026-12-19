@@ -10,7 +10,7 @@ import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
 import { meshFromObj } from "./objMesh.mjs";
 import { weatherProfiles } from "./weatherMask.mjs";
-import { facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
+import { recalcNormals, facesDirection, scaleAlong, scaleVertices, rotateVertices, fillHoles, mirrorMesh, faceFromVertices, slideDirection, bevelVertices, slideEdges, loopCut, bevelEdges, moveVertices, extrudeFaces, insetFaces, deleteFaces, subdivideFaces, flipFaces, mergeVertices } from "./meshEdit.mjs";
 import { api, type Texture } from "@/lib/api";
 import { History } from "@/editor/layout.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
@@ -739,6 +739,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
                   <button type="button" disabled={!chosenVerts.length} title={t("Turn what is chosen about its own middle, on one of the axes of the part")} onClick={() => meshOp(m => rotateVertices(m, chosenVerts, turnAxis, vertTurn))}>{t("Turn")}</button>
                 </div>
                 <div className="row"><button type="button" title={t("Close an open hole with a face (only the holes the chosen vertices are on, or all of them when nothing is chosen)")} onClick={() => meshOp(m => fillHoles(m, chosenVerts.length ? chosenVerts : null))}>{t("Fill hole")}</button></div>
+                <div className="row"><button type="button" title={t("Make the faces agree and face out, each separate piece for itself: in the face mode the pieces the chosen faces are in, else the whole mesh. Use it when a face looks dark or inside out, after an import or a mirror")} onClick={() => meshOp(m => recalcNormals(m, edit.kind === "face" && meshSel.length ? meshSel : null))}>{t("Recalculate normals")}</button></div>
                 <div className="meshop">
                   <select aria-label={t("Mirror across")} value={`${mirrorAxis}${mirrorSide}`} onChange={e => { setMirrorAxis(Number(e.target.value[0]) as 0 | 1 | 2); setMirrorSide(e.target.value.slice(1) === "-1" ? -1 : 1); }}>
                     {([0, 1, 2] as const).flatMap(a => ([1, -1] as const).map(sd => <option key={`${a}${sd}`} value={`${a}${sd}`}>{(sd === 1 ? "+" : "-") + "xyz"[a]}</option>))}

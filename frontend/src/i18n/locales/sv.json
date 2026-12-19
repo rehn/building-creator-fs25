@@ -1410,6 +1410,8 @@
   "Of the {all} chosen faces, {n} have this texture and are drawn.": "Av de {all} valda ytorna har {n} den här texturen och är ritade.",
   "A flat square to pull an object out of: its face is chosen in mesh editing, so Extrude (or the cyan arrow) makes it a box, a roof, a bench": "En platt ruta att dra ut ett objekt ur: dess yta är vald i meshredigering, så Extrude (eller den turkosa pilen) gör den till en låda, ett tak, en bänk",
   "This face is flat: + Box, + Cylinder, + Pipe and the other new parts are put on it, their base in the middle of the face, pointing straight out.": "Den här ytan är platt: + Box, + Cylinder, + Pipe och de andra nya delarna sätts på den, med basen mitt på ytan och rakt ut från den.",
+  "Recalculate normals": "Räkna om normaler",
+  "Make the faces agree and face out, each separate piece for itself: in the face mode the pieces the chosen faces are in, else the whole mesh. Use it when a face looks dark or inside out, after an import or a mirror": "Få ytorna att stämma överens och vända utåt, varje separat bit för sig: i ytläget de bitar som de valda ytorna ingår i, annars hela meshen. Använd det när en yta ser mörk eller invänd ut, efter en import eller en spegling",
   "Edit mesh": "Redigera mesh",
   "Back to {shape}": "Tillbaka till {shape}",
   "Drops the mesh edits": "Tar bort meshändringarna",
