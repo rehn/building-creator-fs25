@@ -4,6 +4,11 @@
 export const CG_MATERIALS = [
   {asset: "Concrete034", label: "Concrete, smooth", meters: 1.5, metalness: 0},
   {asset: "Concrete031", label: "Concrete, rough", meters: 1.5, metalness: 0, aoMap: true},
+  // (four that repeat without showing it: even grain or speckle, no joints or blotches that stand out when the picture is laid in a grid; Lars, 2026-12-19)
+  {asset: "Concrete025", label: "Concrete, speckled", meters: 1.2, metalness: 0, aoMap: true},
+  {asset: "Concrete020", label: "Concrete, plain grey", meters: 1.5, metalness: 0},
+  {asset: "Concrete037", label: "Concrete, fine grain", meters: 1.2, metalness: 0, aoMap: true},
+  {asset: "Concrete027", label: "Concrete, streaked", meters: 1.5, metalness: 0, aoMap: true},
   {asset: "Plaster003", label: "Plaster", meters: 1.5, metalness: 0},
   {asset: "Bricks105", label: "Bricks, old", meters: 1.2, metalness: 0, aoMap: true},
   {asset: "Bricks108A", label: "Bricks, red", meters: 1.2, metalness: 0, aoMap: true},
