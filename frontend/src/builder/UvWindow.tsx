@@ -2,8 +2,8 @@
 // The UV window: the picture of the face's material repeated over a square of the texture plane, with the face drawn on it. Drag the face to move it, a corner to scale it
 // (Shift: each way on its own), the knob above it to turn it (Shift: in steps of 15 degrees). Below: the same as numbers, mirror and reset (docs/DESIGN.md "Editor pages").
 import { useEffect, useMemo, useRef, useState } from "react";
-import { faceUvIsland, setFaceUv, setFaceUvCorner, faceUvPoints, type BuilderProject, type FaceUv, type Part } from "./model.mjs";
-import { windowOf, toScreen, moveBy, scaleBy, turnBy, cornerBy } from "./uvWindow.mjs";
+import { faceUvIsland, setFaceUv, setFaceUvCorner, faceUvPoints, groupUvTransform, groupUvBox, type BuilderProject, type FaceUv, type Part } from "./model.mjs";
+import { windowOf, toScreen, toUv, moveBy, scaleBy, turnBy, cornerBy } from "./uvWindow.mjs";
 import { loadDiffuse, loadMaps } from "@/lib/textureMaps";
 import { parseCgTextureId } from "./cgMaterials.mjs";
 import { RangeField } from "@/components/RangeField";
@@ -126,17 +126,30 @@ export function UvWindow({ model, part, face, textureId, onChange }: { model: Bu
 }
 
 /**
- * The same window for several faces at once (the chosen faces of a part that have a texture of repeats): the picture of the first of them, and every chosen face with that picture drawn on it as the
- * game gets it (each face's own uv edit and corner offsets). A look only: edit one face to change it, or lay them out side by side (Builder, Faces).
+ * The same window for several faces at once (the chosen faces of a part that have a texture of repeats): the picture of the first of them, and every chosen face with that picture drawn on it as the game gets
+ * it (each face's own uv edit and corner offsets). Drag them as one: inside the box to move them, a corner to scale them, the knob to turn them (Shift: in steps of 15 degrees), about the middle of the group.
  */
-export function UvPreview({ model, part, faces }: { model: BuilderProject; part: Part; faces: string[] }) {
-  const canvas = useRef<HTMLCanvasElement>(null), [pic, setPic] = useState<HTMLCanvasElement | null>(null);
+export function UvPreview({ model, part, faces, onChange }: { model: BuilderProject; part: Part; faces: string[]; onChange: (m: BuilderProject) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null), [pic, setPic] = useState<HTMLCanvasElement | null>(null), [live, setLive] = useState<{ du: number; dv: number; s: number; rot: number } | null>(null);
+  const drag = useRef<{ mode: "move" | "scale" | "turn"; from: number[]; centre: number[]; centreUv: number[] } | null>(null);
   const rowOf = (f: string) => model.materials.find(m => m.id === part.faces[f]);
   const first = faces.map(f => rowOf(f)).find(r => r?.texture && !r.texture.fit), textureId = first?.texture?.id ?? null;
   const shown = useMemo(() => faces.filter(f => { const r = rowOf(f); return r?.texture && !r.texture.fit && r.texture.id === textureId; }), [faces, model, part, textureId]);
-  const islands = useMemo(() => shown.map(f => { const { base, tris } = faceUvIsland(model, part, f); return { f, tris, pts: faceUvPoints(base, part.faceUv?.[f] ?? {}) }; }), [shown, model, part]);
-  const win = useMemo(() => windowOf(islands.flatMap(i => i.pts)), [islands]);
+  const box0 = useMemo(() => groupUvBox(model, part.id, shown), [model, part.id, shown]);
+  const win = useMemo(() => windowOf(box0 ? [box0.lo, box0.hi, [box0.lo[0], box0.hi[1]], [box0.hi[0], box0.lo[1]]] : [[0, 0], [1, 1]]), [box0]);   // (not while dragging: the window stays still under the pointer)
+  const centreUv = box0 ? [(box0.lo[0] + box0.hi[0]) / 2, (box0.lo[1] + box0.hi[1]) / 2] : [0.5, 0.5];
+  const shownModel = useMemo(() => (live ? groupUvTransform(model, part.id, shown, { ...live, centre: centreUv }) : model), [model, part.id, shown, live]);
+  const islands = useMemo(() => {
+    const p2 = shownModel.parts.find(q => q.id === part.id) ?? part;
+    return shown.map(f => { const { base, tris } = faceUvIsland(shownModel, p2, f); return { f, tris, pts: faceUvPoints(base, p2.faceUv?.[f] ?? {}).map(p => toScreen(win, SIZE, p as [number, number])) }; });
+  }, [shownModel, part.id, shown, win]);
+  const box = useMemo(() => {
+    const xs = islands.flatMap(i => i.pts.map(p => p[0])), ys = islands.flatMap(i => i.pts.map(p => p[1]));
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  }, [islands]);
+  const centre = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2], knob = [centre[0], box.y0 - KNOB], boxCorners = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]];
   useEffect(() => { let on = true; setPic(null); if (textureId) picture(textureId).then(c => { if (on) setPic(c); }).catch(() => {}); return () => { on = false; }; }, [textureId]);
+  useEffect(() => { setLive(null); }, [part.id, shown.join(",")]);
   useEffect(() => {
     const cv = canvas.current; if (!cv || !islands.length) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2); cv.width = SIZE * dpr; cv.height = SIZE * dpr;
@@ -154,16 +167,41 @@ export function UvPreview({ model, part, faces }: { model: BuilderProject; part:
     for (let k = Math.ceil(win.u0); k <= win.u0 + win.span; k++) { const x = toScreen(win, SIZE, [k, 0])[0]; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, SIZE); g.stroke(); }
     for (let k = Math.ceil(win.v0); k <= win.v0 + win.span; k++) { const y = toScreen(win, SIZE, [0, k])[1]; g.beginPath(); g.moveTo(0, y); g.lineTo(SIZE, y); g.stroke(); }
     g.fillStyle = "rgba(232,119,34,0.28)"; g.strokeStyle = "#e87722"; g.lineWidth = 1.5;
-    for (const { tris, pts } of islands) {
-      const s = pts.map(p => toScreen(win, SIZE, p as [number, number]));
-      for (const tri of tris) { g.beginPath(); tri.forEach((i, k) => (k ? g.lineTo(s[i][0], s[i][1]) : g.moveTo(s[i][0], s[i][1]))); g.closePath(); g.fill(); g.stroke(); }
-    }
+    for (const { tris, pts } of islands) for (const tri of tris) { g.beginPath(); tri.forEach((i, k) => (k ? g.lineTo(pts[i][0], pts[i][1]) : g.moveTo(pts[i][0], pts[i][1]))); g.closePath(); g.fill(); g.stroke(); }
+    g.strokeStyle = "#fff"; g.lineWidth = 1; g.strokeRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+    g.beginPath(); g.moveTo(centre[0], box.y0); g.lineTo(knob[0], knob[1]); g.stroke();
+    g.fillStyle = "#fff"; g.strokeStyle = "#e87722";
+    for (const [x, y] of [...boxCorners, knob]) { g.beginPath(); g.rect(x - HANDLE, y - HANDLE, HANDLE * 2, HANDLE * 2); g.fill(); g.stroke(); }
   });
+  const at = (e: React.PointerEvent) => { const r = canvas.current!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SIZE, (e.clientY - r.top) / r.height * SIZE]; };
+  const near = (p: number[], q: number[]) => Math.abs(p[0] - q[0]) <= HANDLE + 3 && Math.abs(p[1] - q[1]) <= HANDLE + 3;
+  const down = (e: React.PointerEvent) => {
+    if (!islands.length) return;
+    const p = at(e), mode = near(p, knob) ? "turn" : boxCorners.some(c => near(p, c)) ? "scale" : p[0] >= box.x0 && p[0] <= box.x1 && p[1] >= box.y0 && p[1] <= box.y1 ? "move" : null;
+    if (!mode) return;
+    drag.current = { mode, from: p, centre, centreUv }; canvas.current!.setPointerCapture(e.pointerId);
+  };
+  const paramsOf = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d) return null;
+    const p = at(e);
+    if (d.mode === "move") { const a = toUv(win, SIZE, d.from as [number, number]), b = toUv(win, SIZE, p as [number, number]); return { du: b[0] - a[0], dv: b[1] - a[1], s: 1, rot: 0 }; }
+    if (d.mode === "scale") { const da = Math.hypot(d.from[0] - d.centre[0], d.from[1] - d.centre[1]), db = Math.hypot(p[0] - d.centre[0], p[1] - d.centre[1]); return { du: 0, dv: 0, s: da > 1e-9 ? Math.min(20, Math.max(0.05, db / da)) : 1, rot: 0 }; }
+    const ang = (q: number[]) => Math.atan2(-(q[1] - d.centre[1]), q[0] - d.centre[0]) * 180 / Math.PI;
+    let rot = ang(p) - ang(d.from); if (e.shiftKey) rot = Math.round(rot / 15) * 15;
+    return { du: 0, dv: 0, s: 1, rot };
+  };
+  const move = (e: React.PointerEvent) => { const q = paramsOf(e); if (q) setLive(q); };
+  const up = (e: React.PointerEvent) => {
+    const q = paramsOf(e), c = drag.current?.centreUv ?? centreUv; drag.current = null;
+    if (q) onChange(groupUvTransform(model, part.id, shown, { ...q, centre: c }));
+    setLive(null);
+  };
   if (!islands.length) return null;
   return (
     <div className="uv-window">
-      <canvas ref={canvas} style={{ width: SIZE, height: SIZE }} aria-label={t("The chosen faces on the texture")} />
-      <p className="hint">{shown.length < faces.length ? t("Of the {all} chosen faces, {n} have this texture and are drawn. Choose one face to edit its place on the texture.", { n: shown.length, all: faces.length }) : t("The chosen faces on the texture. Choose one face to edit its place, or lay them out side by side.")}</p>
+      <canvas ref={canvas} style={{ width: SIZE, height: SIZE }} aria-label={t("The chosen faces on the texture")} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setLive(null); }} />
+      <p className="hint">{t("Drag the faces to move them together, a corner to scale them, the knob to turn them (Shift: in steps). Choose one face to edit it alone.")}</p>
+      {shown.length < faces.length && <p className="hint">{t("Of the {all} chosen faces, {n} have this texture and are drawn.", { n: shown.length, all: faces.length })}</p>}
     </div>
   );
 }

@@ -229,6 +229,45 @@ export function setFacesMaterial(model, partId, faceIds, materialId) {
   return sanitize({...m, parts: m.parts.map(p => (p.id === partId ? {...p, faces} : p))});
 }
 
+/**
+ * The faces faceIds of a part (those with a texture of repeats; others are left alone) moved by (du, dv), scaled by s and turned by rot degrees (anticlockwise) as one body, about `centre` ([u, v], the middle
+ * of the group): every corner of every face goes where that transform puts it, however the face was edited before. Each face's own edit stays of the same kind: its scales are multiplied by s, its turn
+ * grows by rot, its middle is carried round the centre (moved and scaled), its corner offsets are scaled and turned.
+ */
+export function groupUvTransform(model, partId, faceIds, {du = 0, dv = 0, s = 1, rot = 0, centre = [0, 0]} = {}) {
+  const m = sanitize(model), part = m.parts.find(p => p.id === partId);
+  if (!part || (!du && !dv && s === 1 && !rot)) return m;
+  const a = rot * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), faceUv = {...part.faceUv};
+  let any = false;
+  for (const f of new Set(faceIds)) {
+    const row = faceMaterial(m, part, f);
+    if (!row || !row.texture || row.texture.fit || !partFaces(part).some(x => x.id === f)) continue;
+    const {base} = faceUvIsland(m, part, f);
+    if (!base.length) continue;
+    any = true;
+    const lo = [0, 1].map(k => Math.min(...base.map(q => q[k]))), hi = [0, 1].map(k => Math.max(...base.map(q => q[k]))), c0 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
+    const t = {du: 0, dv: 0, su: 1, sv: 1, rot: 0, ...(part.faceUv[f] || {})};
+    const q = [c0[0] + t.du - centre[0], c0[1] + t.dv - centre[1]];   // (where the face's middle is now, from the centre of the group)
+    const next = {du: centre[0] + s * (q[0] * cs - q[1] * sn) + du - c0[0], dv: centre[1] + s * (q[0] * sn + q[1] * cs) + dv - c0[1], su: t.su * s, sv: t.sv * s, rot: t.rot + rot};
+    if (t.c) next.c = Object.fromEntries(Object.entries(t.c).map(([k, o]) => [k, [s * (o[0] * cs - o[1] * sn), s * (o[0] * sn + o[1] * cs)]]));
+    faceUv[f] = next;
+  }
+  return any ? sanitize({...m, parts: m.parts.map(p => (p.id === partId ? {...p, faceUv} : p))}) : m;
+}
+
+/** The box round the faces' corners as the window draws them (each face's own edit and corner offsets): {lo: [u, v], hi: [u, v]}, null for no face with a texture of repeats. */
+export function groupUvBox(model, partId, faceIds) {
+  const m = sanitize(model), part = m.parts.find(p => p.id === partId), all = [];
+  if (!part) return null;
+  for (const f of new Set(faceIds)) {
+    const row = faceMaterial(m, part, f);
+    if (!row || !row.texture || row.texture.fit || !partFaces(part).some(x => x.id === f)) continue;
+    all.push(...faceUvPoints(faceUvIsland(m, part, f).base, part.faceUv[f] || {}));
+  }
+  if (!all.length) return null;
+  return {lo: [0, 1].map(k => Math.min(...all.map(q => q[k]))), hi: [0, 1].map(k => Math.max(...all.map(q => q[k])))};
+}
+
 /** The face's place on the texture without the user's edits: {base: [[u, v], ...] one for each vertex of the face, tris: [[i, j, k], ...] indices into base}. What the UV window frames and edits. */
 export function faceUvIsland(model, part, faceId) {
   const g = partMesh(part), uv = partUv(model, part, {plain: true}), names = faceOfTriangle(part), at = new Map(), base = [], tris = [];
