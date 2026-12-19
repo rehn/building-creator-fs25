@@ -9,6 +9,7 @@
 // size; less than 0 runs past the corner), depth (m out from the wall)}.
 import { wallsOf, liveWings, openingSpan } from "./layout.mjs";
 import { GROUP_TYPES } from "./functions/index.mjs";
+import { partsOf } from "./functions/heapparts.mjs";
 /** The building's own four walls (a pasture goes on one of them). */
 const WALLS = ["front", "back", "left", "right"];
 
@@ -47,10 +48,16 @@ export const OBJECT_TYPES = {
     hint: "Where the pallets the player buys appear: in lines along the long side of the box."},
   unload: {name: "Selling area", glyph: "pallet", icon: true, size: [6, 4, 3],
     hint: "Where the player sells: goods tipped or pallets put down in this box are bought."},
-  heap: {name: "Manure heap", glyph: "food", icon: true, size: [9.6, 14.6, 3],
+  heap: {name: "Manure heap", glyph: null, icon: false, size: [9.6, 14.6, 3],
     hint: "A concrete bunker with three walls and no floor, open on its +z side like the game itself (turn it with the Turn slider): tip manure into it from a trailer and load it with a loader from the open side, where the load icon floats. Width is across the back wall, Depth is how deep it goes. The capacity follows the volume: 4 000 000 l at 9.6 x 14.6 x 3.2 m. Not tried in the game."},
   tank: {name: "Liquid manure tank", glyph: null, icon: false, size: [18, 18, 0.8],
     hint: "A round open concrete tank on the ground that the barns fill with liquid manure by themselves (a tank extension in the game). Width and Depth are the tank across (equal: a circle), Height is the rim, and the liquid rises from the floor to just under it. Turn it with the Turn slider. Keep it near a barn of the mod."},
+  heaptip: {name: "Tip area", glyph: null, icon: false, size: [8.2, 13.52, 6],
+    hint: "Where manure is tipped into the heap: the area the manure lies on (Width across, Depth along its length) and the box a trailer has to stand in to tip (Height). Put it inside the heap, with its +z towards the open side. Turn it with the Turn slider. The heap's capacity is set here too."},
+  heapload: {name: "Loading point", glyph: "food", icon: true, size: [7, 4.9, 4.4],
+    hint: "Where a loader fills up from the heap: the box the loader stands in, with the load icon floating over it. It goes on the open side of the heap, where the loader drives in."},
+  heapinfo: {name: "Heap info box", glyph: null, icon: false, size: [19.6, 24.6, 10],
+    hint: "Standing in this box shows how much manure there is. It usually goes round the whole heap."},
   tankplane: {name: "Liquid plane", glyph: null, icon: false, size: [17.2, 17.2, 0.7],
     hint: "The surface the game raises and lowers with the stock of liquid manure. Put it inside the tank: Width and Depth are how far it reaches (to the corners of a polygon), Y is its lowest level and Height how far it rises to its highest. Turn it with the Turn slider. The storage's capacity is set here too."},
   tankinfo: {name: "Tank info box", glyph: null, icon: false, size: [28, 28, 10],
@@ -87,6 +94,26 @@ const specOf = kind => kind.objects || {types: [], required: [], defaults: () =>
 /** The types a building can have: none (the game objects belong to the mod, docs/PLAN_MALLAR.md), but for the mod's frame (kind.gameObjects): its own and the shared ones. */
 export const allowedTypes = kind => (kind.gameObjects ? [...new Set([...specOf(kind).types, ...Object.values(SHARED_GROUPS).filter(ts => !handled(kind, ts)).flat()])] : []);
 
+/** The parts of a function that are never added by themselves (the info boxes: the player adds and removes them). */
+const OPTIONAL_PARTS = ["tankinfo", "heapinfo"];
+
+/**
+ * The old heap was one object (its tip area, loading trigger, load icon and info box were worked out from its box, the icon as its ix and iz); they are objects now (heaptip, heapload, heapinfo): a heap
+ * without a tip area gets them put where they were. The same list when it is done.
+ */
+export function migrateHeap(list) {
+  if (!Array.isArray(list)) return list;
+  const h = list.find(o => o && o.type === "heap");
+  if (!h || list.some(o => o && o.type === "heaptip")) return list;
+  let id = list.reduce((m, o) => (o && Number.isFinite(+o.id) ? Math.max(m, +o.id) : m), 0);
+  const w = +h.w || 9.6, d = +h.d || 14.6, body = {...h, w, d}, hd = d / 2, parts = partsOf(body, [+h.ix || 0, (Number.isFinite(+h.iz) ? +h.iz : hd + 2) - (hd + 4.9 / 2 - 1)]);
+  const out = list.map(o => (o === h ? {...h, ix: 0, iz: 0} : o));
+  out.push({id: ++id, ...parts.tip});
+  if (!list.some(o => o && o.type === "heapload")) out.push({id: ++id, ...parts.load});
+  if (!list.some(o => o && o.type === "heapinfo")) out.push({id: ++id, ...parts.info});
+  return out;
+}
+
 /** The old tank had its plane, capacity and info box as fields of its own (inset, lo, hi, plane, sides, pturn, cap, info); they are objects now (tankplane, tankinfo), made from the fields. The same list when it is done. */
 export function migrateTank(list) {
   if (!Array.isArray(list)) return list;
@@ -112,7 +139,7 @@ export function migrateTank(list) {
  * any it must have and doesn't get the kind's default. p: the building's settings (for its walls).
  */
 export function cleanObjects(list, kind, p, sharedDefaults = null) {
-  list = migrateTank(list);
+  list = migrateHeap(migrateTank(list));
   const spec = specOf(kind), allowed = allowedTypes(kind), out = [], seen = new Set();
   let id = 0;
   for (const o of Array.isArray(list) ? list : []) {
@@ -130,7 +157,7 @@ export function cleanObjects(list, kind, p, sharedDefaults = null) {
   // objects that go together (a shop counter and its delivery place): the one that is missing is added where it goes to start with
   if (sharedDefaults) for (const types of Object.values(SHARED_GROUPS)) {
     if (handled(kind, types) || !types.some(t => out.some(o => o.type === t))) continue;
-    for (const t of types) if (!out.some(o => o.type === t)) { const d = sharedDefaults(p, t)[0]; if (d) out.push({...cleanBox(d), id: ++id}); }
+    for (const t of types) if (!OPTIONAL_PARTS.includes(t) && !out.some(o => o.type === t)) { const d = sharedDefaults(p, t)[0]; if (d) out.push({...cleanBox(d), id: ++id}); }
   }
   return out;
 }
@@ -145,7 +172,7 @@ function cleanBox(o) {
   const turn = turnOf(o.turn);   // (a mod's objects can be turned round the Y axis, about their middle; width along the turned X, depth along the turned Z)
   const postLook = (o.type === "heap" || o.type === "tank") && typeof o.look === "string" && o.look ? {look: o.look.slice(0, 64)} : {};   // (a heap that looks like a post of the mod: its id; none is the built-in bunker)
   // the liquid plane: its shape (round, rectangle or a polygon with sides) and the storage capacity (0 = by its size); where it is and how big is the box (liquidmanure.mjs planeOf)
-  const tankSet = o.type !== "tankplane" ? {} : {
+  const tankSet = o.type === "heaptip" ? (+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {}) : o.type !== "tankplane" ? {} : {
     ...(o.plane === "square" ? {plane: "square"} : o.plane === "polygon" ? {plane: "polygon", sides: Math.max(3, Math.min(64, Math.round(num(o.sides, 12))))} : {}),
     ...(+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {})};
   return {type: o.type, ...look, ...postLook, ...tankSet, ...(turn ? {turn} : {}), x: round(clamp(num(o.x, 0), L.x)), z: round(clamp(num(o.z, 0), L.z)), ...(y ? {y} : {}),

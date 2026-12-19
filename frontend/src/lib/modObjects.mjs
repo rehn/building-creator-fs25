@@ -3,8 +3,9 @@
 // {id, type, x, z, w, d, h, ix, iz}, as the editor keeps them, editor/objects.mjs). The shared groups only (kinds/gameobjects.mjs): they are never filtered by what the buildings are.
 // Pure functions; none of them changes the list it is given.
 import { SHARED } from "../editor/kinds/gameobjects.mjs";
+import { partsOf } from "../editor/functions/heapparts.mjs";
 import { FUNCTIONS, CATEGORIES } from "../editor/functions/index.mjs";
-import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects, migrateTank } from "../editor/objects.mjs";
+import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects, migrateTank, migrateHeap } from "../editor/objects.mjs";
 import { HEN_TYPES, COW_TYPES, SHEEP_TYPES } from "../editor/kinds/modframe.mjs";
 import { MAX_HENS, MAX_COWS, MAX_SHEEP, COW, SHEEP, defaultsOf, defaultObjects as henDefaultObjects } from "../editor/mod/yard.mjs";
 import { postsInside, edgesThrough } from "../editor/modPlan.mjs";
@@ -60,7 +61,7 @@ export const groupsByCategory = (objects, animal = "hens") => {
 /** What a yard can have but does not start with, by animal: added one at a time (addOptional) and taken away on its own (removeOne), unlike the rest of the yard, which comes and goes as a whole. */
 export const OPTIONAL = {cows: ["straw"]};
 /** The same for a function: what it can have but does not start with (the tank's info box). */
-export const OPTIONAL_IN = {liquidmanure: ["tankinfo"]};
+export const OPTIONAL_IN = {liquidmanure: ["tankinfo"], manureheap: ["heapinfo"]};
 /** The optional objects the mod can add now: its yard is of that animal (or it has the function) and it has none of the type yet. */
 export const optionalFree = (objects, animal) => [
   ...(animal in ANIMALS && has(objects, animal) ? (OPTIONAL[animal] || []).filter(t => !objects.some(o => o.type === t)) : []),
@@ -175,7 +176,7 @@ export function setObjectOf(objects, objectId, patch) {
 export function fitToPost(objects, objectId, post) {
   const {min, max} = post.bounds, rot = post.rot || 0, a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
   const mx = (min[0] + max[0]) / 2, mz = (min[2] + max[2]) / 2, w = max[0] - min[0], d = max[2] - min[2];
-  return setObjectOf(objects, objectId, {x: post.x + mx * c + mz * s, z: post.z - mx * s + mz * c, y: (post.y || 0) + min[1], w, d, h: max[1] - min[1], turn: rot, look: post.id, ...(objects.find(o => o.id === objectId)?.type === "heap" ? {ix: 0, iz: d / 2 + 2} : {})});
+  return setObjectOf(objects, objectId, {x: post.x + mx * c + mz * s, z: post.z - mx * s + mz * c, y: (post.y || 0) + min[1], w, d, h: max[1] - min[1], turn: rot, look: post.id});
 }
 
 /**
@@ -186,6 +187,19 @@ export function fitPlaneToTank(objects) {
   const t = objects.find(o => o.type === "tank"), pl = objects.find(o => o.type === "tankplane");
   if (!t || !pl) return objects;
   return setObjectOf(objects, pl.id, {x: t.x, z: t.z, y: (t.y || 0) + 0.05, w: Math.max(0.5, t.w - 0.8), d: Math.max(0.5, t.d - 0.8), h: Math.max(0.2, t.h - 0.1), turn: t.turn || 0});
+}
+
+/**
+ * The heap's tip area, loading point and info box put where a bunker has them to start with (heapparts.mjs partsOf): from the heap's middle, turned with it, the load icon 2 m out from the opening. The same list when
+ * there is no heap. What is set on them besides where they are (the capacity) is kept.
+ */
+export function fitHeapParts(objects) {
+  const h = objects.find(o => o.type === "heap");
+  if (!h) return objects;
+  const parts = partsOf(h), at = o => ({x: o.x, z: o.z, y: o.y || 0, w: o.w, d: o.d, h: o.h, turn: o.turn || 0, ix: o.ix, iz: o.iz});
+  let next = objects;
+  for (const [type, part] of [["heaptip", parts.tip], ["heapload", parts.load], ["heapinfo", parts.info]]) { const o = next.find(x => x.type === type); if (o) next = setObjectOf(next, o.id, at(part)); }
+  return next;
 }
 
 /** The fewest posts a fence has (a fence round something). */
@@ -223,7 +237,7 @@ export const hensOfData = data => {
 };
 
 /** The mod's objects out of its plan data (a list of boxes; anything else is no objects). */
-export const objectsOfData = data => (data && Array.isArray(data.objects) ? migrateTank(data.objects.filter(o => o && typeof o.type === "string" && Number.isFinite(+o.id))) : []);
+export const objectsOfData = data => (data && Array.isArray(data.objects) ? migrateHeap(migrateTank(data.objects.filter(o => o && typeof o.type === "string" && Number.isFinite(+o.id)))) : []);
 
 /**
  * The fences of the mod with a post inside a building or prop, or a stretch through one (rects: what they stand on, modPlan.mjs feetOf): Map fence id -> {posts: the posts that are inside
