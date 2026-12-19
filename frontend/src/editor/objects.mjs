@@ -119,7 +119,12 @@ function cleanBox(o) {
   const y = round(clamp(num(o.y, 0), L.y));   // (left out when 0: the object stands on the ground, as every saved one does)
   const turn = turnOf(o.turn);   // (a mod's objects can be turned round the Y axis, about their middle; width along the turned X, depth along the turned Z)
   const postLook = (o.type === "heap" || o.type === "tank") && typeof o.look === "string" && o.look ? {look: o.look.slice(0, 64)} : {};   // (a heap that looks like a post of the mod: its id; none is the built-in bunker)
-  return {type: o.type, ...look, ...postLook, ...(turn ? {turn} : {}), x: round(clamp(num(o.x, 0), L.x)), z: round(clamp(num(o.z, 0), L.z)), ...(y ? {y} : {}),
+  // a tank: its liquid plane (inset from the sides, lowest and highest level, round or square), its capacity (0 = by the size) and an info box (liquidmanure.mjs planeOf)
+  const given = k => o[k] !== null && o[k] !== undefined && o[k] !== "" && Number.isFinite(+o[k]);
+  const tankSet = o.type !== "tank" ? {} : {
+    ...(given("inset") ? {inset: round(clamp(+o.inset, [0, 20]))} : {}), ...(given("lo") ? {lo: round(clamp(+o.lo, [0, 30]))} : {}), ...(given("hi") ? {hi: round(clamp(+o.hi, [0, 30]))} : {}),
+    ...(o.plane === "square" ? {plane: "square"} : {}), ...(+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {}), ...(o.info ? {info: true} : {})};
+  return {type: o.type, ...look, ...postLook, ...tankSet, ...(turn ? {turn} : {}), x: round(clamp(num(o.x, 0), L.x)), z: round(clamp(num(o.z, 0), L.z)), ...(y ? {y} : {}),
     w: round(clamp(num(o.w, def[0]), L.w)), d: round(clamp(num(o.d, def[1]), L.d)), h: round(clamp(num(o.h, def[2]), L.h)),
     ix: round(clamp(num(o.ix, 0), L.ix)), iz: round(clamp(num(o.iz, 0), L.iz))};
 }

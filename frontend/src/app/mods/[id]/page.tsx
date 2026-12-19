@@ -682,6 +682,30 @@ export default function ModPage() {
                   </>
                 );
               })()}
+              {object.type === "tank" && (
+                <>
+                  <h4 className="sub">{t("Liquid plane")}</h4>
+                  <p className="hint">{t("The surface the game raises and lowers with the stock. Put it inside your prop: how far in from the box's sides it stops, and the lowest and highest level up from the box's bottom.")}</p>
+                  <label className="stack">{t("Plane shape")}
+                    <select value={object.plane === "square" ? "square" : "round"} onChange={e => changeObjects(setObjectOf(objects, object.id, { plane: e.target.value }))} disabled={busy}>
+                      <option value="round">{t("Round")}</option><option value="square">{t("Rectangle")}</option>
+                    </select>
+                  </label>
+                  <RangeField key={`${object.id}:inset`} label={t("Inset from the sides")} value={object.inset ?? 0.4} min={0} max={Math.max(0.5, Math.min(object.w, object.d) / 2 - 0.1)} step={0.05} unit="m" hardMin={0} hardMax={20}
+                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { inset: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { inset: v }))} disabled={busy} />
+                  <RangeField key={`${object.id}:lo`} label={t("Lowest level")} value={object.lo ?? 0.05} min={0} max={Math.max(0.1, object.h)} step={0.05} unit="m" hardMin={0} hardMax={30}
+                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { lo: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { lo: v }))} disabled={busy} />
+                  <RangeField key={`${object.id}:hi`} label={t("Highest level")} value={object.hi ?? Math.max(0.06, object.h - 0.05)} min={0} max={Math.max(0.1, object.h)} step={0.05} unit="m" hardMin={0} hardMax={30}
+                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { hi: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { hi: v }))} disabled={busy} />
+                  <div className="row"><button type="button" onClick={() => changeObjects(setObjectOf(objects, object.id, { inset: null, lo: null, hi: null, plane: "round" }))} disabled={busy}>{t("Plane: back to automatic")}</button></div>
+                  <h4 className="sub">{t("Storage")}</h4>
+                  <label className="field">{t("Capacity in litres (0: by the size)")} <input type="number" min={0} step={10000} value={object.cap ?? 0} disabled={busy}
+                    onChange={e => changeObjects(setObjectOf(objects, object.id, { cap: Number(e.target.value) || 0 }))} /></label>
+                  <label className="check" title={t("A trigger round the tank: standing in it shows how much liquid manure there is. It makes the mod's own type with the specialization infoTrigger. Not tried in the game.")}>
+                    <input type="checkbox" checked={!!object.info} onChange={e => changeObjects(setObjectOf(objects, object.id, { info: e.target.checked }))} disabled={busy} /> {t("Info box (shows how full it is)")}
+                  </label>
+                </>
+              )}
               {!object.points && (   // (every game object turns round the Y axis, about its middle; the fence has its posts)
                 <>
                   <RangeField label={t("Turn")} value={object.turn ?? 0} min={0} max={360} step={1} unit="°" hardMin={0} hardMax={360}

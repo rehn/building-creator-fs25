@@ -13,7 +13,16 @@ const CONCRETE = {name: "manureConcrete_mat", tile: 4, maps: [["Texture", "diffu
 const LIQUID = {name: "liquidManure_mat", maps: [["Texture", "$data/placeables/brandless/liquidManureTanks/shared/liquidManure_diffuse.png"], ["Normalmap", "$data/fillPlanes/liquidManure_normal.png"], ["Glossmap", "$data/fillPlanes/liquidManure_specular.png"]]};
 /** The size of a tank as the game's small one (its pit 18.4 x 18.7 m, the fill plane rising 0.763 m), the rim of the tub, and the capacity it has at that size (litres). */
 export const STANDARD = {w: 18, d: 18, h: 0.8, capacity: 500000};
-export const capacityOf = o => Math.max(1000, Math.round(STANDARD.capacity * (o.w * o.d) / (STANDARD.w * STANDARD.d)));
+export const capacityOf = o => o.cap > 0 ? Math.round(o.cap) : Math.max(1000, Math.round(STANDARD.capacity * (o.w * o.d) / (STANDARD.w * STANDARD.d)));
+/**
+ * The liquid's plane as the tank object sets it (Lars, 2026-12-19: a prop is the tank, so the plane is his to place): inset = how far in from the box's sides the plane stops (0.4 m, the built-in wall),
+ * lo and hi = the plane's lowest and highest level up from the box's bottom (0.05 m over the floor, 0.05 m under the rim), plane = "round" (a disc) or "square" (a rectangle), as the prop's inside is.
+ */
+export function planeOf(o) {
+  const inset = Number.isFinite(o.inset) ? o.inset : WALL, y0 = o.y || 0, lo = y0 + (Number.isFinite(o.lo) ? o.lo : 0.05);
+  const hi = Math.max(lo + 0.01, y0 + (Number.isFinite(o.hi) ? o.hi : o.h - 0.05));
+  return {rx: Math.max(0.1, o.w / 2 - inset), rz: Math.max(0.1, o.d / 2 - inset), lo: round(lo), hi: round(hi), square: o.plane === "square"};
+}
 
 const round = v => Math.round(v * 1000) / 1000;
 const box = (x0, x1, y0, y1, z0, z1) => ({center: [round((x0 + x1) / 2), round((y0 + y1) / 2), round((z0 + z1) / 2)], size: [round(x1 - x0), round(y1 - y0), round(z1 - z0)]});
@@ -41,6 +50,12 @@ export function discMesh(rx, rz, tile = FLAT_TILE, sides = 32) {
     i: ring.flatMap((_, k) => [0, 1 + (k + 1) % sides, 1 + k])};
 }
 
+/** The liquid's surface as a rectangle (two triangles), rx and rz half its sides. */
+export function squareMesh(rx, rz, tile = FLAT_TILE) {
+  const pts = [[-rx, -rz], [rx, -rz], [rx, rz], [-rx, rz]];
+  return {p: pts.flatMap(([x, z]) => [round(x), 0, round(z)]), n: pts.flatMap(() => [0, 1, 0]), uv: pts.flatMap(([x, z]) => [round(x / tile), round(z / tile)]), i: [0, 2, 1, 0, 3, 2]};
+}
+
 /** The ground the tank needs, turned with it: its box and a margin, as the rectangle round them. */
 function groundOf(o) {
   const hw = o.w / 2 + MARGIN, hd = o.d / 2 + MARGIN, a = (o.turn || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
@@ -58,20 +73,23 @@ export function tankScene(c) {
   const {p, doc} = c, o = objectOf(p, "tank");
   if (!o) return {nodes: [], xml: "", areas: []};
   const cx = o.x, cz = o.z, y0 = o.y || 0, {walls, inside: i} = tankOf(o);
-  const lo = round(y0 + 0.05), hi = round(y0 + o.h - 0.05);   // (the levels of the plane: just above the floor, just under the rim)
+  const pl = planeOf(o), lo = pl.lo, hi = pl.hi;   // (the levels of the plane: from the object's settings, else just above the floor and just under the rim)
   const concrete = "#9a9a94";
   const wallAttrs = {static: true, collisionFilterGroup: "0x1034", collisionFilterMask: "0xfffffbff"};
   // the plane: the game's has its material without a shader of its own (liquidManure_mat); the picture repeats every FLAT_TILE metres
-  const geo = discMesh(i.rx, i.rz);
+  const geo = pl.square ? squareMesh(pl.rx, pl.rz) : discMesh(pl.rx, pl.rz);
   const liquid = doc.material(LIQUID.name, {}, LIQUID.maps);
   const own = !o.look;   // (the wall is drawn here unless a prop is its look: the prop has the walls and their collision)
   const nodes = [tg("liquidManureTank", [0, 0, 0], [
     ...(own ? [tg("tankVisuals", [0, 0, 0], walls.map((b, k) => c.solid(`tankWall${k + 1}`, b, concrete, CONCRETE))),
       tg("tankCollisions", [0, 0, 0], walls.map((b, k) => c.box(`tankWallCollision${k + 1}`, b, wallAttrs)))] : []),
     tg("tankStorage", [0, 0, 0], [shape("tankFillPlane", {translation: [round(cx), lo, round(cz)], rotation: [0.01, 0, 0], shapeId: doc.shape("tankFillPlane", geo), castsShadows: false, receiveShadows: true, materialIds: liquid})]),
+    ...(o.info ? [c.box("tankInfoTrigger", {center: [round(cx), round(y0 + 5), round(cz)], size: [round(o.w + 10), 10, round(o.d + 10)]}, c.trigger("0x20000000", "0x110000"))] : []),
   ])];
-  // (no info trigger: the game's tank extensions have none, and the type siloExtension has no such specialization)
-  const xml = `
+  // (an info box is a trigger round the tank and the specialization infoTrigger, which the game's siloExtension type has not: the mod's own type then, see `extra`; the game's own tank extensions have none)
+  const xml = `${o.info ? `
+    <infoTrigger triggerNode="tankInfoTrigger"/>
+` : ""}
     <siloExtension nearSiloWarning="$l10n_warning_liquidManureTankNotNearBarn">
         <storage node="tankStorage" fillTypes="LIQUIDMANURE" capacity="${capacityOf(o)}" isExtension="true">
             <fillPlane fillType="LIQUIDMANURE" node="tankFillPlane" minY="${lo}" maxY="${hi}"/>
@@ -82,5 +100,5 @@ export function tankScene(c) {
 }
 
 export default {parts: {tank: ["liquidManureTank"]}, has: p => !!objectOf(p, "tank"), scene: tankScene, defaults: tankDefaults,
-  specializations: GAME_TYPES.siloExtension, fn: null, name: "LiquidManureTank",
+  specializations: GAME_TYPES.siloExtension, extra: p => (objectOf(p, "tank") || {}).info ? ["infoTrigger"] : [], fn: null, name: "LiquidManureTank",
   note: `Liquid manure tank: use <placeable type="siloExtension" ...>, as the base game's tank extensions (data/placeables/brandless/liquidManureTanks). Not tried in the game.`};

@@ -153,6 +153,10 @@ export function setObjectOf(objects, objectId, patch) {
     if (patch.turn !== undefined && Number.isFinite(+patch.turn)) next.turn = Math.round((((+patch.turn % 360) + 360) % 360) * 10) / 10 % 360;   // (round the Y axis, degrees, as a post turns)
     if (!next.turn) delete next.turn;
     if (!next.y) delete next.y;   // (0 is how an object on the ground is kept)
+    for (const k of ["inset", "lo", "hi"]) if (patch[k] !== undefined) { if (patch[k] === null || patch[k] === "") delete next[k]; else if (Number.isFinite(+patch[k])) next[k] = round(clampTo(+patch[k], k === "inset" ? [0, 20] : [0, 30])); }   // (a tank's liquid plane)
+    if (patch.cap !== undefined) { if (+patch.cap > 0) next.cap = Math.min(100000000, Math.round(+patch.cap)); else delete next.cap; }
+    if (patch.plane !== undefined) { if (patch.plane === "square") next.plane = "square"; else delete next.plane; }
+    if (patch.info !== undefined) { if (patch.info) next.info = true; else delete next.info; }
     if (patch.look !== undefined) { if (patch.look) next.look = String(patch.look); else delete next.look; }   // (a heap: the id of the post it looks like; none is the built-in bunker)
     return next;
   });
