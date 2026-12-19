@@ -537,6 +537,7 @@ button.menu-item:disabled { opacity: .5; cursor: default; }
 .modedit-bar > * { pointer-events: auto; }
 .modedit-bar .bar-field { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
 .modedit-bar .bar-field select { padding: 3px 6px; }
+.modedit-bar > button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }   /* (a button of its own in the bar, Edit mesh and Wires, shows it is on like the ones in a .seg) */
 .modplan-note { position: absolute; left: 12px; top: 8px; margin: 0; }
 .modedit .tree .twarn { margin-left: 4px; flex: none; cursor: help; color: var(--accent); font-size: 15px; line-height: 1; }
 .modedit .tree .tadd { margin-left: 4px; padding: 2px 8px; font-size: 13px; flex: none; }

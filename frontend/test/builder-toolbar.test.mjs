@@ -23,3 +23,9 @@ test("the toolbar chooses the handles: Move shows the arrows, Rotate the rings, 
   assert.match(view, /setTool\(name\)/);
   assert.match(view, /\{move: "slide", rotate: "turn", scale: "scale"\}\[tool\]/);
 });
+
+test("a button of its own in the toolbar (Edit mesh, Wires) is highlighted when it is on, like the ones in a group", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.modedit-bar > button\[aria-pressed="true"\]/);
+});
