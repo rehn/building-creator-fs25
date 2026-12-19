@@ -25,7 +25,7 @@ import { FolderSelect } from "@/components/FolderSelect";
 import { useFolders } from "@/lib/useFolders";
 import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState, isEmpty } from "@/lib/mods.mjs";
 import { History } from "@/editor/layout.mjs";
-import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
+import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, fitPlaneToTank, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
 
 type Kind = { id: string; name: string };
 type Groups = ReturnType<typeof projectGroups>;
@@ -658,11 +658,11 @@ export default function ModPage() {
                 // the look of the heap or tank: the built-in bunker, or a building or prop of the mod (the box is then put on it, and the mod draws no walls of its own)
                 const looks = draft.filter(q => !q.missing && shapes[q.ref] && shapes[q.ref] !== "error");
                 const lookPost = object.look ? looks.find(q => q.id === object.look) : undefined;
-                const fit = (q: ModPost) => changeObjects(fitToPost(objects, object.id, { id: q.id, x: q.x, z: q.z, y: q.y ?? 0, rot: q.rot, bounds: (shapes[q.ref] as Shape).bounds }));
+                const fit = (q: ModPost) => changeObjects(((n: ModObject[]) => (object.type === "tank" ? fitPlaneToTank(n) : n))(fitToPost(objects, object.id, { id: q.id, x: q.x, z: q.z, y: q.y ?? 0, rot: q.rot, bounds: (shapes[q.ref] as Shape).bounds })));
                 return (
                   <>
-                    {(object.type === "tank" || (object.type === "heap" && !object.look)) && <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />}
-                    {(object.type === "tank" || (object.type === "heap" && !object.look)) && <p className="hint">{object.type === "tank" ? t("Only drawn here: the plane at this fill, between its lowest and highest level. It is not saved and not in the mod.") : t("Only drawn here, to see how the bunker fills. It is not saved and not in the mod.")}</p>}
+                    {object.type === "heap" && !object.look && <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />}
+                    {object.type === "heap" && !object.look && <p className="hint">{t("Only drawn here, to see how the bunker fills. It is not saved and not in the mod.")}</p>}
                     <label className="stack">{t("Looks like")}
                       <select value={object.look ?? ""} onChange={e => { const q = looks.find(x => x.id === e.target.value); if (q) fit(q); else changeObjects(setObjectOf(objects, object.id, { look: "" })); }} disabled={busy}>
                         <option value="">{object.type === "tank" ? t("The built-in tank") : t("The built-in bunker")}</option>
@@ -677,15 +677,15 @@ export default function ModPage() {
                         <button type="button" onClick={() => fit(lookPost)} disabled={busy}>{t("Fit to post")}</button>
                       </div>
                     )}
-                    {object.type === "tank" && lookPost && <p className="hint">{t("The box is put on the post, turned as it is, and the liquid fills the inside of it (0.4 m in from the sides). After moving or turning the post, press Fit to post again. The walls and their collision come from the post.")}</p>}
+                    {object.type === "tank" && lookPost && <p className="hint">{t("The box is put on the post, turned as it is, and the liquid plane is put inside it. After moving or turning the post, press Fit to post again (it puts the plane back too). The walls and their collision come from the post.")}</p>}
                     {object.type === "heap" && lookPost && <p className="hint">{t("The box is put on the post, turned as it is: the post's +x side is the open side. After moving or turning the post, press Fit to post again. The mod writes the tip floor and the triggers. The walls and their collision come from the post.")}</p>}
                   </>
                 );
               })()}
-              {object.type === "tank" && (
+              {object.type === "tankplane" && (
                 <>
-                  <h4 className="sub">{t("Liquid plane")}</h4>
-                  <p className="hint">{t("The surface the game raises and lowers with the stock. Put it inside your prop: how far in from the box's sides it stops, and the lowest and highest level up from the box's bottom.")}</p>
+                  <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />
+                  <p className="hint">{t("Only drawn here: the plane at this fill, between its lowest and highest level. It is not saved and not in the mod.")}</p>
                   <label className="stack">{t("Plane shape")}
                     <select value={object.plane === "square" || object.plane === "polygon" ? object.plane : "round"} onChange={e => changeObjects(setObjectOf(objects, object.id, { plane: e.target.value }))} disabled={busy}>
                       <option value="round">{t("Round")}</option><option value="square">{t("Rectangle")}</option><option value="polygon">{t("Polygon")}</option>
@@ -693,22 +693,11 @@ export default function ModPage() {
                   </label>
                   {object.plane === "polygon" && <RangeField key={`${object.id}:sides`} label={t("Sides")} value={object.sides ?? 12} min={3} max={32} step={1} unit="" hardMin={3} hardMax={64}
                     onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { sides: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { sides: v }))} disabled={busy} />}
-                  {object.plane === "polygon" && <RangeField key={`${object.id}:pturn`} label={t("Turn of the plane")} value={object.pturn ?? 0} min={0} max={360} step={1} unit="°" hardMin={0} hardMax={360}
-                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { pturn: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { pturn: v }))} disabled={busy} />}
-                  {object.plane === "polygon" && <p className="hint">{t("The corners of the polygon reach the distance set by the inset: with 12 sides and a corner on the x axis the box is as wide as across the corners. Turn the plane until its corners meet your prop's.")}</p>}
-                  <RangeField key={`${object.id}:inset`} label={t("Inset from the sides")} value={object.inset ?? 0.4} min={0} max={Math.max(0.5, Math.min(object.w, object.d) / 2 - 0.1)} step={0.05} unit="m" hardMin={0} hardMax={20}
-                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { inset: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { inset: v }))} disabled={busy} />
-                  <RangeField key={`${object.id}:lo`} label={t("Lowest level")} value={object.lo ?? 0.05} min={0} max={Math.max(0.1, object.h)} step={0.05} unit="m" hardMin={0} hardMax={30}
-                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { lo: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { lo: v }))} disabled={busy} />
-                  <RangeField key={`${object.id}:hi`} label={t("Highest level")} value={object.hi ?? Math.max(0.06, object.h - 0.05)} min={0} max={Math.max(0.1, object.h)} step={0.05} unit="m" hardMin={0} hardMax={30}
-                    onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { hi: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { hi: v }))} disabled={busy} />
-                  <div className="row"><button type="button" onClick={() => changeObjects(setObjectOf(objects, object.id, { inset: null, lo: null, hi: null, plane: "round" }))} disabled={busy}>{t("Plane: back to automatic")}</button></div>
+                  {object.plane === "polygon" && <p className="hint">{t("The corners of the polygon reach the box's sides: with 12 sides the box is as wide as across the corners. Turn the plane with the Turn slider until its corners meet your prop's.")}</p>}
+                  <div className="row"><button type="button" onClick={() => changeObjects(fitPlaneToTank(objects))} disabled={busy || !objects.some(o => o.type === "tank")}>{t("Fit to the tank")}</button></div>
                   <h4 className="sub">{t("Storage")}</h4>
                   <label className="field">{t("Capacity in litres (0: by the size)")} <input type="number" min={0} step={10000} value={object.cap ?? 0} disabled={busy}
                     onChange={e => changeObjects(setObjectOf(objects, object.id, { cap: Number(e.target.value) || 0 }))} /></label>
-                  <label className="check" title={t("A trigger round the tank: standing in it shows how much liquid manure there is. It makes the mod's own type with the specialization infoTrigger. Not tried in the game.")}>
-                    <input type="checkbox" checked={!!object.info} onChange={e => changeObjects(setObjectOf(objects, object.id, { info: e.target.checked }))} disabled={busy} /> {t("Info box (shows how full it is)")}
-                  </label>
                 </>
               )}
               {!object.points && (   // (every game object turns round the Y axis, about its middle; the fence has its posts)

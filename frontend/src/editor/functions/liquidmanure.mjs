@@ -11,18 +11,17 @@ import { GAME_TYPES } from "./gametypes.mjs";
 const WALL = 0.4, MARGIN = 0.5, FLAT_TILE = 4, SEGMENTS = 24;
 const CONCRETE = {name: "manureConcrete_mat", tile: 4, maps: [["Texture", "diffuse"], ["Normalmap", "normal"], ["Glossmap", "specular"]].map(([kind, k]) => [kind, `$data/placeables/brandless/manureHeap/manureConcrete_${k}.png`])};
 const LIQUID = {name: "liquidManure_mat", maps: [["Texture", "$data/placeables/brandless/liquidManureTanks/shared/liquidManure_diffuse.png"], ["Normalmap", "$data/fillPlanes/liquidManure_normal.png"], ["Glossmap", "$data/fillPlanes/liquidManure_specular.png"]]};
-/** The size of a tank as the game's small one (its pit 18.4 x 18.7 m, the fill plane rising 0.763 m), the rim of the tub, and the capacity it has at that size (litres). */
-export const STANDARD = {w: 18, d: 18, h: 0.8, capacity: 500000};
-export const capacityOf = o => o.cap > 0 ? Math.round(o.cap) : Math.max(1000, Math.round(STANDARD.capacity * (o.w * o.d) / (STANDARD.w * STANDARD.d)));
+/** The size of a tank as the game's small one (its pit 18.4 x 18.7 m, the fill plane rising 0.763 m), the rim of the tub, the liquid plane inside it, and the capacity it has at that size (litres). */
+export const STANDARD = {w: 18, d: 18, h: 0.8, plane: 17.2, rise: 0.7, capacity: 500000};
+/** The storage's capacity (the liquid plane object's `cap`, litres; else in proportion to its area, 500 000 l at the game's size). */
+export const capacityOf = pl => pl.cap > 0 ? Math.round(pl.cap) : Math.max(1000, Math.round(STANDARD.capacity * (pl.w * pl.d) / (STANDARD.plane * STANDARD.plane)));
 /**
- * The liquid's plane as the tank object sets it (Lars, 2026-12-19: a prop is the tank, so the plane is his to place): inset = how far in from the box's sides the plane stops (0.4 m, the built-in wall),
- * lo and hi = the plane's lowest and highest level up from the box's bottom (0.05 m over the floor, 0.05 m under the rim), plane = "round" (a disc) or "square" (a rectangle), as the prop's inside is.
+ * The liquid plane object (Lars, 2026-12-19: each part of the tank is an object of its own): its box is the plane: Width and Depth how far it reaches (rx, rz: to the corners of a polygon),
+ * Y its lowest level and Height how far it rises, `plane` = "round" (a disc) | "square" (a rectangle) | "polygon" (`sides` corners); the box's own turn turns it.
  */
 export function planeOf(o) {
-  const inset = Number.isFinite(o.inset) ? o.inset : WALL, y0 = o.y || 0, lo = y0 + (Number.isFinite(o.lo) ? o.lo : 0.05);
-  const hi = Math.max(lo + 0.01, y0 + (Number.isFinite(o.hi) ? o.hi : o.h - 0.05));
-  const poly = o.plane === "polygon";   // (a regular polygon: a prop with 12 sides is filled to its corners; rx and rz reach the corners, `turn` is where the first one is)
-  return {rx: Math.max(0.1, o.w / 2 - inset), rz: Math.max(0.1, o.d / 2 - inset), lo: round(lo), hi: round(hi), square: o.plane === "square", sides: poly ? Math.max(3, Math.min(64, Math.round(o.sides || 12))) : 32, turn: poly ? (o.pturn || 0) : 0};
+  const lo = o.y || 0, poly = o.plane === "polygon";
+  return {rx: Math.max(0.1, o.w / 2), rz: Math.max(0.1, o.d / 2), lo: round(lo), hi: round(Math.max(lo + 0.01, lo + o.h)), square: o.plane === "square", sides: poly ? Math.max(3, Math.min(64, Math.round(o.sides || 12))) : 32, turn: 0};
 }
 
 const round = v => Math.round(v * 1000) / 1000;
@@ -66,40 +65,41 @@ function groundOf(o) {
 
 /** Where a new tank goes: the game's size. */
 export function tankDefaults() {
-  return [{type: "tank", x: 0, z: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h}];
+  return [{type: "tank", x: 0, z: 0, w: STANDARD.w, d: STANDARD.d, h: STANDARD.h}, {type: "tankplane", x: 0, z: 0, y: 0.05, w: STANDARD.plane, d: STANDARD.plane, h: STANDARD.rise}];
 }
 
-/** The nodes and the XML of the tank, when the mod has one (c: the export context). */
+/** The nodes and the XML of the tank, when the mod has one (c: the export context): the body, the storage with the liquid plane and the info box are objects of their own. */
 export function tankScene(c) {
   const {p, doc} = c, o = objectOf(p, "tank");
   if (!o) return {nodes: [], xml: "", areas: []};
-  const cx = o.x, cz = o.z, y0 = o.y || 0, {walls, inside: i} = tankOf(o);
-  const pl = planeOf(o), lo = pl.lo, hi = pl.hi;   // (the levels of the plane: from the object's settings, else just above the floor and just under the rim)
+  const pl = objectOf(p, "tankplane"), info = objectOf(p, "tankinfo"), cx = o.x, cz = o.z, y0 = o.y || 0, {walls} = tankOf(o);
   const concrete = "#9a9a94";
   const wallAttrs = {static: true, collisionFilterGroup: "0x1034", collisionFilterMask: "0xfffffbff"};
-  // the plane: the game's has its material without a shader of its own (liquidManure_mat); the picture repeats every FLAT_TILE metres
-  const geo = pl.square ? squareMesh(pl.rx, pl.rz) : discMesh(pl.rx, pl.rz, FLAT_TILE, pl.sides, pl.turn);
-  const liquid = doc.material(LIQUID.name, {}, LIQUID.maps);
   const own = !o.look;   // (the wall is drawn here unless a prop is its look: the prop has the walls and their collision)
-  const nodes = [tg("liquidManureTank", [0, 0, 0], [
-    ...(own ? [tg("tankVisuals", [0, 0, 0], walls.map((b, k) => c.solid(`tankWall${k + 1}`, b, concrete, CONCRETE))),
-      tg("tankCollisions", [0, 0, 0], walls.map((b, k) => c.box(`tankWallCollision${k + 1}`, b, wallAttrs)))] : []),
-    tg("tankStorage", [0, 0, 0], [shape("tankFillPlane", {translation: [round(cx), lo, round(cz)], rotation: [0.01, 0, 0], shapeId: doc.shape("tankFillPlane", geo), castsShadows: false, receiveShadows: true, materialIds: liquid})]),
-    ...(o.info ? [c.box("tankInfoTrigger", {center: [round(cx), round(y0 + 5), round(cz)], size: [round(o.w + 10), 10, round(o.d + 10)]}, c.trigger("0x20000000", "0x110000"))] : []),
-  ])];
-  // (an info box is a trigger round the tank and the specialization infoTrigger, which the game's siloExtension type has not: the mod's own type then, see `extra`; the game's own tank extensions have none)
-  const xml = `${o.info ? `
+  const nodes = [tg("liquidManureTank", [0, 0, 0], own ? [tg("tankVisuals", [0, 0, 0], walls.map((b, k) => c.solid(`tankWall${k + 1}`, b, concrete, CONCRETE))),
+    tg("tankCollisions", [0, 0, 0], walls.map((b, k) => c.box(`tankWallCollision${k + 1}`, b, wallAttrs)))] : [])];
+  let lo = 0, hi = 0, capacity = capacityOf({w: STANDARD.plane, d: STANDARD.plane});
+  if (pl) {
+    const g = planeOf(pl);
+    lo = g.lo; hi = g.hi; capacity = capacityOf(pl);
+    // the plane: the game's has its material without a shader of its own (liquidManure_mat); the picture repeats every FLAT_TILE metres
+    const geo = g.square ? squareMesh(g.rx, g.rz) : discMesh(g.rx, g.rz, FLAT_TILE, g.sides, 0);
+    const liquid = doc.material(LIQUID.name, {}, LIQUID.maps);
+    nodes.push(tg("tankStorage", [0, 0, 0], [shape("tankFillPlane", {translation: [round(pl.x), lo, round(pl.z)], rotation: [0.01, 0, 0], shapeId: doc.shape("tankFillPlane", geo), castsShadows: false, receiveShadows: true, materialIds: liquid})]));
+  } else nodes.push(tg("tankStorage", [0, 0, 0], []));
+  if (info) nodes.push(c.box("tankInfoTrigger", {center: [round(info.x), round((info.y || 0) + info.h / 2), round(info.z)], size: [round(info.w), round(info.h), round(info.d)]}, c.trigger("0x20000000", "0x110000")));
+  // (an info box is the trigger and the specialization infoTrigger, which the game's siloExtension type has not: the mod's own type then, see `extra`; the game's own tank extensions have none)
+  const xml = `${info ? `
     <infoTrigger triggerNode="tankInfoTrigger"/>
 ` : ""}
     <siloExtension nearSiloWarning="$l10n_warning_liquidManureTankNotNearBarn">
-        <storage node="tankStorage" fillTypes="LIQUIDMANURE" capacity="${capacityOf(o)}" isExtension="true">
-            <fillPlane fillType="LIQUIDMANURE" node="tankFillPlane" minY="${lo}" maxY="${hi}"/>
-        </storage>
+        <storage node="tankStorage" fillTypes="LIQUIDMANURE" capacity="${capacity}" isExtension="true">
+${pl ? `            <fillPlane fillType="LIQUIDMANURE" node="tankFillPlane" minY="${lo}" maxY="${hi}"/>\n` : ""}        </storage>
     </siloExtension>
 `;
   return {nodes, xml, areas: [groundOf(o)]};
 }
 
-export default {parts: {tank: ["liquidManureTank"]}, has: p => !!objectOf(p, "tank"), scene: tankScene, defaults: tankDefaults,
-  specializations: GAME_TYPES.siloExtension, extra: p => (objectOf(p, "tank") || {}).info ? ["infoTrigger"] : [], fn: null, name: "LiquidManureTank",
+export default {parts: {tank: ["liquidManureTank"], tankplane: ["tankStorage"], tankinfo: ["tankInfoTrigger"]}, has: p => !!objectOf(p, "tank"), scene: tankScene, defaults: tankDefaults,
+  specializations: GAME_TYPES.siloExtension, extra: p => objectOf(p, "tankinfo") ? ["infoTrigger"] : [], fn: null, name: "LiquidManureTank",
   note: `Liquid manure tank: use <placeable type="siloExtension" ...>, as the base game's tank extensions (data/placeables/brandless/liquidManureTanks). Not tried in the game.`};

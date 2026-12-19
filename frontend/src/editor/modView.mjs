@@ -8,7 +8,7 @@ import { tankOf, planeOf } from "./functions/liquidmanure.mjs";
 
 const ACCENT = 0xd4553f;
 /** The colour of a game object's box by its type (a type not listed gets the last one). */
-const OBJECT_COLORS = {sleep: 0x3a7bd5, workshop: 0xc98a1a, counter: 0x2f8f6b, spawn: 0x2f8f6b, intake: 0xb8a02a, pump: 0xc4523a, palletcounter: 0x7b5fc9, palletspawn: 0x7b5fc9, unload: 0x7b5fc9, heap: 0x7a6a4f, tank: 0x3a8fb7, food: 0xb8a02a, bales: 0xd9c46a, straw: 0xe0c060, loading: 0x2f8f6b, pallets: 0xc98a1a, info: 0x8a8f86, pasture: 0x6b8f3a, feedTrough: 0xc4a24a, waterTrough: 0x4a90c4};
+const OBJECT_COLORS = {sleep: 0x3a7bd5, workshop: 0xc98a1a, counter: 0x2f8f6b, spawn: 0x2f8f6b, intake: 0xb8a02a, pump: 0xc4523a, palletcounter: 0x7b5fc9, palletspawn: 0x7b5fc9, unload: 0x7b5fc9, heap: 0x7a6a4f, tank: 0x3a8fb7, tankplane: 0x7a6a4f, tankinfo: 0x8a8f86, food: 0xb8a02a, bales: 0xd9c46a, straw: 0xe0c060, loading: 0x2f8f6b, pallets: 0xc98a1a, info: 0x8a8f86, pasture: 0x6b8f3a, feedTrough: 0xc4a24a, waterTrough: 0x4a90c4};
 const OBJECT_COLOR = type => OBJECT_COLORS[type] ?? 0x8a8f86;
 const GRID = 0.25;
 
@@ -161,6 +161,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
     g.add(mesh, edge);
     if (ob.type === "heap" && !ob.look) heapParts(ob).forEach(m => g.add(m));
     if (ob.type === "tank") tankParts(ob).forEach(m => g.add(m));
+    if (ob.type === "tankplane") g.add(liquidOf(ob));
     if (ob.type === "heap") { g.add(openSideArrow(ob)); triggerBoxes(ob).forEach(m => g.add(m)); }
     return g;
   }
@@ -205,16 +206,20 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   }
   /** The tank as it is exported (liquidmanure.mjs tankOf): the wall's segments in plain concrete, turned along the ring, and the liquid as a dark disc just under the rim. */
   function tankParts(ob) {
-    const {walls, inside: i} = tankOf(ob), at = [ob.x, (ob.y || 0) + ob.h / 2, ob.z], out = [];
+    const {walls} = tankOf(ob), at = [ob.x, (ob.y || 0) + ob.h / 2, ob.z], out = [];
     for (const w of ob.look ? [] : walls) {   // (a prop as the look draws the walls itself)
       const m = new THREE.Mesh(new THREE.BoxGeometry(...w.size), new THREE.MeshLambertMaterial({color: 0x9a9a94}));
       m.position.set(w.center[0] - at[0], w.center[1] - at[1], w.center[2] - at[2]); m.rotation.y = w.rotation[1] * Math.PI / 180;
       out.push(m);
     }
-    const pl = planeOf(ob), liquid = new THREE.Mesh((pl.square ? new THREE.BoxGeometry(1, 0.05, 1) : new THREE.CylinderGeometry(0.5, 0.5, 0.05, pl.sides === 32 ? 48 : pl.sides, 1, false, Math.PI / 2 - pl.turn * Math.PI / 180)).scale(2 * pl.rx, 1, 2 * pl.rz), new THREE.MeshLambertMaterial({color: 0x4a3c26}));
-    liquid.position.set(0, pl.lo + Math.max(0, Math.min(1, heapFill)) * (pl.hi - pl.lo) - at[1], 0);   // (the plane between its lowest and highest level, as far up as the preview fill says)
-    out.push(liquid);
     return out;
+  }
+  /** The liquid plane object: the surface (a disc, a rectangle or a polygon, as it is exported) in its box, at the preview fill between its lowest and highest level. */
+  function liquidOf(ob) {
+    const pl = planeOf(ob), geo = pl.square ? new THREE.BoxGeometry(1, 0.05, 1) : new THREE.CylinderGeometry(0.5, 0.5, 0.05, pl.sides === 32 ? 48 : pl.sides, 1, false, Math.PI / 2);
+    const liquid = new THREE.Mesh(geo.scale(2 * pl.rx, 1, 2 * pl.rz), new THREE.MeshLambertMaterial({color: 0x4a3c26}));
+    liquid.position.set(0, Math.max(0, Math.min(1, heapFill)) * ob.h - ob.h / 2, 0);   // (the box's middle is the group's: its bottom is the lowest level)
+    return liquid;
   }
   /** A fence: a line round its posts on the ground and a pole at each (a pole is what a press picks, and what is dragged). */
   function fenceOf(ob) {
@@ -318,7 +323,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   /** Marks post i of the chosen fence (-1: none). */
   function selectPoint(i) { selectedPoint = i; redraw(); }
   /** How full the manure heap is drawn (0 to 1 of its wall height; a preview, not saved). */
-  function setHeapFill(v) { v = +v || 0; if (v === heapFill) return; heapFill = v; if (thingList.some(q => q.type === "heap" || q.type === "tank")) showObjects(thingList); }
+  function setHeapFill(v) { v = +v || 0; if (v === heapFill) return; heapFill = v; if (thingList.some(q => q.type === "heap" || q.type === "tankplane")) showObjects(thingList); }
 
   // pointer: a press on a building or a game object selects it and drags it over the ground; a press on the ground turns the view; the right button turns it from anywhere, the middle button pans
   let drag = null;

@@ -4,7 +4,7 @@
 // Pure functions; none of them changes the list it is given.
 import { SHARED } from "../editor/kinds/gameobjects.mjs";
 import { FUNCTIONS, CATEGORIES } from "../editor/functions/index.mjs";
-import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects } from "../editor/objects.mjs";
+import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects, migrateTank } from "../editor/objects.mjs";
 import { HEN_TYPES, COW_TYPES, SHEEP_TYPES } from "../editor/kinds/modframe.mjs";
 import { MAX_HENS, MAX_COWS, MAX_SHEEP, COW, SHEEP, defaultsOf, defaultObjects as henDefaultObjects } from "../editor/mod/yard.mjs";
 import { postsInside, edgesThrough } from "../editor/modPlan.mjs";
@@ -53,19 +53,26 @@ const round = v => Math.round(v * 1000) / 1000;
  * Animals)}], only the categories with something to add, in the registry's order. animal: the mod's animals (animalOfData).
  */
 export const groupsByCategory = (objects, animal = "hens") => {
-  const free = groupsFree(objects), optional = optionalFree(objects, animal);
-  return CATEGORIES.map(c => ({id: c.id, name: c.name, groups: free.filter(g => g.category === c.id), optional: c.id === "animals" ? optional : []})).filter(c => c.groups.length || c.optional.length);
+  const free = groupsFree(objects), optional = optionalFree(objects, animal), catOf = t => CATEGORY_OF[groupOf(t, animal)] || "animals";
+  return CATEGORIES.map(c => ({id: c.id, name: c.name, groups: free.filter(g => g.category === c.id), optional: optional.filter(t => catOf(t) === c.id)})).filter(c => c.groups.length || c.optional.length);
 };
 
 /** What a yard can have but does not start with, by animal: added one at a time (addOptional) and taken away on its own (removeOne), unlike the rest of the yard, which comes and goes as a whole. */
 export const OPTIONAL = {cows: ["straw"]};
-/** The optional objects the mod can add now: its yard is of that animal and it has none of the type yet. */
-export const optionalFree = (objects, animal) => (animal in ANIMALS && has(objects, animal) ? (OPTIONAL[animal] || []).filter(t => !objects.some(o => o.type === t)) : []);
-export const isOptional = (type, animal) => (OPTIONAL[animal] || []).includes(type);
+/** The same for a function: what it can have but does not start with (the tank's info box). */
+export const OPTIONAL_IN = {liquidmanure: ["tankinfo"]};
+/** The optional objects the mod can add now: its yard is of that animal (or it has the function) and it has none of the type yet. */
+export const optionalFree = (objects, animal) => [
+  ...(animal in ANIMALS && has(objects, animal) ? (OPTIONAL[animal] || []).filter(t => !objects.some(o => o.type === t)) : []),
+  ...Object.entries(OPTIONAL_IN).filter(([g]) => has(objects, g)).flatMap(([, types]) => types.filter(t => !objects.some(o => o.type === t))),
+];
+export const isOptional = (type, animal) => (OPTIONAL[animal] || []).includes(type) || Object.values(OPTIONAL_IN).flat().includes(type);
 /** The objects with an optional one added (as big as its type starts, its middle at the point [x, z], its bottom y up: the floor of the building); the same list if it can't be added. */
 export function addOptional(objects, type, animal, at = [0, 0], y = 0) {
   if (!optionalFree(objects, animal).includes(type)) return objects;
-  const [w, d, h] = OBJECT_TYPES[type].size;
+  let [w, d, h] = OBJECT_TYPES[type].size;
+  const tank = type === "tankinfo" ? objects.find(o => o.type === "tank") : null;   // (the tank's info box goes round the tank)
+  if (tank) { at = [tank.x, tank.z]; y = tank.y || 0; w = round(tank.w + 10); d = round(tank.d + 10); }
   return [...objects, {id: objects.reduce((m, o) => Math.max(m, o.id), 0) + 1, type, x: round(at[0]), z: round(at[1]), ...(y > 0 ? {y: round(y)} : {}), w, d, h, ix: 0, iz: 0}];
 }
 /** The objects without the one with this id (and nothing else). */
@@ -153,12 +160,9 @@ export function setObjectOf(objects, objectId, patch) {
     if (patch.turn !== undefined && Number.isFinite(+patch.turn)) next.turn = Math.round((((+patch.turn % 360) + 360) % 360) * 10) / 10 % 360;   // (round the Y axis, degrees, as a post turns)
     if (!next.turn) delete next.turn;
     if (!next.y) delete next.y;   // (0 is how an object on the ground is kept)
-    for (const k of ["inset", "lo", "hi"]) if (patch[k] !== undefined) { if (patch[k] === null || patch[k] === "") delete next[k]; else if (Number.isFinite(+patch[k])) next[k] = round(clampTo(+patch[k], k === "inset" ? [0, 20] : [0, 30])); }   // (a tank's liquid plane)
-    if (patch.cap !== undefined) { if (+patch.cap > 0) next.cap = Math.min(100000000, Math.round(+patch.cap)); else delete next.cap; }
+    if (patch.cap !== undefined) { if (+patch.cap > 0) next.cap = Math.min(100000000, Math.round(+patch.cap)); else delete next.cap; }   // (the liquid plane: the storage's capacity, 0 = by its size)
     if (patch.plane !== undefined) { if (patch.plane === "square" || patch.plane === "polygon") next.plane = patch.plane; else delete next.plane; }
     if (patch.sides !== undefined && Number.isFinite(+patch.sides)) next.sides = Math.max(3, Math.min(64, Math.round(+patch.sides)));
-    if (patch.pturn !== undefined && Number.isFinite(+patch.pturn)) { const v = round(((+patch.pturn % 360) + 360) % 360); if (v) next.pturn = v; else delete next.pturn; }   // (a polygon plane: where its first corner is, degrees from +x)
-    if (patch.info !== undefined) { if (patch.info) next.info = true; else delete next.info; }
     if (patch.look !== undefined) { if (patch.look) next.look = String(patch.look); else delete next.look; }   // (a heap: the id of the post it looks like; none is the built-in bunker)
     return next;
   });
@@ -172,6 +176,16 @@ export function fitToPost(objects, objectId, post) {
   const {min, max} = post.bounds, rot = post.rot || 0, a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
   const mx = (min[0] + max[0]) / 2, mz = (min[2] + max[2]) / 2, w = max[0] - min[0], d = max[2] - min[2];
   return setObjectOf(objects, objectId, {x: post.x + mx * c + mz * s, z: post.z - mx * s + mz * c, y: (post.y || 0) + min[1], w, d, h: max[1] - min[1], turn: rot, look: post.id, ...(objects.find(o => o.id === objectId)?.type === "heap" ? {ix: 0, iz: d / 2 + 2} : {})});
+}
+
+/**
+ * The tank's liquid plane put inside the tank: the tank's middle and turn, 0.4 m in from its sides (the built-in wall), from 5 cm over the floor and rising to 5 cm under the rim. The same list when
+ * there is no tank or no plane.
+ */
+export function fitPlaneToTank(objects) {
+  const t = objects.find(o => o.type === "tank"), pl = objects.find(o => o.type === "tankplane");
+  if (!t || !pl) return objects;
+  return setObjectOf(objects, pl.id, {x: t.x, z: t.z, y: (t.y || 0) + 0.05, w: Math.max(0.5, t.w - 0.8), d: Math.max(0.5, t.d - 0.8), h: Math.max(0.2, t.h - 0.1), turn: t.turn || 0});
 }
 
 /** The fewest posts a fence has (a fence round something). */
@@ -209,7 +223,7 @@ export const hensOfData = data => {
 };
 
 /** The mod's objects out of its plan data (a list of boxes; anything else is no objects). */
-export const objectsOfData = data => (data && Array.isArray(data.objects) ? data.objects.filter(o => o && typeof o.type === "string" && Number.isFinite(+o.id)) : []);
+export const objectsOfData = data => (data && Array.isArray(data.objects) ? migrateTank(data.objects.filter(o => o && typeof o.type === "string" && Number.isFinite(+o.id))) : []);
 
 /**
  * The fences of the mod with a post inside a building or prop, or a stretch through one (rects: what they stand on, modPlan.mjs feetOf): Map fence id -> {posts: the posts that are inside
