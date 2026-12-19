@@ -67,3 +67,8 @@ test("a saved mod with the old tank (plane, capacity and info box as its own fie
   assert.equal(objectsOfData({objects: old}).length, 3);
   const bare = migrateTank([{id: 1, type: "tank", x: 0, z: 0, w: 18, d: 18, h: 0.8}]); assert.deepEqual(bare.map(o => o.type), ["tank", "tankplane"]); assert.equal(of(bare, "tankplane").cap, 500000);
 });
+
+test("the objects made from an old tank get ids nobody has (two with one id break the mod page's tree)", () => {
+  const m = migrateTank([{id: 1, type: "tank", x: 0, z: 0, w: 18, d: 18, h: 0.8, info: true}, {id: 4, type: "info", x: 0, z: 0, w: 5, d: 5, h: 2, ix: 0, iz: 0}]);
+  const ids = m.map(o => o.id); assert.equal(new Set(ids).size, ids.length); assert.deepEqual(ids, [1, 4, 5, 6]);
+});
