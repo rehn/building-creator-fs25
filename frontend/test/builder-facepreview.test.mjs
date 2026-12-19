@@ -16,5 +16,5 @@ test("the card has the rows Material and Rotation (a label and a select each), f
 test("with several faces chosen the window draws all of them (UvPreview), with one face it is the editing window", () => {
   assert.match(builder, /faceSel\.length > 1 && <UvPreview/);
   assert.match(builder, /<UvWindow model=\{model\} part=\{part\} face=\{face\}/);
-  assert.match(uv, /export function UvPreview/); assert.match(uv, /faceUvPoints\(base, part\.faceUv/);
+  assert.match(uv, /export function UvPreview/); assert.match(uv, /faceUvPoints\(base, p2\.faceUv/);
 });

@@ -809,7 +809,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
               {face && model.materials.find(m => m.id === part.faces[face])?.texture && !model.materials.find(m => m.id === part.faces[face])!.texture!.fit && (
                 <UvWindow model={model} part={part} face={face} textureId={model.materials.find(m => m.id === part.faces[face])!.texture!.id} onChange={change} />
               )}
-              {faceSel.length > 1 && <UvPreview model={model} part={part} faces={faceSel} />}
+              {faceSel.length > 1 && <UvPreview model={model} part={part} faces={faceSel} onChange={change} />}
               {faceSel.some(f => { const r = model.materials.find(m => m.id === part.faces[f]); return r?.texture && !r.texture.fit; }) && (
                 <div className="row">
                   <button type="button" title={t("Put the chosen faces that have a texture side by side on the texture, all at the same scale, like unwrapping in Blender. Edit them one by one after that")} onClick={() => change(layoutFaceUvs(model, part.id, faceSel))}>{t("Lay out the UVs side by side")}</button>
