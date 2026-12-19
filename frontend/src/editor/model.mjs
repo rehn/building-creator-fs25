@@ -1499,11 +1499,16 @@ function buildCurtains(R) {
  * Hens use the walking area, not physics, so the wall's collision stays whole.
  */
 /** A ramp from the opening's sill (the floor) down to the ground, 1:5, as wide as the opening and 20 cm more each side; solid, and in the collision. */
+/** How far the foundation, the doorsteps and the porch decks go under the ground (p.footing; set at the start of buildGeometry). */
+let FOOTING = 0;
 function buildRamp(w, o, F) {
   const s0 = o.s0 - 0.2, s1 = o.s1 + 0.2, d0 = PLINTH_OUT, d1 = PLINTH_OUT + Math.max(0.6, F * 5);
   const P = (s, t, d) => WP(w, s, t, d);
-  const A = P(s0, -F, d0), B = P(s1, -F, d0), C = P(s1, 0, d0), D = P(s0, 0, d0), E = P(s0, -F, d1), G = P(s1, -F, d1);
-  for (const mat of ["foundation", "collision"]) solid(mat, [[A, B, C, D], [A, B, G, E], [D, C, G, E], [A, D, E], [B, C, G]]);
+  for (const mat of ["foundation", "collision"]) {
+    const fl = mat === "foundation" ? -F - FOOTING : -F;   // (the ramp's underside goes under the ground by the footing too; its top is the same slope)
+    const A = P(s0, fl, d0), B = P(s1, fl, d0), C = P(s1, 0, d0), D = P(s0, 0, d0), E = P(s0, fl, d1), G = P(s1, fl, d1);
+    solid(mat, [[A, B, C, D], [A, B, G, E], [D, C, G, E], [A, D, E], [B, C, G]]);
+  }
 }
 function buildHatch(w, o, F, fr, out) {
   if (o.ramp && F > 0.05) buildRamp(w, o, F);
@@ -1831,12 +1836,12 @@ function buildWall(w, ops, H, gableRise, F, {topAt = () => H, dormer = null, inn
       else if (F > 0.05 && o.ramp && o.porch.type !== "porch") buildRamp(w, o, F);
       else if (F > 0.05 && o.porch.type !== "porch") {
         // the doorstep, from where the plinth ends (its top in the same plane would flicker)
-        wbox("foundation", w, o.s0 - 0.3, o.s1 + 0.3, -F, 0, PLINTH_OUT, 0.7);
+        wbox("foundation", w, o.s0 - 0.3, o.s1 + 0.3, -F - FOOTING, 0, PLINTH_OUT, 0.7);
         wbox("collision", w, o.s0 - 0.3, o.s1 + 0.3, -F, 0, PLINTH_OUT, 0.7);
         // on a high foundation more steps down to the ground, risers of about 18 cm, each its own slab 30 cm deep
         const n = Math.max(1, Math.round(F / 0.18)), rh = F / n;
         for (let k = 1; k < n; k++) {
-          wbox("foundation", w, o.s0 - 0.3, o.s1 + 0.3, -F, -k * rh, 0.7 + (k - 1) * 0.3, 0.7 + k * 0.3);
+          wbox("foundation", w, o.s0 - 0.3, o.s1 + 0.3, -F - FOOTING, -k * rh, 0.7 + (k - 1) * 0.3, 0.7 + k * 0.3);
           wbox("collision", w, o.s0 - 0.3, o.s1 + 0.3, -F, -k * rh, 0.7 + (k - 1) * 0.3, 0.7 + k * 0.3);
         }
       }
@@ -2218,12 +2223,12 @@ function buildEntrance(w, o, limit, F, mainEave) {
   }
   if (type === "porch") {
     const d0 = F > 0.01 ? PLINTH_OUT : 0;   // the deck from where the plinth ends
-    wbox("foundation", w, sL, sR, -Math.max(F, 0.06), 0, d0, cd);
+    wbox("foundation", w, sL, sR, -Math.max(F, 0.06) - FOOTING, 0, d0, cd);
     wbox("collision", w, sL, sR, -Math.max(F, 0.06), 0, d0, cd);
     const n = F > 0.1 ? Math.max(1, Math.round(F / 0.18)) : 0, rh = n ? F / n : 0, stw = Math.min(cw - 0.3, 1.4);
     for (let k = 1; k < n; k++) {
       // each step its own slab, next to the one above (blocks inside each other share faces and flicker)
-      wbox("foundation", w, cs - stw/2, cs + stw/2, -F, -k * rh, cd + (k - 1) * 0.28, cd + k * 0.28);
+      wbox("foundation", w, cs - stw/2, cs + stw/2, -F - FOOTING, -k * rh, cd + (k - 1) * 0.28, cd + k * 0.28);
       wbox("collision", w, cs - stw/2, cs + stw/2, -F, -k * rh, cd + (k - 1) * 0.28, cd + k * 0.28);
     }
     for (const sg of [-1, 1]) {
@@ -2253,6 +2258,7 @@ function build() {
   G = {}; [...MATLIST, "collision"].forEach(m => G[m] = {p:[], n:[], uv:[], i:[]});
   G.curtain.c = []; G.fittings.c = []; G.fittings.s = []; fitSurf = undefined;
   const W = p.width, D = p.depth, F = p.foundation, FT = Math.max(0, +p.footing || 0), hs = floorsOf(p), H = totalHeight(p), top = F + H;
+  FOOTING = FT;
   // two materials on the walls: where the lower one ends (none at the walls' top or above: the gables are the upper's)
   // (under a ceiling the roof's underside is never seen from inside: a soffit, not raw boards)
   boardsFrom = hollow && !ceilingC ? top + 0.05 : Infinity;
