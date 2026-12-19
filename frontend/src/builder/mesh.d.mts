@@ -10,6 +10,7 @@ export function planarUv(p: number[], n: number[]): number[];
 export function meshGeometry(m: Mesh): { p: number[]; n: number[]; uv: number[]; i: number[] };
 export function meshFromGeometry(g: { p: number[]; i: number[] }, names: string[], dy?: number): { mesh: Mesh; names: string[] };
 export function cubeMesh(size: number[]): Mesh;
+export function planeMesh(size: number[]): Mesh;
 export function edgeId(a: number, b: number): number;
 export function edgeEnds(id: number): [number, number];
 export function meshEdges(m: Mesh): { id: number; faces: number[] }[];

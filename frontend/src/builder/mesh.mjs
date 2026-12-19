@@ -114,6 +114,12 @@ export function meshFromGeometry(g, names, dy = 0) {
   return {mesh, names: faces.map(f => f.name)};
 }
 
+/** A plane as a mesh: one quad of w by d metres lying on y = 0, centred in x and z, facing up (the face is 1). */
+export function planeMesh([w, d]) {
+  const x = w / 2, z = d / 2;
+  return cleanMesh({v: [-x, 0, -z, x, 0, -z, x, 0, z, -x, 0, z], f: [{id: 1, v: [0, 3, 2, 1]}], next: 2});
+}
+
 const BOX_NAMES = ["nx", "px", "ny", "py", "nz", "pz"];
 /** A box as a mesh of 6 quads (ids 1..6 in the order -x +x -y +y -z +z), standing on y = 0. */
 export function cubeMesh([w, h, d]) {

@@ -1408,6 +1408,7 @@
   "Dirt, moss and rust are all on this prop, and the game's shader has two layers for them: the dirt looks like rust here.": "Smuts, mossa och rost finns alla på den här propen, och spelets shader har två lager för dem: smutsen ser ut som rost här.",
   "Drag the faces to move them together, a corner to scale them, the knob to turn them (Shift: in steps). Choose one face to edit it alone.": "Dra ytorna för att flytta dem tillsammans, ett hörn för att skala dem, knoppen för att vrida dem (Shift: i steg). Välj en yta för att redigera den ensam.",
   "Of the {all} chosen faces, {n} have this texture and are drawn.": "Av de {all} valda ytorna har {n} den här texturen och är ritade.",
+  "A flat square to pull an object out of: its face is chosen in mesh editing, so Extrude (or the cyan arrow) makes it a box, a roof, a bench": "En platt ruta att dra ut ett objekt ur: dess yta är vald i meshredigering, så Extrude (eller den turkosa pilen) gör den till en låda, ett tak, en bänk",
   "Edit mesh": "Redigera mesh",
   "Back to {shape}": "Tillbaka till {shape}",
   "Drops the mesh edits": "Tar bort meshändringarna",

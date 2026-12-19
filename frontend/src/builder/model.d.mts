@@ -86,6 +86,7 @@ export function setHidden(model: unknown, ids: number[], hidden: boolean): Build
 export function setGroupHidden(model: unknown, id: number, hidden: boolean): BuilderProject;
 export function setGroupOf(model: unknown, ids: number[], groupId: number | null): BuilderProject;
 export function inGroups(model: BuilderProject, entries: { part: Part; node: unknown }[]): unknown[];
+export function addPlane(model: unknown, opts?: { w?: number; d?: number; [k: string]: unknown }): BuilderProject;
 export function toMeshPart(model: unknown, id: number): BuilderProject;
 export function shapeBack(model: unknown, id: number): BuilderProject;
 export function editMesh(model: unknown, id: number, op: (mesh: import("./mesh.mjs").Mesh) => import("./mesh.mjs").Mesh | { mesh: import("./mesh.mjs").Mesh; made?: Record<number, number> }): BuilderProject;
