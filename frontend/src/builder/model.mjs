@@ -186,6 +186,49 @@ export function setFaceUvCorner(model, partId, faceId, corner, offset) {
   return setFaceUv(m, partId, faceId, {c});
 }
 
+const MARGIN = 0.002;   // (of the texture: the layout stays a little inside 0..1)
+/**
+ * The faces faceIds of a part laid out side by side on the texture, like unwrapping in Blender: every one of them that has a material with a texture of repeats (not a picture that fits the face)
+ * gets a place of its own in the first repeat, all at the same scale (the real sizes of the faces keep their proportions), the whole layout filling the texture. A face's own uv edit is replaced
+ * (its quarter turn, faceRot, stays). Other faces and faces not in faceIds are not touched. The faces are packed in rows, the tallest first, with a small gap.
+ */
+export function layoutFaceUvs(model, partId, faceIds, {gap = 0.03} = {}) {
+  const m = sanitize(model), part = m.parts.find(p => p.id === partId);
+  if (!part) return m;
+  const items = [];
+  for (const f of new Set(faceIds)) {
+    const row = faceMaterial(m, part, f);
+    if (!row || !row.texture || row.texture.fit || !partFaces(part).some(x => x.id === f)) continue;
+    const {base} = faceUvIsland(m, part, f);
+    if (!base.length) continue;
+    const lo = [0, 1].map(k => Math.min(...base.map(q => q[k]))), hi = [0, 1].map(k => Math.max(...base.map(q => q[k])));
+    items.push({f, lo, w: Math.max(hi[0] - lo[0], 1e-6), h: Math.max(hi[1] - lo[1], 1e-6)});
+  }
+  if (!items.length) return m;
+  const area = items.reduce((a, i) => a + i.w * i.h, 0), W = Math.max(Math.max(...items.map(i => i.w)), Math.sqrt(area * 1.2)), g = gap * W;
+  items.sort((a, b) => b.h - a.h);
+  let x = 0, y = 0, rowH = 0, usedW = 0;
+  for (const i of items) {
+    if (x > 0 && x + i.w > W + 1e-9) { y += rowH + g; x = 0; rowH = 0; }
+    i.x = x; i.y = y; x += i.w + g; rowH = Math.max(rowH, i.h); usedW = Math.max(usedW, i.x + i.w);
+  }
+  const extent = Math.max(usedW, y + rowH), s = (1 - 2 * MARGIN) / extent, faceUv = {...part.faceUv};   // (a little inside 0..1: the numbers are kept to a thousandth, and a face below 0 would be moved a whole repeat)
+  for (const i of items) {
+    const cx = i.lo[0] + i.w / 2, cy = i.lo[1] + i.h / 2;   // (the face's edit scales about the middle of its box)
+    faceUv[i.f] = {du: MARGIN + i.x * s - (cx + (i.lo[0] - cx) * s), dv: MARGIN + i.y * s - (cy + (i.lo[1] - cy) * s), su: s, sv: s};
+  }
+  return sanitize({...m, parts: m.parts.map(p => (p.id === partId ? {...p, faceUv} : p))});
+}
+
+/** The project with the faces faceIds of a part given material materialId (null: the part's colour). */
+export function setFacesMaterial(model, partId, faceIds, materialId) {
+  const m = sanitize(model), part = m.parts.find(p => p.id === partId);
+  if (!part) return m;
+  const has = new Set(partFaces(part).map(f => f.id)), faces = {...part.faces};
+  for (const f of faceIds) { if (!has.has(f)) continue; if (materialId === null) delete faces[f]; else faces[f] = materialId; }
+  return sanitize({...m, parts: m.parts.map(p => (p.id === partId ? {...p, faces} : p))});
+}
+
 /** The face's place on the texture without the user's edits: {base: [[u, v], ...] one for each vertex of the face, tris: [[i, j, k], ...] indices into base}. What the UV window frames and edits. */
 export function faceUvIsland(model, part, faceId) {
   const g = partMesh(part), uv = partUv(model, part, {plain: true}), names = faceOfTriangle(part), at = new Map(), base = [], tris = [];
