@@ -77,5 +77,5 @@ test("mirrorMesh across the -x side and over y and z; a cap face on the plane is
 
 test("the card has Scale, Rotate, Fill hole and Mirror", () => {
   const src = readFileSync(new URL("../src/builder/Builder.tsx", import.meta.url), "utf8");
-  for (const f of ["scaleVertices(", "rotateVertices(", "fillHoles(", "mirrorMesh("]) assert.ok(src.includes(f), f);
+  for (const f of ["softScale(", "softRotate(", "fillHoles(", "mirrorMesh("]) assert.ok(src.includes(f), f);
 });
