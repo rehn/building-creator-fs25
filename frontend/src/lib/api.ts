@@ -58,7 +58,7 @@ export interface ModObject {
   ix: number;
   iz: number;
   /** The tank's liquid plane: its shape (left out: round), the corners of a polygon and the storage in litres (left out: by its size). */
-  plane?: string; sides?: number; cap?: number;
+  plane?: string; sides?: number; cap?: number; lo?: number; hi?: number;
   /** The turn round the Y axis in degrees, about the middle (a trough); left out when 0. */
   turn?: number;
   /** A manure heap: the id of the post (a building or prop of the mod) it looks like; none is the built-in bunker. */

@@ -165,6 +165,7 @@ export function setObjectOf(objects, objectId, patch) {
     if (patch.turn !== undefined && Number.isFinite(+patch.turn)) next.turn = Math.round((((+patch.turn % 360) + 360) % 360) * 10) / 10 % 360;   // (round the Y axis, degrees, as a post turns)
     if (!next.turn) delete next.turn;
     if (!next.y) delete next.y;   // (0 is how an object on the ground is kept)
+    for (const k of ["lo", "hi"]) if (patch[k] !== undefined) { if (patch[k] === null || patch[k] === "") delete next[k]; else if (Number.isFinite(+patch[k])) next[k] = round(clampTo(+patch[k], [0, 8])); }   // (a trough's plane levels, up from its bottom; none = automatic)
     if (patch.cap !== undefined) { if (+patch.cap > 0) next.cap = Math.min(100000000, Math.round(+patch.cap)); else delete next.cap; }   // (the liquid plane: the storage's capacity, 0 = by its size)
     if (patch.plane !== undefined) { if (patch.plane === "square" || patch.plane === "polygon") next.plane = patch.plane; else delete next.plane; }
     if (patch.sides !== undefined && Number.isFinite(+patch.sides)) next.sides = Math.max(3, Math.min(64, Math.round(+patch.sides)));

@@ -195,10 +195,13 @@ function cleanBox(o) {
   const turn = turnOf(o.turn);   // (a mod's objects can be turned round the Y axis, about their middle; width along the turned X, depth along the turned Z)
   const postLook = (o.type === "heap" || o.type === "tank") && typeof o.look === "string" && o.look ? {look: o.look.slice(0, 64)} : {};   // (a heap that looks like a post of the mod: its id; none is the built-in bunker)
   // the liquid plane: its shape (round, rectangle or a polygon with sides) and the storage capacity (0 = by its size); where it is and how big is the box (liquidmanure.mjs planeOf)
+  // a trough's plane levels (food or water), up from the bottom; left out = automatic
+  const given = k => o[k] !== null && o[k] !== undefined && o[k] !== "" && Number.isFinite(+o[k]);
+  const troughSet = (o.type === "feedTrough" || o.type === "waterTrough") ? {...(given("lo") ? {lo: round(clamp(+o.lo, [0, 8]))} : {}), ...(given("hi") ? {hi: round(clamp(+o.hi, [0, 8]))} : {})} : {};
   const tankSet = o.type === "heaptip" || o.type === "strawplane" ? (+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {}) : o.type !== "tankplane" ? {} : {
     ...(o.plane === "square" ? {plane: "square"} : o.plane === "polygon" ? {plane: "polygon", sides: Math.max(3, Math.min(64, Math.round(num(o.sides, 12))))} : {}),
     ...(+o.cap > 0 ? {cap: Math.min(100000000, Math.round(+o.cap))} : {})};
-  return {type: o.type, ...look, ...postLook, ...tankSet, ...(turn ? {turn} : {}), x: round(clamp(num(o.x, 0), L.x)), z: round(clamp(num(o.z, 0), L.z)), ...(y ? {y} : {}),
+  return {type: o.type, ...look, ...postLook, ...tankSet, ...troughSet, ...(turn ? {turn} : {}), x: round(clamp(num(o.x, 0), L.x)), z: round(clamp(num(o.z, 0), L.z)), ...(y ? {y} : {}),
     w: round(clamp(num(o.w, def[0]), L.w)), d: round(clamp(num(o.d, def[1]), L.d)), h: round(clamp(num(o.h, def[2]), heightLimit(o.type))),
     ix: round(clamp(num(o.ix, 0), L.ix)), iz: round(clamp(num(o.iz, 0), L.iz))};
 }

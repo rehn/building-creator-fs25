@@ -1,39 +1,34 @@
-// Lars saw a cow yard in the game (2026-11-25): the troughs were turned 90 degrees, but the food plane (the hay) lay across its trough and the water plane stuck out
-// of the water trough, as if the planes had not been turned. The planes keep their turn in their own corners now (the node has none), so they are turned however
-// the game treats the rotation of a plane that it moves up and down.
+// The levels of a trough's food or water plane are set on the trough (Lars, 2026-12-19): lo and hi, up from the bottom; left out they follow the trough's height as they did. Not tried in the game.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planeQuad } from "../src/editor/mod/yard.mjs";
+import { makeModPackage } from "../src/editor/modExport.mjs";
+import { addGroup, settingsFor, setObjectOf } from "../src/lib/modObjects.mjs";
+import { troughFrom } from "../src/editor/mod/yard.mjs";
 
-const extent = q => { const xs = q.p.filter((_, i) => i % 3 === 0), zs = q.p.filter((_, i) => i % 3 === 2); return [Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)].map(v => +v.toFixed(6)); };
+const text = b => (typeof b === "string" ? b : Buffer.from(b).toString("latin1"));
+const posts = [{id: "a", kind: "building", name: "Ladugården", x: 20, z: 10, y: 0, rot: 0, data: {kind: "shed", width: 14, depth: 8, foundation: 0.3, doorStyle: "hole"}}];
+const yard = () => addGroup([], "cows", settingsFor({width: 14, depth: 8, foundation: 0.3}), [20, 10]);
+const make = async objects => { const r = await makeModPackage({name: "Kogården", posts, objects, animal: "cows", cows: 12}); return text(r.files.get("house.xml")); };
+const food = x => x.match(/foodPlane node="foodPlane" minY="(-?[\d.]+)" maxY="(-?[\d.]+)"/).slice(1).map(Number);
+const water = x => x.match(/waterPlane node="waterPlane" minY="(-?[\d.]+)" maxY="(-?[\d.]+)"/).slice(1).map(Number);
 
-test("a plane that is not turned is as it was", () => {
-  const q = planeQuad(3, 0.6);
-  assert.deepEqual(q.p, [-1.5, 0, -0.3, -1.5, 0, 0.3, 1.5, 0, 0.3, 1.5, 0, -0.3]);
-  assert.deepEqual(planeQuad(3, 0.6, 0), q);
+test("without levels the plane follows the trough's height; with them they are the trough's own", () => {
+  const o = {x: 0, z: 0, w: 3, d: 0.7, h: 0.75}, auto = troughFrom(o, null, []);
+  assert.ok(Math.abs(auto.planeMin - 0.495) < 1e-9 && Math.abs(auto.planeMax - 0.69) < 1e-9, `${auto.planeMin} ${auto.planeMax}`);
+  const set = troughFrom({...o, lo: 0.3, hi: 0.6}, null, []); assert.deepEqual([set.planeMin, set.planeMax], [0.3, 0.6]);
+  assert.ok(troughFrom({...o, lo: 0.5, hi: 0.2}, null, []).planeMax > 0.5, "the highest is always over the lowest");
 });
 
-test("a plane turned a quarter is as long along z as it was along x", () => {
-  assert.deepEqual(extent(planeQuad(3, 0.6, 90)), [0.6, 3]);
-  assert.deepEqual(extent(planeQuad(3, 0.6, 270)), [0.6, 3]);
-  assert.deepEqual(extent(planeQuad(3, 0.6, 180)), [3, 0.6]);
+test("the levels are set on a feed trough and on a water trough, each its own, and the export has them", async () => {
+  const o = yard(), feed = o.find(x => x.type === "feedTrough"), wat = o.find(x => x.type === "waterTrough");
+  const a = await make(o);
+  const next = setObjectOf(setObjectOf(o, feed.id, {lo: 0.1, hi: 0.5}), wat.id, {lo: 0.2, hi: 0.45}), b = await make(next);
+  assert.deepEqual(food(b), [0.1, 0.5]); assert.deepEqual(water(b), [0.2, 0.45]); assert.notDeepEqual(food(a), food(b));
+  const back = await make(setObjectOf(next, feed.id, {lo: null, hi: null})); assert.deepEqual(food(back), food(a));
 });
 
-test("it is turned the way the trough is: a corner goes where the turn puts it", () => {
-  // (three.js turns x' = x cos + z sin, z' = -x sin + z cos: the corner [-1.5, -0.3] turned 90 degrees is [-0.3, 1.5])
-  const q = planeQuad(3, 0.6, 90);
-  assert.ok(Math.abs(q.p[0] - -0.3) < 1e-9 && Math.abs(q.p[2] - 1.5) < 1e-9, q.p.slice(0, 3).join(" "));
-});
-
-test("the face still looks up and the corners keep their order (so it is not seen from below)", () => {
-  const q = planeQuad(3, 0.6, 90);
-  assert.deepEqual(q.n, [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
-  assert.deepEqual(q.i, [0, 1, 2, 0, 2, 3]);
-  // the triangle 0 1 2 is counter-clockwise seen from above (y up) as for the plane that is not turned: its normal points up
-  const [a, b, c] = [0, 1, 2].map(k => [q.p[k * 3], q.p[k * 3 + 1], q.p[k * 3 + 2]]);
-  const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i]);
-  const ny = u[2] * v[0] - u[0] * v[2];
-  const flat = planeQuad(3, 0.6), [fa, fb, fc] = [0, 1, 2].map(k => [flat.p[k * 3], flat.p[k * 3 + 1], flat.p[k * 3 + 2]]);
-  const fu = fb.map((v, i) => v - fa[i]), fv = fc.map((w, i) => w - fa[i]);
-  assert.equal(Math.sign(ny), Math.sign(fu[2] * fv[0] - fu[0] * fv[2]));
+test("the levels are kept to 0-8 m", () => {
+  const o = yard(), feed = o.find(x => x.type === "feedTrough");
+  assert.equal(setObjectOf(o, feed.id, {lo: 20}).find(x => x.id === feed.id).lo, 8);
+  assert.equal(setObjectOf(o, feed.id, {lo: -3}).find(x => x.id === feed.id).lo, 0);
 });
