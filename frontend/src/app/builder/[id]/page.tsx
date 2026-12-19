@@ -109,10 +109,11 @@ export default function BuilderPage() {
     let blob: Blob, file: string;
     try {
       // a zip with the i3d and the atlas beside it: the materials' textures are put together into one picture (atlas.mjs)
-      const dds = await atlasPictures(out.layout, out.textures, quality), names = atlasFiles(stem);
+      const dds = await atlasPictures(out.layout, out.textures, quality), names = atlasFiles(stem, !!out.layout.weather);
       const { default: JSZip } = await import("jszip"), zip = new JSZip();
       zip.file(stem + ".i3d", out.i3d); if (out.shapes) zip.file(stem + ".i3d.shapes", out.shapes);
       for (const k of ["diffuse", "normal", "specular"] as const) zip.file(names[k], dds[k]);
+      if (names.mask && dds.mask) zip.file(names.mask, dds.mask);   // (dirt and moss: the mask the game's shader reads)
       blob = await zip.generateAsync({ type: "blob" }); file = stem + ".zip";
     } catch (e) { setNote(e instanceof Error ? e.message : "Couldn’t make the file."); return; }
     const a = document.createElement("a");
@@ -132,6 +133,7 @@ export default function BuilderPage() {
       form.append("meta", JSON.stringify(item.meta));
       for (const [file, data] of item.files) if (data) form.append("files", new Blob([data as BlobPart]), file);
       for (const k of ["diffuse", "normal", "specular"] as const) form.append("files", new Blob([dds[k] as BlobPart]), item.pictures[k]);
+      if (item.pictures.mask && dds.mask) form.append("files", new Blob([dds.mask as BlobPart]), item.pictures.mask);
       // an item saved before is given the new files (it keeps its id, so buildings that placed it keep it); if it is gone, a new one is made
       const before = ((latest.current ?? project!.data) as BuilderModel).item?.id;
       let replaced = false;

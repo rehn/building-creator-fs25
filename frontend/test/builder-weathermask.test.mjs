@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { sanitize, addPart, addMaterial, updateMaterial, setFaceMaterial, partMesh, faceOfTriangle, partFaces } from "../src/builder/model.mjs";
-import { weatherProfiles, weatherBounds, weatherUv, weatherMaskPixels, weatherMask, BAND_WIDTH, MAX_BANDS, weatherShader } from "../src/builder/weatherMask.mjs";
+import { weatherProfiles, weatherBounds, weatherUv, weatherMaskPixels, weatherMask, BAND_WIDTH, MAX_BANDS, weatherShader, bandCount } from "../src/builder/weatherMask.mjs";
 
 const wall = (rowExtra = {}) => {
   let m = addMaterial(sanitize({}), {name: "Sheet", color: "#888888", ...rowExtra});
@@ -61,7 +61,7 @@ test("the second uv: u inside the band of the face's material, v the height as a
 test("the mask: the empty band is all zero with open occlusion; a dirt band is thick at the foot (blue) and gone at the top, moss is in red; the picture is image-ordered (top row first)", () => {
   let m = wall({dirt: 0.5, moss: 0}); m = addMaterial(m, {name: "Moss", color: "#00aa00", moss: 1});
   const p = weatherProfiles(m), b = weatherBounds(m), img = weatherMaskPixels(p, b);
-  assert.equal(img.width, BAND_WIDTH * p.bands.length); assert.equal(img.rgba.length, img.width * img.height * 4);
+  assert.equal(p.bands.length, 3); assert.equal(img.width, BAND_WIDTH * 4, "3 bands: a picture of 4, a power of two wide"); assert.equal(img.rgba.length, img.width * img.height * 4);
   for (let y = 0; y < img.height; y += 41) for (let x = 0; x < BAND_WIDTH; x += 17) assert.deepEqual(at(img, 0, x, y), [0, 255, 0], "the empty band");
   let foot = 0, top = 0;
   for (let x = 0; x < BAND_WIDTH; x++) { foot += at(img, 1, x, 1)[2]; top += at(img, 1, x, img.height - 2)[2]; assert.equal(at(img, 1, x, 5)[0], 0, "no moss in the dirt band"); }

@@ -2,6 +2,7 @@ import type { BuilderProject, Part, Material } from "./model.mjs";
 export const BAND_WIDTH: number, MAX_BANDS: number, MASK_HEIGHT: number;
 export interface WeatherProfiles { bands: { dirt: number; moss: number }[]; bandOf(row: Material | null): number }
 export interface WeatherBounds { h: number; len: number; x0: number; z0: number }
+export function bandCount(profiles: WeatherProfiles): number;
 export function weatherMask(y: number, along: number, reach: number, seed?: number): number;
 export function weatherProfiles(model: unknown): WeatherProfiles | null;
 export function weatherBounds(model: unknown): WeatherBounds;

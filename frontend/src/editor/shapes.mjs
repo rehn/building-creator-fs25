@@ -71,7 +71,7 @@ export class Cipher {
 //   | indices (16 bit, or 32 bit past 65536 vertices), padding to 4 | positions | normals | tangents (x, y, z, w) | uvs | colours ... | attribute count
 // options: 1 normals, 2 first uv set, 0x80 tangents, and the mesh usage of the XML (meshUsage 256 = CPU Mesh: a mesh the game keeps in memory, for the physics
 // and the navigation; the game checks it on a navigation shape) shifted up 16 bits (256 -> 0x1000000; the game own navigation and blocker shapes have 0x1000003). A mesh the physics uses can come with an attribute holding its cooked data: we leave it out, the game cooks it itself.
-export const OPT = {normals: 1, uv1: 2, tangents: 0x80};
+export const OPT = {normals: 1, uv1: 2, uv2: 4, tangents: 0x80};   // (uv1, uv2: the first and the second uv set, as the file names them; the i3d's t0 and t1)
 export const VERSION = 10;
 const align4 = n => (4 - n % 4) % 4;
 
@@ -106,7 +106,7 @@ export function tangentsOf(positions, normals, uv, indices) {
 
 /**
  * The data of one shape. s: {id, name, positions, normals, uv (one set), indices, usage (the XML's meshUsage, 0 for a mesh that is only drawn),
- * tangents (true: write them)}. The bounding sphere is the middle of the box round the vertices and the distance to the farthest one.
+ * tangents (true: write them), uv2 (a second uv set, optional)}. The bounding sphere is the middle of the box round the vertices and the distance to the farthest one.
  */
 function shapeData(s) {
   const nv = s.positions.length / 3, nc = s.indices.length, wide = nv > 65536, tangents = s.tangents ? tangentsOf(s.positions, s.normals, s.uv, s.indices) : null;
@@ -115,32 +115,37 @@ function shapeData(s) {
   const centre = nv ? lo.map((l, c) => (l + hi[c]) / 2) : [0, 0, 0];
   let radius = 0;
   for (let i = 0; i < nv; i++) radius = Math.max(radius, Math.hypot(s.positions[i * 3] - centre[0], s.positions[i * 3 + 1] - centre[1], s.positions[i * 3 + 2] - centre[2]));
-  // uv density: how many uv units a metre of the surface covers, 1 at most
-  let wa = 0, ua = 0;
-  for (let t = 0; t < nc; t += 3) {
-    const [a, b, c] = [s.indices[t], s.indices[t + 1], s.indices[t + 2]];
-    const e1 = [0, 1, 2].map(i => s.positions[b * 3 + i] - s.positions[a * 3 + i]), e2 = [0, 1, 2].map(i => s.positions[c * 3 + i] - s.positions[a * 3 + i]);
-    wa += Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]) / 2;
-    ua += Math.abs((s.uv[b * 2] - s.uv[a * 2]) * (s.uv[c * 2 + 1] - s.uv[a * 2 + 1]) - (s.uv[c * 2] - s.uv[a * 2]) * (s.uv[b * 2 + 1] - s.uv[a * 2 + 1])) / 2;
-  }
-  const density = wa > 1e-12 ? Math.min(1, Math.sqrt(ua / wa)) : 1;
-  const name = new TextEncoder().encode(s.name || "shape"), opts = (OPT.normals | OPT.uv1 | (tangents ? OPT.tangents : 0) | ((s.usage || 0) << 16)) >>> 0;
+  // uv density: how many uv units a metre of the surface covers, 1 at most (one for each uv set)
+  const uv2 = s.uv2 && s.uv2.length === nv * 2 ? s.uv2 : null;
+  const densityOf = uv => {
+    let wa = 0, ua = 0;
+    for (let t = 0; t < nc; t += 3) {
+      const [a, b, c] = [s.indices[t], s.indices[t + 1], s.indices[t + 2]];
+      const e1 = [0, 1, 2].map(i => s.positions[b * 3 + i] - s.positions[a * 3 + i]), e2 = [0, 1, 2].map(i => s.positions[c * 3 + i] - s.positions[a * 3 + i]);
+      wa += Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]) / 2;
+      ua += Math.abs((uv[b * 2] - uv[a * 2]) * (uv[c * 2 + 1] - uv[a * 2 + 1]) - (uv[c * 2] - uv[a * 2]) * (uv[b * 2 + 1] - uv[a * 2 + 1])) / 2;
+    }
+    return wa > 1e-12 ? Math.min(1, Math.sqrt(ua / wa)) : 1;
+  };
+  const density = densityOf(s.uv), density2 = uv2 ? densityOf(uv2) : 1;
+  const name = new TextEncoder().encode(s.name || "shape"), opts = (OPT.normals | OPT.uv1 | (uv2 ? OPT.uv2 : 0) | (tangents ? OPT.tangents : 0) | ((s.usage || 0) << 16)) >>> 0;
   let size = 4 + name.length; size += align4(size);
-  size += 4 + 12 + 4 + 16 + 4 + 20 + 4 + nc * (wide ? 4 : 2); size += align4(size);
-  size += nv * (12 + 12 + (tangents ? 16 : 0) + 8) + 4;
+  size += 4 + 12 + 4 + 16 + 4 + 20 + (uv2 ? 4 : 0) + 4 + nc * (wide ? 4 : 2); size += align4(size);
+  size += nv * (12 + 12 + (tangents ? 16 : 0) + 8 + (uv2 ? 8 : 0)) + 4;
   const out = new Uint8Array(size), v = new DataView(out.buffer);
   let p = 0;
   const U = x => { v.setUint32(p, x >>> 0, true); p += 4; }, F = x => { v.setFloat32(p, x, true); p += 4; };
   U(name.length); out.set(name, p); p += name.length; p += align4(p);
   U(s.id); centre.forEach(F); F(radius);
   U(nc); U(1); U(nv); U(opts); U(0);
-  U(0); U(nv); U(0); U(nc); F(density); U(0);
+  U(0); U(nv); U(0); U(nc); F(density); if (uv2) F(density2); U(0);
   for (let i = 0; i < nc; i++) { if (wide) U(s.indices[i]); else { v.setUint16(p, s.indices[i], true); p += 2; } }
   p += align4(p);
   for (let i = 0; i < nv * 3; i++) F(s.positions[i]);
   for (let i = 0; i < nv * 3; i++) F(s.normals[i]);
   if (tangents) for (let i = 0; i < nv * 4; i++) F(tangents[i]);
   for (let i = 0; i < nv * 2; i++) F(s.uv[i]);
+  if (uv2) for (let i = 0; i < nv * 2; i++) F(uv2[i]);
   U(0);   // no attributes
   return out;
 }
