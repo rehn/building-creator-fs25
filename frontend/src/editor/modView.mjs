@@ -212,7 +212,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
       out.push(m);
     }
     const pl = planeOf(ob), liquid = new THREE.Mesh((pl.square ? new THREE.BoxGeometry(1, 0.05, 1) : new THREE.CylinderGeometry(0.5, 0.5, 0.05, 48)).scale(2 * pl.rx, 1, 2 * pl.rz), new THREE.MeshLambertMaterial({color: 0x4a3c26}));
-    liquid.position.set(0, pl.hi - at[1], 0);   // (the plane at its highest level, where it is when the tank is full)
+    liquid.position.set(0, pl.lo + Math.max(0, Math.min(1, heapFill)) * (pl.hi - pl.lo) - at[1], 0);   // (the plane between its lowest and highest level, as far up as the preview fill says)
     out.push(liquid);
     return out;
   }
@@ -318,7 +318,7 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   /** Marks post i of the chosen fence (-1: none). */
   function selectPoint(i) { selectedPoint = i; redraw(); }
   /** How full the manure heap is drawn (0 to 1 of its wall height; a preview, not saved). */
-  function setHeapFill(v) { v = +v || 0; if (v === heapFill) return; heapFill = v; if (thingList.some(q => q.type === "heap")) showObjects(thingList); }
+  function setHeapFill(v) { v = +v || 0; if (v === heapFill) return; heapFill = v; if (thingList.some(q => q.type === "heap" || q.type === "tank")) showObjects(thingList); }
 
   // pointer: a press on a building or a game object selects it and drags it over the ground; a press on the ground turns the view; right button or Shift pans
   let drag = null;

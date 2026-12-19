@@ -661,8 +661,8 @@ export default function ModPage() {
                 const fit = (q: ModPost) => changeObjects(fitToPost(objects, object.id, { id: q.id, x: q.x, z: q.z, y: q.y ?? 0, rot: q.rot, bounds: (shapes[q.ref] as Shape).bounds }));
                 return (
                   <>
-                    {object.type === "heap" && !object.look && <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />}
-                    {object.type === "heap" && !object.look && <p className="hint">{t("Only drawn here, to see how the bunker fills. It is not saved and not in the mod.")}</p>}
+                    {(object.type === "tank" || (object.type === "heap" && !object.look)) && <RangeField label={t("Fill level")} value={fill} min={0} max={100} step={5} unit="%" hardMin={0} hardMax={100} onLive={v => setFill(v)} onCommit={v => setFill(v)} />}
+                    {(object.type === "tank" || (object.type === "heap" && !object.look)) && <p className="hint">{object.type === "tank" ? t("Only drawn here: the plane at this fill, between its lowest and highest level. It is not saved and not in the mod.") : t("Only drawn here, to see how the bunker fills. It is not saved and not in the mod.")}</p>}
                     <label className="stack">{t("Looks like")}
                       <select value={object.look ?? ""} onChange={e => { const q = looks.find(x => x.id === e.target.value); if (q) fit(q); else changeObjects(setObjectOf(objects, object.id, { look: "" })); }} disabled={busy}>
                         <option value="">{object.type === "tank" ? t("The built-in tank") : t("The built-in bunker")}</option>

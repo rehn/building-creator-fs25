@@ -1431,6 +1431,7 @@
   "Capacity in litres (0: by the size)": "Kapacitet (liter, 0 = efter storleken)",
   "A trigger round the tank: standing in it shows how much liquid manure there is. It makes the mod's own type with the specialization infoTrigger. Not tried in the game.": "En trigger runt tanken: står man i den visas hur mycket flytgödsel det finns. Det ger modens egen typ med specialiseringen infoTrigger. Inte prövat i spelet.",
   "Info box (shows how full it is)": "Infobox (visar hur full den är)",
+  "Only drawn here: the plane at this fill, between its lowest and highest level. It is not saved and not in the mod.": "Ritas bara här: planet vid den här fyllnaden, mellan lägsta och högsta nivå. Sparas inte och finns inte i modet.",
   "Soft selection": "Mjukt urval",
   "Selection": "Urval",
   "Vertex tools": "Verktyg för hörn",
