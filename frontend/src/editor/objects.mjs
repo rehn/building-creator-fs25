@@ -95,7 +95,7 @@ export function migrateTank(list) {
   const OLD = ["inset", "lo", "hi", "plane", "sides", "pturn", "cap", "info"];
   const hasOld = OLD.some(k => t[k] !== undefined), hasPlane = list.some(o => o && o.type === "tankplane");
   if (!hasOld && hasPlane) return list;
-  let id = list.reduce((m, o) => Math.max(m, Number.isFinite(+o && o.id) ? +o.id : 0), 0);
+  let id = list.reduce((m, o) => Math.max(m, o && Number.isFinite(+o.id) ? +o.id : 0), 0);
   const w = +t.w || 18, d = +t.d || 18, h = +t.h || 0.8, y0 = +t.y || 0, ins = Number.isFinite(+t.inset) && t.inset !== null ? +t.inset : 0.4;
   const lo = Number.isFinite(+t.lo) && t.lo !== null && t.lo !== undefined ? +t.lo : 0.05, hi = Math.max(lo + 0.01, Number.isFinite(+t.hi) && t.hi !== null && t.hi !== undefined ? +t.hi : h - 0.05);
   const out = list.map(o => (o === t ? Object.fromEntries(Object.entries(t).filter(([k]) => !OLD.includes(k))) : o));
