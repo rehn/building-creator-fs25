@@ -25,7 +25,7 @@ import { FolderSelect } from "@/components/FolderSelect";
 import { useFolders } from "@/lib/useFolders";
 import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState, isEmpty } from "@/lib/mods.mjs";
 import { History } from "@/editor/layout.mjs";
-import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, fitPlaneToTank, fitHeapParts, fitStrawPlane, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
+import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, fitPlaneToTank, fitHeapParts, fitStrawPlane, fitWorkshopSpot, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
 
 type Kind = { id: string; name: string };
 type Groups = ReturnType<typeof projectGroups>;
@@ -694,6 +694,9 @@ export default function ModPage() {
                     </>
                   )}
                 </>
+              )}
+              {object.type === "workshopplayer" && (
+                <div className="row"><button type="button" onClick={() => changeObjects(fitWorkshopSpot(objects))} disabled={busy || !objects.some(o => o.type === "workshop")}>{t("Fit to the vehicle area")}</button></div>
               )}
               {object.type === "strawplane" && (
                 <>

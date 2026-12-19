@@ -47,7 +47,7 @@ test("turning nodes about a point puts each one where the turn puts it, and the 
 });
 
 test("each shared object turns with its box: its nodes keep their distances to each other and turn 90 degrees", async () => {
-  const cases = [["sleep", "sleep", ["sleepingTrigger", "sleepTriggerMarker"]], ["workshop", "workshop", ["vehicleTrigger", "playerTrigger", "markerWrench"]],
+  const cases = [["sleep", "sleep", ["sleepingTrigger", "sleepTriggerMarker"]], ["workshop", "workshop", ["vehicleTrigger"]], ["workshop", "workshopplayer", ["playerTrigger", "markerWrench"]],
     ["intake", "intake", ["unloadNodeTrailer", "unloadMarkerTrailer", "unloadNodeAI"]], ["pump", "pump", ["gasStationTrigger", "mapPosition"]],
     ["vehicleshop", "counter", ["shopTrigger", "markerShop"]], ["vehicleshop", "spawn", ["vehicleSpawnStart01", "vehicleSpawnEnd01"]],
     ["warehouse", "palletcounter", ["palletBuyingActivationTrigger", "palletBuyingActivationTriggerMarker"]], ["warehouse", "palletspawn", ["palletAreaStart01", "palletAreaEnd01"]],

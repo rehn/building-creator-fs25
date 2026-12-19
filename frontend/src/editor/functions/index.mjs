@@ -22,7 +22,7 @@ export const CATEGORIES = [
 /** The functions every mod can have, in the order the mod page lists them. */
 export const FUNCTIONS = [
   {id: "sleep", name: "Sleep point", category: "services", types: ["sleep"], gameType: "farmhouse", placeableName: "Farmhouse: the player can sleep"},
-  {id: "workshop", name: "Vehicle workshop", category: "services", types: ["workshop"], gameType: "garageWorkshopSolarPanels", placeableName: "Garage with a workshop"},
+  {id: "workshop", name: "Vehicle workshop", category: "services", types: ["workshop", "workshopplayer"], gameType: "garageWorkshopSolarPanels", placeableName: "Garage with a workshop"},
   {id: "vehicleshop", name: "Vehicle shop", category: "services", types: ["counter", "spawn"], gameType: null, placeableName: "Vehicle shop: the mod defines its type"},
   {id: "intake", name: "Grain intake", category: "trade", types: ["intake"], gameType: "sellingStation", placeableName: "Selling point: grain intake"},
   {id: "pump", name: "Fuel area", category: "trade", types: ["pump"], gameType: "buyingStation", placeableName: "Buying station: fuel area"},
