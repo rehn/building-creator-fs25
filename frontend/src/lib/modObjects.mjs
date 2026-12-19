@@ -5,7 +5,7 @@
 import { SHARED } from "../editor/kinds/gameobjects.mjs";
 import { partsOf } from "../editor/functions/heapparts.mjs";
 import { FUNCTIONS, CATEGORIES } from "../editor/functions/index.mjs";
-import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects, migrateTank, migrateHeap, migrateStraw, heightLimit } from "../editor/objects.mjs";
+import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects, migrateTank, migrateHeap, migrateStraw, migrateWorkshop, heightLimit } from "../editor/objects.mjs";
 import { HEN_TYPES, COW_TYPES, SHEEP_TYPES } from "../editor/kinds/modframe.mjs";
 import { MAX_HENS, MAX_COWS, MAX_SHEEP, COW, SHEEP, defaultsOf, defaultObjects as henDefaultObjects } from "../editor/mod/yard.mjs";
 import { postsInside, edgesThrough } from "../editor/modPlan.mjs";
@@ -206,6 +206,13 @@ export function fitHeapParts(objects) {
   return next;
 }
 
+/** The workshop's player spot put on the vehicle area (its box), turned with it. The same list when there is no workshop or no spot. */
+export function fitWorkshopSpot(objects) {
+  const w = objects.find(o => o.type === "workshop"), s = objects.find(o => o.type === "workshopplayer");
+  if (!w || !s) return objects;
+  return setObjectOf(objects, s.id, {x: w.x, z: w.z, y: w.y || 0, w: w.w, d: w.d, h: w.h, turn: w.turn || 0});
+}
+
 /** The straw plane put over the straw area: its middle, size and turn, from a hair under the floor (3 mm) and rising 14 cm. The same list when there is no area or no plane. */
 export function fitStrawPlane(objects) {
   const s = objects.find(o => o.type === "straw"), pl = objects.find(o => o.type === "strawplane");
@@ -248,7 +255,7 @@ export const hensOfData = data => {
 };
 
 /** The mod's objects out of its plan data (a list of boxes; anything else is no objects). */
-export const objectsOfData = data => (data && Array.isArray(data.objects) ? migrateStraw(migrateHeap(migrateTank(data.objects.filter(o => o && typeof o.type === "string" && Number.isFinite(+o.id))))) : []);
+export const objectsOfData = data => (data && Array.isArray(data.objects) ? migrateWorkshop(migrateStraw(migrateHeap(migrateTank(data.objects.filter(o => o && typeof o.type === "string" && Number.isFinite(+o.id)))))) : []);
 
 /**
  * The fences of the mod with a post inside a building or prop, or a stretch through one (rects: what they stand on, modPlan.mjs feetOf): Map fence id -> {posts: the posts that are inside

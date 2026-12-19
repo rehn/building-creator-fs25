@@ -34,8 +34,10 @@ export const OBJECT_TYPES = {
     hint: "Walk into the box to open the vehicle shop; the shopping icon floats over it. It goes inside the building, by the counter."},
   spawn: {name: "Vehicle spawn area", glyph: null, icon: false, size: [12, 5, 3],
     hint: "Where a bought vehicle appears: vehicles line up along the long side of the box. Keep it on open ground outside the building, with room for the biggest machine you sell."},
-  workshop: {name: "Vehicle workshop", glyph: "wrench", icon: true, indoors: true, size: [6, 4, 3.5],
-    hint: "Vehicles driven into this box can be repaired, painted and fitted out; the wrench icon marks where the player stands to use the workshop. Put it where a vehicle fits inside the building."},
+  workshop: {name: "Vehicle workshop", glyph: null, icon: false, indoors: true, size: [6, 4, 3.5],
+    hint: "Vehicles driven into this box can be repaired, painted and fitted out. Put it where a vehicle fits inside the building. The player's spot, with the wrench icon, is a box of its own."},
+  workshopplayer: {name: "Workshop player spot", glyph: "wrench", icon: true, indoors: true, size: [6, 4, 3.5],
+    hint: "Where the player stands to use the workshop: walk into the box to open it, with the wrench icon floating over it. It usually covers the same floor as the vehicle area."},
   intake: {name: "Grain intake", glyph: "food", icon: true, indoors: true, size: [5, 4, 1.5],
     hint: "Where vehicles tip their grain: the station buys what lands in this box, and the unload icon floats over it. It may stand inside the hall or on open ground beside it; the AI helper stops at its front edge."},
   pump: {name: "Fuel area", glyph: "fuel", icon: true, indoors: true, size: [8, 5, 4],
@@ -106,6 +108,15 @@ export function migrateStraw(list) {
   return [...list, {id, type: "strawplane", x: s.x, z: s.z, y: round((+s.y || 0) - 0.003), w: s.w, d: s.d, h: 0.143, ...(s.turn ? {turn: s.turn} : {}), ix: 0, iz: 0}];
 }
 
+/** The old workshop was one box with both triggers and the wrench icon (its ix, iz); the player's spot is an object now, the same box with the icon: a workshop without one gets it. The same list when it is done. */
+export function migrateWorkshop(list) {
+  if (!Array.isArray(list)) return list;
+  const w = list.find(o => o && o.type === "workshop");
+  if (!w || list.some(o => o && o.type === "workshopplayer")) return list;
+  const id = list.reduce((m, o) => (o && Number.isFinite(+o.id) ? Math.max(m, +o.id) : m), 0) + 1;
+  return [...list.map(o => (o === w ? {...w, ix: 0, iz: 0} : o)), {...w, id, type: "workshopplayer"}];
+}
+
 /** The parts of a function that are never added by themselves (the info boxes: the player adds and removes them). */
 const OPTIONAL_PARTS = ["tankinfo", "heapinfo"];
 
@@ -151,7 +162,7 @@ export function migrateTank(list) {
  * any it must have and doesn't get the kind's default. p: the building's settings (for its walls).
  */
 export function cleanObjects(list, kind, p, sharedDefaults = null) {
-  list = migrateStraw(migrateHeap(migrateTank(list)));
+  list = migrateWorkshop(migrateStraw(migrateHeap(migrateTank(list))));
   const spec = specOf(kind), allowed = allowedTypes(kind), out = [], seen = new Set();
   let id = 0;
   for (const o of Array.isArray(list) ? list : []) {
