@@ -565,6 +565,9 @@ button.menu-item:disabled { opacity: .5; cursor: default; }
 .meshop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0; }
 .meshop label.field { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
 .meshop input[type="number"] { width: 64px; }
+.mgroup { border-top: 1px solid var(--line); padding: 4px 0 6px; }
+.mgroup > summary { cursor: pointer; padding: 6px 0; font-weight: 600; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.mgroup[open] > summary { color: var(--ink); }
 
 .uv-window { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .uv-window canvas { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; touch-action: none; cursor: crosshair; align-self: center; }
