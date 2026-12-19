@@ -25,7 +25,7 @@ import { FolderSelect } from "@/components/FolderSelect";
 import { useFolders } from "@/lib/useFolders";
 import { addPost, removePost, setPostType, placePost, choices, payload, modState, sameModState, isEmpty } from "@/lib/mods.mjs";
 import { History } from "@/editor/layout.mjs";
-import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, fitPlaneToTank, fitHeapParts, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
+import { PLACEABLE_TYPES, placeableOf, typeChange, groupsByCategory, addGroup, removeGroup, optionalFree, addOptional, removeOne, isOptional, fitPlaneToTank, fitHeapParts, fitStrawPlane, setObjectOf, settingsFor, objectsOfData, setPoint, addPoint, removePoint, animalOfData, countOfData, ANIMALS, groupOf, GROUPS, entranceBuilding, fenceProblems, fenceProblemList, insertPoint, fitToPost, MIN_POSTS } from "@/lib/modObjects.mjs";
 
 type Kind = { id: string; name: string };
 type Groups = ReturnType<typeof projectGroups>;
@@ -651,7 +651,7 @@ export default function ModPage() {
                 </>
               ) : (["x", "y", "z", "w", "d", "h"] as const).map(k => (
                 <RangeField key={`${object.id}:${k}`} label={{ x: "X", y: "Y", z: "Z", w: t("Width"), d: t("Depth"), h: t("Height") }[k]} value={object[k] ?? 0}
-                  min={OBJECT_LIMITS[k][0]} max={OBJECT_LIMITS[k][1]} step={k === "x" || k === "z" ? 0.25 : 0.05}
+                  min={k === "h" && object.type === "strawplane" ? 0.02 : OBJECT_LIMITS[k][0]} max={OBJECT_LIMITS[k][1]} step={k === "x" || k === "z" ? 0.25 : k === "h" && object.type === "strawplane" ? 0.01 : 0.05}
                   onLive={v => setObjects(setObjectOf(objectsRef.current, object.id, { [k]: v }))} onCommit={v => changeObjects(setObjectOf(objectsRef.current, object.id, { [k]: v }))} disabled={busy} />
               ))}
               {(object.type === "heap" || object.type === "tank") && (() => {
@@ -693,6 +693,15 @@ export default function ModPage() {
                         onChange={e => changeObjects(setObjectOf(objects, object.id, { cap: Number(e.target.value) || 0 }))} /></label>
                     </>
                   )}
+                </>
+              )}
+              {object.type === "strawplane" && (
+                <>
+                  <p className="hint">{t("Its box is the plane: Y is the lowest level and Height how far it rises. Taking it away takes the straw area too.")}</p>
+                  <div className="row"><button type="button" onClick={() => changeObjects(fitStrawPlane(objects))} disabled={busy || !objects.some(o => o.type === "straw")}>{t("Fit to the straw area")}</button></div>
+                  <h4 className="sub">{t("Storage")}</h4>
+                  <label className="field">{t("Capacity in litres (0: by the size)")} <input type="number" min={0} step={1000} value={object.cap ?? 0} disabled={busy}
+                    onChange={e => changeObjects(setObjectOf(objects, object.id, { cap: Number(e.target.value) || 0 }))} /></label>
                 </>
               )}
               {object.type === "tankplane" && (

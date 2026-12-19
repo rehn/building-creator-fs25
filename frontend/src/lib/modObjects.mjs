@@ -5,7 +5,7 @@
 import { SHARED } from "../editor/kinds/gameobjects.mjs";
 import { partsOf } from "../editor/functions/heapparts.mjs";
 import { FUNCTIONS, CATEGORIES } from "../editor/functions/index.mjs";
-import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects, migrateTank, migrateHeap } from "../editor/objects.mjs";
+import { SHARED_GROUPS, OBJECT_TYPES, OBJECT_LIMITS, fencePoints, MAX_FENCE_POINTS, nextTroughSpot, cleanObjects, migrateTank, migrateHeap, migrateStraw, heightLimit } from "../editor/objects.mjs";
 import { HEN_TYPES, COW_TYPES, SHEEP_TYPES } from "../editor/kinds/modframe.mjs";
 import { MAX_HENS, MAX_COWS, MAX_SHEEP, COW, SHEEP, defaultsOf, defaultObjects as henDefaultObjects } from "../editor/mod/yard.mjs";
 import { postsInside, edgesThrough } from "../editor/modPlan.mjs";
@@ -67,17 +67,21 @@ export const optionalFree = (objects, animal) => [
   ...(animal in ANIMALS && has(objects, animal) ? (OPTIONAL[animal] || []).filter(t => !objects.some(o => o.type === t)) : []),
   ...Object.entries(OPTIONAL_IN).filter(([g]) => has(objects, g)).flatMap(([, types]) => types.filter(t => !objects.some(o => o.type === t))),
 ];
-export const isOptional = (type, animal) => (OPTIONAL[animal] || []).includes(type) || Object.values(OPTIONAL_IN).flat().includes(type);
+export const isOptional = (type, animal) => (OPTIONAL[animal] || []).includes(type) || type === "strawplane" || Object.values(OPTIONAL_IN).flat().includes(type);
 /** The objects with an optional one added (as big as its type starts, its middle at the point [x, z], its bottom y up: the floor of the building); the same list if it can't be added. */
 export function addOptional(objects, type, animal, at = [0, 0], y = 0) {
   if (!optionalFree(objects, animal).includes(type)) return objects;
   let [w, d, h] = OBJECT_TYPES[type].size;
   const tank = type === "tankinfo" ? objects.find(o => o.type === "tank") : null;   // (the tank's info box goes round the tank)
   if (tank) { at = [tank.x, tank.z]; y = tank.y || 0; w = round(tank.w + 10); d = round(tank.d + 10); }
-  return [...objects, {id: objects.reduce((m, o) => Math.max(m, o.id), 0) + 1, type, x: round(at[0]), z: round(at[1]), ...(y > 0 ? {y: round(y)} : {}), w, d, h, ix: 0, iz: 0}];
+  const id = objects.reduce((m, o) => Math.max(m, o.id), 0) + 1, made = {id, type, x: round(at[0]), z: round(at[1]), ...(y > 0 ? {y: round(y)} : {}), w, d, h, ix: 0, iz: 0};
+  return type === "straw" ? migrateStraw([...objects, made]) : [...objects, made];   // (a straw area comes with its plane)
 }
 /** The objects without the one with this id (and nothing else). */
-export const removeOne = (objects, id) => objects.filter(o => o.id !== id);
+export const removeOne = (objects, id) => {
+  const o = objects.find(x => x.id === id), whole = o && (o.type === "straw" || o.type === "strawplane");   // (the straw area and its plane come and go together)
+  return objects.filter(x => x.id !== id && !(whole && (x.type === "straw" || x.type === "strawplane")));
+};
 
 /**
  * The objects with a group added where it goes to start with (ids after the highest): the defaults of settings p are around the origin, so they are moved by `at`
@@ -157,7 +161,7 @@ export function setObjectOf(objects, objectId, patch) {
   return objects.map(o => {
     if (o.id !== objectId) return o;
     const next = {...o};
-    for (const k of ["x", "z", "y", "w", "d", "h", "ix", "iz"]) if (patch[k] !== undefined && Number.isFinite(+patch[k])) next[k] = round(clampTo(+patch[k], OBJECT_LIMITS[k]));
+    for (const k of ["x", "z", "y", "w", "d", "h", "ix", "iz"]) if (patch[k] !== undefined && Number.isFinite(+patch[k])) next[k] = round(clampTo(+patch[k], k === "h" ? heightLimit(o.type) : OBJECT_LIMITS[k]));
     if (patch.turn !== undefined && Number.isFinite(+patch.turn)) next.turn = Math.round((((+patch.turn % 360) + 360) % 360) * 10) / 10 % 360;   // (round the Y axis, degrees, as a post turns)
     if (!next.turn) delete next.turn;
     if (!next.y) delete next.y;   // (0 is how an object on the ground is kept)
@@ -202,6 +206,13 @@ export function fitHeapParts(objects) {
   return next;
 }
 
+/** The straw plane put over the straw area: its middle, size and turn, from a hair under the floor (3 mm) and rising 14 cm. The same list when there is no area or no plane. */
+export function fitStrawPlane(objects) {
+  const s = objects.find(o => o.type === "straw"), pl = objects.find(o => o.type === "strawplane");
+  if (!s || !pl) return objects;
+  return setObjectOf(objects, pl.id, {x: s.x, z: s.z, y: (s.y || 0) - 0.003, w: s.w, d: s.d, h: 0.143, turn: s.turn || 0});
+}
+
 /** The fewest posts a fence has (a fence round something). */
 export const MIN_POSTS = 3;
 
@@ -237,7 +248,7 @@ export const hensOfData = data => {
 };
 
 /** The mod's objects out of its plan data (a list of boxes; anything else is no objects). */
-export const objectsOfData = data => (data && Array.isArray(data.objects) ? migrateHeap(migrateTank(data.objects.filter(o => o && typeof o.type === "string" && Number.isFinite(+o.id)))) : []);
+export const objectsOfData = data => (data && Array.isArray(data.objects) ? migrateStraw(migrateHeap(migrateTank(data.objects.filter(o => o && typeof o.type === "string" && Number.isFinite(+o.id))))) : []);
 
 /**
  * The fences of the mod with a post inside a building or prop, or a stretch through one (rects: what they stand on, modPlan.mjs feetOf): Map fence id -> {posts: the posts that are inside
