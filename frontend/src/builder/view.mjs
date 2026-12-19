@@ -6,6 +6,7 @@ import { partMesh, partUv, faceOfTriangle, faceColor, faceMaterial } from "./mod
 import { rayPlane, dragTarget, rectsOverlap, screenRect, slideAlong, turnAngle, snapAngle, SNAP, ANGLE_STEP } from "./drag.mjs";
 import { pivotOf, isHidden } from "./model.mjs";
 import { standardParams } from "./materialLook.mjs";
+import { weatherProfiles, weatherBounds, weatherUv, weatherMaskPixels, weatherShader } from "./weatherMask.mjs";
 import { skyEnvironment } from "./skyEnv.mjs";
 import { meshFaceIds, meshEdges, edgeEnds } from "./mesh.mjs";
 
@@ -71,6 +72,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
   }
   const handleMeshes = () => { const out = []; gizmo.traverse(c => { if (c.userData.handle && c.isMesh && c.visible && c.parent.visible) out.push(c); }); return out; };
   const look = {theta: 0.7, phi: 1.05, dist: 9, target: new THREE.Vector3(0, 1, 0)};
+  let maskTexture = null;   // (the dirt and moss mask of the model that is drawn)
   let meshes = [], tool = "move", snap = SNAP, angleStep = ANGLE_STEP, wire = false;   // (snap: the step of a move in metres, 0 = none; angleStep: of a turn in degrees)
   const textures = new Map();   // texture id -> THREE.Texture (setTexture)
 
@@ -93,6 +95,14 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
     const chosen = (selectedId === null || selectedId === undefined ? [] : [].concat(selectedId)).filter(id => { const q = model.parts.find(x => x.id === id); return q && !isHidden(model, q); });
     for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
     group.clear(); meshes = [];
+    // dirt and moss the way the game does them (weatherMask.mjs): a mask picture for the prop, a second uv on every vertex, and the shader of a row that asks for it mixes them in
+    maskTexture?.dispose(); maskTexture = null;
+    const wprof = weatherProfiles(model), wbounds = wprof ? weatherBounds(model) : null;
+    if (wprof) {
+      const img = weatherMaskPixels(wprof, wbounds), flipped = new Uint8Array(img.rgba.length);   // (a texture's first row is v = 0, the bottom: the picture is top first)
+      for (let y = 0; y < img.height; y++) flipped.set(img.rgba.subarray(y * img.width * 4, (y + 1) * img.width * 4), (img.height - 1 - y) * img.width * 4);
+      maskTexture = new THREE.DataTexture(flipped, img.width, img.height, THREE.RGBAFormat); maskTexture.minFilter = THREE.LinearFilter; maskTexture.magFilter = THREE.LinearFilter; maskTexture.needsUpdate = true;
+    }
     for (const part of model.parts) {
       if (isHidden(model, part)) continue;   // (hidden in the tree: not drawn, not hit, but still in the model)
       const g = partMesh(part), geo = new THREE.BufferGeometry();
@@ -101,6 +111,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       const partUvs = partUv(model, part);
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(partUvs, 2));
       geo.setAttribute("uv2", new THREE.Float32BufferAttribute(partUvs, 2));   // (an occlusion map reads the second uv set)   // (in repeats for a face in a textured material)
+      if (wprof) geo.setAttribute("maskUv", new THREE.Float32BufferAttribute(weatherUv(model, part, wprof, wbounds), 2));
       geo.setIndex(g.i);
       geo.translate(0, -part.h / 2, 0);   // (a part turns about its middle, which is where the mesh is placed)
       // one material per face (the faces are runs of triangles in the mesh): its texture if it is loaded, else its colour
@@ -109,7 +120,9 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
         if (t < face.length && face[t] === face[start]) continue;
         const row = faceMaterial(model, part, face[start]), map = row && row.texture ? textures.get(row.texture.id) : null;
         geo.addGroup(start * 3, (t - start) * 3, mats.length);
-        mats.push(new THREE.MeshStandardMaterial({wireframe: wire, ...standardParams(row, map, faceColor(model, part, face[start]))}));
+        const mat = new THREE.MeshStandardMaterial({wireframe: wire, ...standardParams(row, map, faceColor(model, part, face[start]))});
+        if (wprof && row && (row.dirt > 0 || row.moss > 0)) { mat.onBeforeCompile = shader => weatherShader(shader, {value: maskTexture}); mat.customProgramCacheKey = () => "weather"; }
+        mats.push(mat);
         start = t;
       }
       const mesh = new THREE.Mesh(geo, mats);
@@ -462,7 +475,7 @@ export function createBuilderView(canvas, {onPick = () => {}, onMoveEnd = () => 
       canvas.removeEventListener("wheel", wheel); canvas.removeEventListener("contextmenu", noMenu); if (ro) ro.disconnect();
       for (const m of meshes) { m.geometry.dispose(); [].concat(m.material).forEach(x => x.dispose()); }
       for (const t of textures.values()) { t.dispose(); t.userData.normal?.dispose(); t.userData.rough?.dispose(); t.userData.metal?.dispose(); t.userData.ao?.dispose(); }
-      scene.environment?.dispose();
+      scene.environment?.dispose(); maskTexture?.dispose();
       renderer.dispose();
     },
   };
