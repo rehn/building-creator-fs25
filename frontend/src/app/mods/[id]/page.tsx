@@ -733,7 +733,7 @@ export default function ModPage() {
         <div className="modedit-stage">
           <canvas ref={canvas} aria-label={t("The buildings and props of the mod in 3D")} />
           {loading && <p className="loading modplan-note">{t("Reading the buildings…")}</p>}
-          <p className="modedit-keys hint">{t("Drag a building or a prop to move it. Drag the ground to turn the view, right-drag to pan and scroll to zoom. Hold Alt while you drag to move without snapping.")}</p>
+          <p className="modedit-keys hint">{t("Drag a building or a prop to move it. Drag the ground, or right-drag anywhere, to turn the view, middle-drag to pan and scroll to zoom. Hold Alt while you drag to move without snapping.")}</p>
         </div>
       </main>
     </EditorShell>

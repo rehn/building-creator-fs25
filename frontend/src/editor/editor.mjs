@@ -51,7 +51,7 @@ const MARKUP = `<div class="hx-editor" data-tab="building">
   <section class="hx-stage" id="stage" aria-label="3D preview">
     <canvas id="view"></canvas>
     <div class="readout" id="readout"></div>
-    <div class="orbit-hint" id="orbitHint">Drag to orbit · right-drag or Shift+drag to move · scroll to zoom · double-click to look from there</div>
+    <div class="orbit-hint" id="orbitHint">Drag or right-drag to orbit · middle-drag to move · scroll to zoom · double-click to look from there</div>
     <button type="button" class="hx-walk" id="walkBtn" title="See the building as a person walking round and in it">Walk around</button>
     <button type="button" class="hx-walk hx-walk2" id="roofBtn" aria-pressed="false" title="Hide the roof to see into the building, and show it again">Hide roof</button>
     <button type="button" class="hx-walk hx-walk3" id="lodBtn" aria-pressed="false" hidden title="Switch between the detailed model and the simple one the game shows from far away (set the distance under Game > Shop and mod)">Detail: close up</button>
@@ -702,7 +702,7 @@ function updateCam() {
 }
 function setupOrbit() {
   const ptrs = new Map(); let pinch = 0, downAt = null;
-  // moving the view: right button, middle button or Shift (and two fingers on a touch screen) pan the point the view turns round, so you can put it inside the building
+  // moving the view (as the modeller): the middle button (and two fingers on a touch screen) pans the point the view turns round, so you can put it inside the building; the right button turns the view like a left drag
   const panIds = new Set();
   canvas.addEventListener("contextmenu", e => e.preventDefault());
   const panView = (dx, dy) => {
@@ -723,7 +723,8 @@ function setupOrbit() {
   const zoomPlan = k => { ortho.zoom = Math.min(8, Math.max(0.3, ortho.zoom * k)); ortho.updateProjectionMatrix(); needs = true; };
   canvas.addEventListener("pointerdown", e => {
     canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = ptrs.size === 1 ? [e.clientX, e.clientY] : null;
-    if (e.button === 1 || e.button === 2 || e.shiftKey) { panIds.add(e.pointerId); downAt = null; } else panIds.delete(e.pointerId);
+    if (e.button === 1) { panIds.add(e.pointerId); downAt = null; } else panIds.delete(e.pointerId);
+    if (e.button === 2) downAt = null;   // (a right press only turns the view: it picks nothing)
     // The plan view: pressing on a decoration picks it up.
     if (ob.on && ptrs.size === 1) {
       const q = groundPoint(e), dh = q ? decorAt(q) : null;

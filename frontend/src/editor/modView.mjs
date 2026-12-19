@@ -1,6 +1,6 @@
 // The mod's 3D plan (docs/PLAN_MOD.md): the buildings and props of a mod, and the mod's game objects, on a ground, to look at and to move. Drag a building or prop to move it on the
 // ground (it snaps to the grid and to the edges of the others), drag a game object the same way (on the grid), Alt held switches snapping off, drag the ground to turn the view,
-// right-drag or Shift+drag to pan, scroll to zoom. three.js only; what to draw and how to snap come from modPlan.mjs, and the page keeps the posts and the objects (this view only draws them).
+// right-drag to turn from anywhere, middle-drag to pan, scroll to zoom (the same as the modeller). three.js only; what to draw and how to snap come from modPlan.mjs, and the page keeps the posts and the objects (this view only draws them).
 import * as THREE from "three";
 import { snapPost, snapFencePost, feetOf, stretchCuts, mapKey, hidesWithRoof } from "./modPlan.mjs";
 import { bunkerOf, triggersOf } from "./functions/manureheap.mjs";
@@ -320,12 +320,13 @@ export function createModView(canvas, {onSelect = () => {}, onMove = () => {}, o
   /** How full the manure heap is drawn (0 to 1 of its wall height; a preview, not saved). */
   function setHeapFill(v) { v = +v || 0; if (v === heapFill) return; heapFill = v; if (thingList.some(q => q.type === "heap" || q.type === "tank")) showObjects(thingList); }
 
-  // pointer: a press on a building or a game object selects it and drags it over the ground; a press on the ground turns the view; right button or Shift pans
+  // pointer: a press on a building or a game object selects it and drags it over the ground; a press on the ground turns the view; the right button turns it from anywhere, the middle button pans
   let drag = null;
   const others = id => [...objs.values()].filter(o => o.group.userData.postId !== id).map(o => o.post);
   const down = e => {
     canvas.setPointerCapture(e.pointerId);
-    if (e.button === 2 || e.shiftKey) { drag = {mode: "pan", x: e.clientX, y: e.clientY}; return; }
+    // (as the modeller: the right button turns the view from anywhere, the middle button slides it; the left one picks and moves, and on the ground turns the view)
+    if (e.button === 1 || e.button === 2) { e.preventDefault(); drag = {mode: e.button === 1 ? "pan" : "orbit", x: e.clientX, y: e.clientY, moved: 99}; return; }
     const hit = pickAt(e), at = groundAt(e);
     if (hit && hit.objectId !== undefined) {
       const ob = thingList.find(q => q.id === hit.objectId);
