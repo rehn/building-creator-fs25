@@ -1,4 +1,4 @@
-// A building from an OpenStreetMap footprint (PLAN_OSM.md, step 1). Pure: no DOM, no model.mjs, so the web server can use it too.
+// A building from an OpenStreetMap footprint (PLAN_OSM.md, step 1). Pure: no DOM, so the web server can use it too (model.mjs is used only to place the wings' windows and doors).
 //
 // osmToHouse({footprint, tags, id}, opts) -> {ok: true, kind, name, settings, placement, notes} | {ok: false, code, error}
 //   footprint  the outline [[x, y], ...] in metres in the map's own plane (x east, y north)
@@ -12,7 +12,9 @@
 // rectangle in it and each wing the largest rectangle in the strip outside one of its sides (the arms of an L, T or U). What is left over is
 // said in the notes.
 
-import { variety, seedOf } from "./osmVariety.mjs";
+import { variety, seedOf, rng } from "./osmVariety.mjs";
+import { sanitize, genRow, addOpening } from "./model.mjs";
+import { liveWings, wingWallKey } from "./layout.mjs";
 
 const CELL = 0.25;         // grid cell, m
 const SNAP = 0.3;          // an edge this close to a corner of the footprint is moved to it
@@ -162,6 +164,29 @@ function shape(pts, theta, maxWings) {
   return { g, main, wings, uncovered: total ? left / total : 0 };
 }
 
+/**
+ * The window list with openings on the wings too (the app only seeds the house's own four walls): windows by each wall's length, the
+ * end wall of a wing with fewer, and a door on the side of about a third of them. Seeded, so a regenerated building looks the same.
+ */
+function wingOpenings(settings, seed) {
+  const r = rng(seed + ":wings"), p = sanitize(settings);
+  let list = p.windows;
+  for (const g of liveWings(p)) {
+    const keys = ["Left", "Right", "End"].map(s => wingWallKey(g.id, s)), count = list.length;
+    if (r() < 0.35) {
+      const side = r() < 0.5 ? keys : [keys[1], keys[0], keys[2]];
+      for (const k of side) { const l = addOpening({ ...p, windows: list }, k, "door", 0, null); if (l) { list = l; break; } }
+    }
+    for (const k of keys) {
+      const L = g.frames[k].L, end = k === keys[2], n = Math.max(0, Math.min(4, Math.round(L / (end ? 3.2 + r() * 1.5 : 2.8 + r() * 1.7)) - (r() < 0.25 ? 1 : 0)));
+      for (let f = 0; f < g.floors; f++) list = genRow({ ...p, windows: list }, list, k, f, f === 0 && end ? Math.max(1, n) : n);
+    }
+    // a wing always shows a window
+    if (!list.slice(count).some(w => w.type === "window")) for (const k of [keys[2], keys[0], keys[1]]) { const l = addOpening({ ...p, windows: list }, k, "window", 0, null); if (l) { list = l; break; } }
+  }
+  return list;
+}
+
 // ---- the answer ----
 function fail(code, error) { return { ok: false, code, error }; }
 
@@ -191,17 +216,23 @@ export function osmToHouse({ footprint, tags = {}, id } = {}, opts = {}) {
   if (roofType === "hip" && s.wings.length) { roofType = "gable"; notes.push("A hipped roof can't take wings on its short sides: a gable roof is used."); }
   if (roofType) settings.roofType = roofType;
 
-  let levels = num(t["building:levels"]);
+  const seed = id ? "osm:" + id : seedOf(footprint);
+  let levels = num(t["building:levels"]), guessedHalf = false;
   if (!(levels >= 1)) {
     const h = num(t.height);
     if (h > 0) levels = Math.max(1, Math.round(h / 3));
-    else if (kind === "house") { levels = area(pts) < 60 ? 1 : 2; notes.push(`No building:levels or height: ${levels} floor${levels > 1 ? "s" : ""} guessed from the size.`); }
+    else if (kind === "house") {
+      // most houses on a map are one floor or one and a half (a half floor in the roof); two floors are the exception
+      const r = rng(seed + ":floors")(), small = area(pts) < 60, t = small ? [0.85, 0.15, 0] : [0.55, 0.35, 0.1];
+      if (r >= t[0] + t[1]) levels = 2; else { levels = 1; guessedHalf = r >= t[0]; }
+      notes.push(`No building:levels or height: floors guessed from the size (${levels === 2 ? "2" : guessedHalf ? "1½" : "1"}).`);
+    }
     else levels = 1;
   }
   levels = Math.round(levels);
   if (levels > 3) { notes.push(`${levels} floors in the tags, the app has at most 3.`); levels = 3; }
   settings.floors = levels;
-  if (kind === "house" && num(t["roof:levels"]) >= 1 && roofType !== "flat") settings.halfStorey = true;
+  if (kind === "house" && (num(t["roof:levels"]) >= 1 || guessedHalf) && roofType !== "flat") settings.halfStorey = true;
 
   const angle = num(t["roof:angle"]), rh = num(t["roof:height"]);
   if (angle > 0) { settings.roofPitch = Math.min(60, Math.max(5, Math.round(angle))); if (settings.roofPitch !== Math.round(angle)) notes.push(`Roof angle ${angle}° fitted to ${settings.roofPitch}°.`); }
@@ -221,15 +252,16 @@ export function osmToHouse({ footprint, tags = {}, id } = {}, opts = {}) {
       // the position is the middle's share of the wall's length, counted from the wall's left end seen from outside
       const pos = { right: (c - main.b0) / (main.b1 - main.b0), left: (main.b1 - c) / (main.b1 - main.b0), top: (main.a1 - c) / (main.a1 - main.a0), bottom: (c - main.a0) / (main.a1 - main.a0) }[w.side];
       const wing = { wall: { right: "right", left: "left", top: "back", bottom: "front" }[w.side], pos: clean(Math.min(1, Math.max(0, pos))), width: clean(width), depth: clean(round(w.depth, 0.1)) };
-      if (width * w.depth < 15 && levels > 1) wing.floors = 1;
+      if (width * w.depth < 15 && (levels > 1 || settings.halfStorey)) wing.floors = 1;
       return wing;
     });
   }
   // ---- variety: door, windows and colours the tags leave open (opts.variety: false for the app's plain defaults) ----
   if (opts.variety !== false) {
-    const v = variety({ seed: id ? "osm:" + id : seedOf(footprint), kind, width: W, depth: D, floors: levels, roofType: settings.roofType || "gable", wingWalls: (settings.wings || []).map(w => w.wall), have: settings });
+    const v = variety({ seed, kind, width: W, depth: D, floors: levels, roofType: settings.roofType || "gable", wingWalls: (settings.wings || []).map(w => w.wall), have: settings });
     Object.assign(settings, v.settings);
     notes.push(...v.notes);
+    if (kind === "house" && settings.wings) settings.windows = wingOpenings(settings, seed);
   }
   if (s.uncovered > SAY_UNCOVERED) notes.push(`${Math.round(s.uncovered * 100)}% of the footprint is not covered: ${maxWings ? "parts too narrow or too small to be wings are left out" : "this kind of building is made as one rectangle"}.`);
 

@@ -193,3 +193,43 @@ test("osmToHouse: a main part over 60 x 50 m is refused as too_large, not clampe
   assert.equal(osmToHouse({ footprint: [[0, 0], [58, 0], [58, 52], [0, 52]], tags: {} }).code, "too_large");
   assert.equal(osmToHouse({ footprint: [[0, 0], [60, 0], [60, 50], [0, 50]], tags: {} }).ok, true);
 });
+
+// ---- quality: floors guessed without tags, and the openings of wings ----
+const ids = n => Array.from({ length: n }, (_, i) => String(1000 + i));
+const BIG = [[0, 0], [14, 0], [14, 9], [0, 9]];
+
+test("a house without floor tags is mostly one floor or one and a half, two floors are the exception", () => {
+  const out = ids(200).map(id => osmToHouse({ footprint: BIG, tags: { building: "house" }, id }).settings);
+  const one = out.filter(s => s.floors === 1 && !s.halfStorey).length, half = out.filter(s => s.floors === 1 && s.halfStorey).length, two = out.filter(s => s.floors === 2 && !s.halfStorey).length;
+  assert.equal(one + half + two, out.length, "only 1, 1.5 and 2 floors are guessed");
+  assert.ok(one > 60 && half > 40, `one ${one}, one and a half ${half}`);
+  assert.ok(two < out.length * 0.2, `two floors ${two}`);
+  assert.ok(osmToHouse({ footprint: BIG, tags: {}, id: "1000" }).notes.some(n => /1½|one and a half|floor/i.test(n)));
+});
+
+test("floors from the tags are not touched by the guess", () => {
+  for (const id of ids(30)) {
+    const s = osmToHouse({ footprint: BIG, tags: { "building:levels": "2" }, id }).settings;
+    assert.equal(s.floors, 2); assert.ok(!s.halfStorey);
+  }
+});
+
+test("every wing has windows, and some wings have a door of their own", () => {
+  let doors = 0, wings = 0;
+  for (const id of ids(60)) for (const fp of [L, T, U]) {
+    const r = osmToHouse({ footprint: fp, tags: { building: "house" }, id });
+    const p = sanitize(r.settings);
+    for (const g of wingsOf(p)) {
+      wings++;
+      const mine = p.windows.filter(w => new RegExp(`^w${g.id}(End|Left|Right)$`).test(w.wall));
+      assert.ok(mine.some(w => w.type === "window"), `wing ${g.id} of ${id} has no window`);
+      if (mine.some(w => w.type === "door")) doors++;
+    }
+  }
+  assert.ok(wings > 0 && doors > wings * 0.15 && doors < wings * 0.8, `${doors} doors on ${wings} wings`);
+});
+
+test("a wing's openings are the same every time for the same id", () => {
+  const a = osmToHouse({ footprint: L, tags: {}, id: "77" }).settings.windows, b = osmToHouse({ footprint: L, tags: {}, id: "77" }).settings.windows;
+  assert.deepEqual(a, b);
+});
