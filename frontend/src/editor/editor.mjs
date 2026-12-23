@@ -452,7 +452,7 @@ function syncOutputs() {
   // the walls' zones: board settings apply when either zone has boards
   const clads = [p.wallCladding, ...(p.innerCladding === "same" || p.innerCladding === "sameLow" ? [] : [p.innerCladding]), ...(zonesUsed() || p.innerCladding === "sameLow" ? [p.lowerCladding] : [])];
   off("innerColor", p.innerCladding === "same" || p.innerCladding === "sameLow");
-  off("panelSpacing", clads.every(c => c === "plaster"));
+  off("panelSpacing", clads.every(c => c === "plaster" || c === "brick"));
   off("battenWidth", !clads.includes("lockpanel"));
   off("splitHeight", p.wallSplit !== "height");
   { const low = zonesUsed() || p.innerCladding === "sameLow"; off("lowerCladding", !low); off("lowerColor", !low); }

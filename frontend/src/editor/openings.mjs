@@ -3,7 +3,7 @@
 // (model.mjs) hands in a kit:
 //   kit.box(mat, s0, s1, t0, t1, d0, d1)   a box
 //   kit.slab(mat, [[s, t] ...], d0, d1)    a convex shape in the wall's plane, d0..d1 thick
-// mat: "door" (door colour), "trim" (trim colour), "glass", "iron" (dark ironwork: hinges, handles, rails), "gutter" (the gutters' zinc: the low steel gate).
+// mat: "door" (door colour), "trim" (trim colour), "walls" (the wall's own material: what fills the corners over an arch), "glass", "iron" (dark ironwork: hinges, handles, rails), "gutter" (the gutters' zinc: the low steel gate).
 // Faces that would lie in one plane and overlap are kept a few mm apart: they flicker in the game.
 
 export const WINDOW_STYLES = [
@@ -12,6 +12,8 @@ export const WINDOW_STYLES = [
   {id: "stall", name: "Stable window (stallfönster)"},
   {id: "single", name: "One pane"},
   {id: "hatch", name: "Boarded hatch (lucka)"},
+  {id: "arch", name: "Round arch, one pane (rundbåge)"},
+  {id: "archsprojs", name: "Round arch, small panes"},
 ];
 export const DOOR_STYLES = [
   {id: "plain", name: "Plain"},
@@ -49,6 +51,20 @@ export const isPair = width => width > DOUBLE_DOOR_FROM;
 export const styleOf = (p, o) => o.style && o.style !== "default" ? o.style : o.type === "door" ? p.doorStyle : p.winStyle;
 
 /* ---------- Windows ---------- */
+/** The round-arched styles: the opening is a rectangle in the wall, its top corners filled with wall (drawSash), the pane and the frame follow the arch. */
+export const isArch = style => style === "arch" || style === "archsprojs";
+const archShape = o => { const w = o.s1 - o.s0, h = o.t1 - o.t0, rise = Math.min(w / 2, h / 2); return {c: (o.s0 + o.s1) / 2, a: w / 2, rise, ts: o.t1 - rise}; };
+/** The points of the arch of opening o (n segments), from the left springing over the top to the right one: a half circle, or a half ellipse in a low opening (never more than half the opening high). grow: widens it all round. */
+export function archOutline(o, n = 12, grow = 0) {
+  const {c, a, rise, ts} = archShape(o);
+  return Array.from({length: n + 1}, (_, i) => { const th = Math.PI * i / n; return [c - (a + grow) * Math.cos(th), ts + (rise + grow) * Math.sin(th)]; });
+}
+/** The frame of an arched window: the two jambs up to the springing and a ring of trim round the arch, fr wide, out deep (d 0..out). b0: the bottom of the jambs. */
+export function drawArchFrame(kit, o, fr, out, b0) {
+  const {ts} = archShape(o), inner = archOutline(o, 12), outer = archOutline(o, 12, fr);
+  kit.box("trim", o.s0 - fr, o.s0, b0, ts, 0, out); kit.box("trim", o.s1, o.s1 + fr, b0, ts, 0, out);
+  for (let i = 0; i < inner.length - 1; i++) kit.slab("trim", [inner[i], inner[i + 1], outer[i + 1], outer[i]], 0, out);
+}
 /**
  * The sash of a window in opening o {s0, s1, t0, t1}: its bars, at the back of the reveal (r deep);
  * k scales the bars for small windows. Returns {glass}: whether the opening is glazed.
@@ -94,6 +110,24 @@ export function drawSash(kit, style, o, {k = 1, r = 0.15} = {}) {
     braceSlab(kit, o.s0 + 0.06, o.t0 + g + rh, o.s1 - 0.06, o.t1 - g - rh, Math.min(0.08, w * 0.12), f, f + 0.018);
     for (const t of [o.t0 + g + rh / 2, o.t1 - g - rh / 2]) kit.box("iron", o.s0 + g, o.s0 + g + w * 0.35, t - 0.02, t + 0.02, f + 0.022, f + 0.027, "d0");
     return {glass: false};
+  }
+  if (isArch(style)) {
+    // the corners over the arch, as wall (a fan of triangles from each corner to the arc), as deep as the reveal
+    const pts = archOutline(o, 8), m = pts.length >> 1, top = o.t1;
+    for (let i = 0; i < m; i++) {
+      kit.slab("walls", [[o.s0, top], pts[i], pts[i + 1]], D, 0);
+      kit.slab("walls", [[o.s1, top], pts[m + i + 1], pts[m + i]], D, 0);
+    }
+    if (style === "archsprojs") {
+      // two sashes: a middle bar, cross bars up to the springing, ribs fanning over the arch, a border along it
+      const {c, a, rise, ts} = archShape(o), rows = Math.max(2, Math.round((ts - o.t0) / 0.5)), bw = 0.016 * k;
+      kit.box("trim", c - 0.026 * k, c + 0.026 * k, o.t0, o.t1 - 0.02, D, D + 0.04);   // (the middle bar stops short of the apex, where the corners' faces meet)
+      for (let j = 1; j <= rows; j++) hbar(j === rows ? ts - bw : o.t0 + (ts - o.t0) * j / rows, bw);   // (the top one just under the springing: at it the bar would lie on the corners' back faces)
+      [Math.PI / 3, Math.PI * 2 / 3].forEach((th, i) => braceSlab(kit, c, ts, c - a * Math.cos(th), ts + rise * Math.sin(th), 2 * bw, D + 0.008 + 0.003 * i, D + 0.03 + 0.003 * i));   // (two ribs that start in one point: at different depths, else they share a plane there)
+      const ring = archOutline(o, 8), inner = archOutline({s0: o.s0 + 0.03, s1: o.s1 - 0.03, t0: o.t0, t1: o.t1 - 0.03}, 8);
+      for (let i = 0; i < ring.length - 1; i++) kit.slab("trim", [inner[i], inner[i + 1], ring[i + 1], ring[i]], D + 0.002, D + 0.045);
+    }
+    return {glass: true};
   }
   // casement: two casements side by side from 75 cm wide, a cross bar over 1 m high
   const bw = 0.03 * k;

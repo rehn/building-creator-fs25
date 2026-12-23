@@ -111,7 +111,7 @@ test("floors, roof and looks come from the tags", () => {
   assert.equal(osmToHouse({ footprint: RECT, tags: { "roof:shape": "flat" } }).settings.roofType, "flat");
   assert.equal(osmToHouse({ footprint: RECT, tags: { "roof:shape": "gabled" } }).settings.roofType, "gable");
   assert.equal(osmToHouse({ footprint: RECT, tags: { "roof:material": "metal_sheet" } }).settings.roofMaterial, "seamed");
-  assert.equal(osmToHouse({ footprint: RECT, tags: { "building:material": "brick" } }).settings.wallCladding, "plaster");
+  assert.equal(osmToHouse({ footprint: RECT, tags: { "building:material": "brick" } }).settings.wallCladding, "brick");
 });
 
 test("too many floors, a pitch out of range and roofs the app lacks are fitted and said", () => {

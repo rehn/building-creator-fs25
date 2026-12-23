@@ -11,7 +11,7 @@ function recorder() {
   };
   return {kit, parts};
 }
-const MATS = ["door", "doorSheet", "trim", "glass", "iron", "gutter"];
+const MATS = ["door", "doorSheet", "trim", "glass", "iron", "gutter", "walls"];
 
 test("styles: every style has an id and a name, ids are unique", () => {
   for (const list of [WINDOW_STYLES, DOOR_STYLES]) {

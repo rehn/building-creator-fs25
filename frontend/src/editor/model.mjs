@@ -15,7 +15,7 @@ import { agedColor } from "./age.mjs";
 import { cleanObjects, objectOf, boxOf, objectInfo } from "./objects.mjs";
 import { cleanDecor, decorRects } from "./decor.mjs";
 import { WALLPAPERS } from "./kinds/innerwall.mjs";
-import { WINDOW_STYLES, DOOR_STYLES, WINDOW_STYLE_IDS, DOOR_STYLE_IDS, DOUBLE_DOOR_FROM, HATCH_SIZE, isPair, styleOf, drawSash, drawLeaf } from "./openings.mjs";
+import { WINDOW_STYLES, DOOR_STYLES, WINDOW_STYLE_IDS, DOOR_STYLE_IDS, DOUBLE_DOOR_FROM, HATCH_SIZE, isPair, styleOf, drawSash, drawLeaf, isArch, archOutline, drawArchFrame } from "./openings.mjs";
 export { WINDOW_STYLES, DOOR_STYLES, DOUBLE_DOOR_FROM, HATCH_SIZE } from "./openings.mjs";
 export { boxMesh } from "./i3d.mjs";
 export { KINDS, KIND, kindOf, groupByKind, CATEGORIES } from "./kinds/index.mjs";
@@ -77,7 +77,7 @@ const pickRoom = v => ROOM_TYPES.includes(v) ? v : "auto";
 const pickCurtain = v => CURTAIN_STYLES.includes(v) ? v : "default";
 const pickColor = v => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : "default";
 /** What the walls can be clad in: [id, name]. */
-const CLADDING = [["lockpanel","Board and batten (lockpanel)"],["horizontal","Horizontal boards"],["vertical","Vertical boards (stående plank)"],["plaster","Plaster"],["corrugated","Corrugated sheet metal (korrugerad plåt)"],["log","Log wall (timmer)"]];
+const CLADDING = [["lockpanel","Board and batten (lockpanel)"],["horizontal","Horizontal boards"],["vertical","Vertical boards (stående plank)"],["plaster","Plaster"],["brick","Brick (tegel)"],["corrugated","Corrugated sheet metal (korrugerad plåt)"],["log","Log wall (timmer)"]];
 /** The editor's tabs, one for each thing you do: [id, name]. Every section is in one of them (its tab). */
 // (the game's settings are the mod's: sections of the tab "game" are read by the mod's frame, and no building shows them)
 // (the id "building" is kept for the first tab, which is called Structure: it is what the editor remembers and what the tests click)
@@ -114,7 +114,7 @@ const SHARED_SECTIONS = [
   {title:"Windows", tab:"openings", custom:"windows", hint:"The style and size new windows get. The windows and doors themselves are in the Structure tab: choose one there (or tap it in the preview) to move it, resize it or give a door a porch.", fields:[
     {k:"winStyle", label:"Style", type:"select", options:WINDOW_STYLES.map(s => [s.id, s.name])},
     {k:"winW", label:"Width", min:0.4, max:2.5, step:0.05, unit:" m"},
-    {k:"winH", label:"Height", min:0.4, max:2.2, step:0.05, unit:" m"},
+    {k:"winH", label:"Height", min:0.4, max:3.6, step:0.05, unit:" m"},
     {k:"sill", label:"Sill height", min:0.2, max:6, step:0.05, unit:" m"}]},
   {title:"Doors", tab:"openings", hint:"The style of every door. The doors themselves are in the Structure tab: choose one there (or tap it in the preview) to move it, change its size or give it a porch or canopy.", fields:[
     {k:"doorStyle", label:"Style", type:"select", options:DOOR_STYLES.filter(s => s.id !== "henhatch").map(s => [s.id, s.name])}]},
@@ -760,7 +760,7 @@ function cleanWindows(arr) {
       : cleanPorch("none");
     return {
       id: i + 1, wall: w.wall, floor: Math.round(clampN(w.floor, 0, 2, 0)), pos: clampN(w.pos, 0, 1, 0.5),
-      w: hatch ? HATCH_SIZE.w : clampN(w.w, 0.3, door ? 20 : 3, 1), h: hatch ? HATCH_SIZE.h : clampN(w.h, 0.3, door ? 12 : 2.4, 1.25), sill: hatch ? 0 : clampN(w.sill, 0, 6, 0.85),
+      w: hatch ? HATCH_SIZE.w : clampN(w.w, 0.3, door ? 20 : 3, 1), h: hatch ? HATCH_SIZE.h : clampN(w.h, 0.3, door ? 12 : 4, 1.25), sill: hatch ? 0 : clampN(w.sill, 0, 6, 0.85),
       ...k, ...porch, ...(door ? {ramp: !!w.ramp, opens: hatch ? false : w.opens !== false, swing: w.swing === "in" ? "in" : "out", hinge: w.hinge === "right" ? "right" : "left"} : {}),
       room: pickRoom(w.room), curtain: pickCurtain(w.curtain), curtainColor: pickColor(w.curtainColor)
     };
@@ -1542,7 +1542,7 @@ const rangesSince = before => {
  * What the window and door styles (openings.mjs) draw with, in the coordinates of a wall frame w {o, u, n}: s along it,
  * t up, d across (towards n); skip: "d0" or "d1", the face to leave out (it lies on another surface, where it would only flicker).
  */
-function openingKit(w) {
+function openingKit(w, splitOf = null) {
   return {box: (mat, s0, s1, t0, t1, d0, d1, skip) => {
       const P = (a, b, c) => WP(w, lerp(s0, s1, a), lerp(t0, t1, b), lerp(d0, d1, c));
       for (const a of [0, 1]) poly(mat, [P(a,0,0), P(a,1,0), P(a,1,1), P(a,0,1)], a ? w.u : neg(w.u));
@@ -1550,6 +1550,8 @@ function openingKit(w) {
       for (const c of [0, 1]) if (skip !== (c ? "d1" : "d0")) poly(mat, [P(0,0,c), P(1,0,c), P(1,1,c), P(0,1,c)], c ? w.n : neg(w.n));
     },
     slab: (mat, pts, d0, d1, skip) => {
+      // (what fills a wall's corners follows the wall: the lower material below its split)
+      if (mat === "walls" && splitOf) { const at = splitOf(pts.reduce((a, q) => a + q[0], 0) / pts.length); if (at && pts.reduce((a, q) => a + q[1], 0) / pts.length < at) mat = "wallsLow"; }
       const f0 = pts.map(([s, t]) => WP(w, s, t, d0)), f1 = pts.map(([s, t]) => WP(w, s, t, d1));
       if (skip !== "d0") poly(mat, f0, neg(w.n));
       if (skip !== "d1") poly(mat, f1, w.n);
@@ -1802,7 +1804,7 @@ function buildWall(w, ops, H, gableRise, F, {topAt = () => H, dormer = null, inn
   const r = 0.15, out = 0.04;
   // what the window and door styles (openings.mjs) draw with, in this wall's coordinates; skip: "d0" or
   // "d1", the face to leave out (it lies on another surface, where it would only flicker)
-  const kit = openingKit(w);
+  const kit = openingKit(w, splitOf);
   ops.forEach(o => {
     const isDoor = o.kind === "door", isWin = o.kind === "window";
     // Frame width: 8 cm, slimmer on a small window (down to 4.5 cm), so the frame doesn't swamp it.
@@ -1821,15 +1823,18 @@ function buildWall(w, ops, H, gableRise, F, {topAt = () => H, dormer = null, inn
       // The sash in the window's style; the glass sits 12 mm in front of the back of its bars (in the
       // same plane they flicker), seen from both sides in a walk-in building.
       o.glass = drawSash(kit, o.style, o, {k, r}).glass;
-      const dg = -r + 0.012, pane = [WP(w,o.s0,o.t0,dg), WP(w,o.s1,o.t0,dg), WP(w,o.s1,o.t1,dg), WP(w,o.s0,o.t1,dg)];
+      const dg = -r + 0.012, pane = isArch(o.style) ? [WP(w,o.s0,o.t0,dg), WP(w,o.s1,o.t0,dg), ...archOutline(o, 8).reverse().map(([s, t]) => WP(w,s,t,dg))] : [WP(w,o.s0,o.t0,dg), WP(w,o.s1,o.t0,dg), WP(w,o.s1,o.t1,dg), WP(w,o.s0,o.t1,dg)];
       if (o.glass) { poly("glass", pane, w.n); if (inner) poly("glass", pane, neg(w.n)); }
     }
     // The frame and sill start at the wall's face: inside the wall they would share planes with the
     // linings and flicker.
     const b0 = isDoor ? o.t0 : o.t0 - fr;
-    wbox("trim", w, o.s0 - fr, o.s0, b0, o.t1 + fr, 0, out);
-    wbox("trim", w, o.s1, o.s1 + fr, b0, o.t1 + fr, 0, out);
-    wbox("trim", w, o.s0, o.s1, o.t1, o.t1 + fr, 0, out);
+    if (isWin && isArch(o.style)) drawArchFrame(kit, o, fr, out, b0);
+    else {
+      wbox("trim", w, o.s0 - fr, o.s0, b0, o.t1 + fr, 0, out);
+      wbox("trim", w, o.s1, o.s1 + fr, b0, o.t1 + fr, 0, out);
+      wbox("trim", w, o.s0, o.s1, o.t1, o.t1 + fr, 0, out);
+    }
     if (isDoor) {
       // (a door in a divider is inside the building: no ramp or doorstep)
       if (isSplitWall(key)) { /* nothing */ }

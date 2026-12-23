@@ -41,7 +41,7 @@ function color(v) {
 }
 const ROOF_SHAPES = { gabled: "gable", gable: "gable", hipped: "hip", hip: "hip", "half-hipped": "hip", pyramidal: "hip", flat: "flat" };
 const ROOF_MATERIALS = { tiles: "tiles", roof_tiles: "tiles", concrete: "tiles", clay: "tiles", metal: "seamed", metal_sheet: "seamed", copper: "seamed", zinc: "seamed", steel: "seamed", tin: "seamed", corrugated_iron: "corrugated", corrugated: "corrugated" };
-const WALL_MATERIALS = { wood: "lockpanel", timber: "lockpanel", wood_frame: "lockpanel", brick: "plaster", stone: "plaster", concrete: "plaster", plaster: "plaster", stucco: "plaster", cement_block: "plaster", metal: "corrugated", steel: "corrugated" };
+const WALL_MATERIALS = { wood: "lockpanel", timber: "lockpanel", wood_frame: "lockpanel", brick: "brick", stone: "plaster", concrete: "plaster", plaster: "plaster", stucco: "plaster", cement_block: "plaster", metal: "corrugated", steel: "corrugated" };
 
 // ---- geometry ----
 /** The outline as a list of distinct points (the closing point and repeats dropped), or null if it isn't one. */
