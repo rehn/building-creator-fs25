@@ -2612,8 +2612,8 @@ function rebuild(fit) {
     drawItems(geo.refs);
     if (walk.on) walkRebuilt();
     else if (!ins.on) {
-      view.target = [0, dims.ridgeY * 0.45, 0];
-      if (fit) view.r = Math.max(dims.W, dims.D, dims.ridgeY) * 2.3 + 6;
+      // (only a new building is framed: every other rebuild, a slider moved, keeps the zoom and the point you moved the view to)
+      if (fit) { view.target = [0, dims.ridgeY * 0.45, 0]; view.r = Math.max(dims.W, dims.D, dims.ridgeY) * 2.3 + 6; }
       updateCam();
       updateHighlight();
       updatePlacesMarker();
