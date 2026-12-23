@@ -249,7 +249,7 @@ Answer, `200`, in the order you sent them (a building that could not be made has
       "kind": "house",
       "version": 1,
       "placement": { "x": 1210.5, "y": 880.7, "angle": 0, "width": 12, "depth": 7 },
-      "notes": ["No building:levels or height: 2 floors guessed from the size."],
+      "notes": ["No building:levels or height: floors guessed from the size (1½)."],
       "gameMod": "/api/v1/buildings/0e7c3f5a.../game-mod.zip",
       "i3d": "/api/v1/buildings/0e7c3f5a.../model.i3d"
     },
