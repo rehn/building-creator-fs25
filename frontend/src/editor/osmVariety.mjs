@@ -33,6 +33,7 @@ const TRIMS = [["#F2EFE8", 62], ["#EADFC0", 16], ["#D8D4C8", 10], ["#2B2D2F", 6]
 const DOORS = [["#3E5A4A", 14], ["#8E2A1E", 12], ["#4A3322", 12], ["#2F4A6B", 11], ["#2B2D2F", 9], ["#F2EFE8", 9], ["#C9A24A", 6], ["#8B5E3C", 10], ["#5A1E18", 6], ["#6F7B82", 6], ["#4F6B45", 5]];
 const ROOFS_TILES = [["#2B2D2F", 40], ["#44484B", 14], ["#8A3B2C", 30], ["#5B4636", 10], ["#6E2F25", 6]];
 const ROOFS_METAL = [["#2B2D2F", 35], ["#44484B", 18], ["#8E2A1E", 20], ["#3F5A48", 8], ["#8A8D8F", 14], ["#5B4636", 5]];
+const BRICKS = [["#8A3B2C", 30], ["#9A4A32", 25], ["#7A3A2E", 15], ["#A85A3C", 15], ["#6E3A30", 8], ["#B5654A", 7]];
 const FOUNDATIONS = [["#6E6E6A", 50], ["#8A8D8F", 20], ["#5A5A57", 15], ["#9A8E7E", 15]];
 
 export function variety({ seed, kind = "house", width = 10, depth = 7, floors = 1, roofType = "gable", wingWalls = [], have = {} } = {}) {
@@ -48,7 +49,7 @@ export function variety({ seed, kind = "house", width = 10, depth = 7, floors = 
 
   // ---- walls, roof and their colours ----
   set("wallCladding", house ? weighted([["lockpanel", 34], ["horizontal", 30], ["plaster", 22], ["vertical", 14]]) : weighted([["lockpanel", 30], ["vertical", 30], ["horizontal", 20], ["corrugated", 20]]));
-  set("wallColor", weighted(house ? WALLS : SHED_WALLS));
+  set("wallColor", weighted(get("wallCladding") === "brick" ? BRICKS : house ? WALLS : SHED_WALLS));
   const wallColor = String(get("wallColor")).toUpperCase();
   set("trimColor", wallColor === "#F2EFE8" || wallColor === "#EADFC0" ? weighted([["#F2EFE8", 60], ["#6B4A32", 20], ["#2B2D2F", 20]]) : weighted(TRIMS));
   set("roofMaterial", house ? weighted([["tiles", 62], ["seamed", 28], ["corrugated", 10]]) : weighted([["corrugated", 40], ["seamed", 30], ["tiles", 30]]));
