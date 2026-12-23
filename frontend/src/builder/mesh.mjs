@@ -140,3 +140,31 @@ export function meshEdges(m) {
   });
   return [...by.values()];
 }
+
+/**
+ * A profile turned round the y axis as a closed mesh: profile = [[radius, y] ...] from the bottom up (the first and last radius above 0), sides (3..48) round. Standing on its own y,
+ * centred in x and z, the side faces counter-clockwise from outside, the top face up, the bottom one down.
+ */
+export function latheMesh(profile, sides = 8) {
+  const n = Math.max(3, Math.min(48, Math.round(sides))), v = [], f = [];
+  for (const [r, y] of profile) for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n; v.push(r * Math.cos(a), y, -r * Math.sin(a)); }
+  const ring = k => Array.from({length: n}, (_, i) => k * n + i);
+  for (let k = 0; k < profile.length - 1; k++) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    f.push({id: f.length + 1, v: [k * n + j, (k + 1) * n + j, (k + 1) * n + i, k * n + i]});
+  }
+  f.push({id: f.length + 1, v: ring(profile.length - 1)});
+  f.push({id: f.length + 1, v: ring(0).reverse()});
+  return cleanMesh({v, f, next: f.length + 1});
+}
+
+/**
+ * A curved (ogee) tower hood, radius at the eaves and height: the eaves flare out a little, the belly keeps its width, falls fast over the middle and runs out in a slim neck
+ * (a smoothstep between the radius and a tenth of it), the top flat for a lantern to stand on. sides: 4..48 (a church tower: 8).
+ */
+export function hoodMesh({radius = 3, height = 4, sides = 8} = {}) {
+  const R = Math.max(0.2, radius), H = Math.max(0.3, height), steps = 12, top = R * 0.12, base = 0.06 * H;
+  const profile = [[R * 1.08, 0], [R, base]];
+  for (let i = 1; i <= steps; i++) { const t = i / steps, s = t * t * (3 - 2 * t); profile.push([R + (top - R) * s, base + (H - base) * t]); }
+  return latheMesh(profile, Math.max(4, sides));
+}

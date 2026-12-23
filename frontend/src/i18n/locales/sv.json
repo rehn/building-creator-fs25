@@ -543,6 +543,8 @@
   "That isn’t a project file: it isn’t JSON.": "Det är ingen projektfil: filen är inte JSON.",
   "That isn’t a project file from the modeller.": "Det är ingen projektfil från modelleraren.",
   "Brick (tegel)": "Tegel",
+  "Tower hood": "Tornhuv",
+  "A curved (ogee) hood for a tower: an eight-sided mesh, 3 m wide at the eaves and 4 m high. Scale it to the tower, or edit it like any mesh": "En svängd tornhuv (välvd): ett åttasidigt mesh, 3 m i radie vid takfoten och 4 m högt. Skala den efter tornet eller redigera den som vilket mesh som helst",
   "Round arch, one pane (rundbåge)": "Rundbåge, en ruta",
   "Round arch, small panes": "Rundbåge, spröjsad",
   "Round-arched door, boards (rundbåge)": "Rundbågig dörr, brädor",

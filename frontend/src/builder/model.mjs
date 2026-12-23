@@ -3,7 +3,7 @@
 // Pure, no DOM. It imports the i3d writer only, never the house editor (editor.mjs, model.mjs): the two views share the export code, not each other.
 import { I3dDoc, tg, shape, boxMesh, v3 } from "../editor/i3d.mjs";
 import { scaleAlong, scaleVertices } from "./meshEdit.mjs";
-import { planeMesh, cleanMesh, meshGeometry, meshFaceIds, meshBounds, meshFromGeometry, planarUv } from "./mesh.mjs";
+import { planeMesh, hoodMesh, cleanMesh, meshGeometry, meshFaceIds, meshBounds, meshFromGeometry, planarUv } from "./mesh.mjs";
 
 export const FORMAT = "fs25-builder", VERSION = 1, MAX_PARTS = 200, MAX_MATERIALS = 32, MAX_GROUPS = 64;
 export const SHAPES = ["box", "cylinder", "cone", "sphere", "pipe", "bend", "mesh"];
@@ -562,8 +562,13 @@ export function addPlane(model, {w = 1, d = 1, ...extra} = {}) {
   const m = sanitize(model);
   return addPart(m, {x: m.parts.length * 0.6, ...extra, shape: "mesh", mesh: planeMesh([w, d]), name: nextName(m.parts, "plane")});
 }
+/** A curved tower hood as a mesh part (hood01 ...): radius at the eaves, height and sides round, its foot on the ground like every mesh part. */
+export function addHood(model, {radius = 3, height = 4, sides = 8, ...extra} = {}) {
+  const m = sanitize(model);
+  return addPart(m, {x: m.parts.length * 0.6, ...extra, shape: "mesh", mesh: hoodMesh({radius, height, sides}), name: nextName(m.parts, "hood")});
+}
 /** What a new part of a shape is called: cube01, cube02 ... (the lowest number no part has) */
-const BASE_NAME = {plane: "plane", mesh: "mesh", box: "cube", cylinder: "cylinder", cone: "cone", sphere: "sphere", pipe: "tube", bend: "bend"};
+const BASE_NAME = {plane: "plane", hood: "hood", mesh: "mesh", box: "cube", cylinder: "cylinder", cone: "cone", sphere: "sphere", pipe: "tube", bend: "bend"};
 export function nextName(parts, shape) {
   const base = BASE_NAME[shape] || shape, used = new Set(parts.map(p => p.name));
   let n = 1; while (used.has(base + String(n).padStart(2, "0"))) n++;
