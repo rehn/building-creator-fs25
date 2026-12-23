@@ -9,6 +9,7 @@ import { useUser } from "@/lib/useUser";
 import { EditorShell } from "@/components/EditorShell";
 import { exportI3dAtlas, atlasFiles, atlasDdsFiles, type TextureMaps } from "@/builder/atlas.mjs";
 import { makeItem } from "@/builder/item.mjs";
+import { projectFileText, readProjectFile } from "@/builder/projectFile.mjs";
 import { makePropPackage } from "@/editor/modExport.mjs";
 import { t } from "@/i18n/index.mjs";
 import { loadMaps } from "@/lib/textureMaps";
@@ -175,6 +176,26 @@ export default function BuilderPage() {
       setNote(e instanceof ApiError && e.code === "version_conflict" ? t("The prop was saved again meanwhile. Press Send to map app once more.") : e instanceof Error ? e.message : t("Couldn’t update the mod."));
     } finally { setBusy(false); }
   }
+  /** The project as a .json file (projectFile.mjs): what it is made of, to keep or to read into another project. */
+  function exportFile() {
+    if (!latest.current && !project) return;
+    setNote(""); setDone("");
+    const text = projectFileText(latest.current ?? project!.data), stem = (name || "prop").replace(/[^\w-]+/g, "_");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = `${stem}-prop.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  /** A project file read in: it replaces the parts, materials and groups of this project (Undo brings them back). */
+  async function importFile(file: File) {
+    setNote(""); setDone("");
+    const r = readProjectFile(await file.text());
+    if (!r.ok) { setNote(t(r.error === "toonew" ? "That file was made by a newer version of the modeller than this one." : r.error === "notjson" ? "That isn’t a project file: it isn’t JSON." : "That isn’t a project file from the modeller.")); return; }
+    handle.current?.replaceModel(r.model);
+    const extra = [r.leftOut ? t("Parts past the limit were left out: {n}.", { n: r.leftOut }) : "", r.textures.length ? t("It uses {n} textures of your own that are not in this account, so they show grey.", { n: r.textures.length }) : ""].filter(Boolean);
+    setDone([t("Project file loaded. Undo brings the old parts back."), ...extra].join(" "));
+  }
+  const fileInput = useRef<HTMLInputElement>(null);
   function keepMine() { version.current = conflictVersion.current; set("dirty"); flush(); }
 
   if (loadError || userError) {
@@ -198,10 +219,13 @@ export default function BuilderPage() {
       </>}
       file={[
         { label: t("Save as item"), onClick: saveItem, disabled: !project },
+        { label: t("Import project file"), onClick: () => fileInput.current?.click(), disabled: !project, title: t("Replaces the parts of this project with those of a project file made with Export project file. Undo brings the old parts back.") },
+        { label: t("Export project file"), onClick: exportFile, disabled: !project, title: t("Downloads the prop as a file, to keep or to read into another project.") },
         { label: t("Send to map app"), onClick: updateMod, disabled: !project || busy, title: t("Sends the prop as it is now to the server, for the map app and other programs. Nothing is downloaded.") },
       ]}
       primary={<button type="button" className="primary" disabled={!project} onClick={() => download()}>Download i3d + atlas</button>}
     >
+      <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) await importFile(f); }} />
       {status === "conflict" && (
         <div className="editor-bar" role="alert">
           <span className="status bad">This project was changed in another tab or browser.</span>

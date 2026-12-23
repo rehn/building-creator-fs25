@@ -30,5 +30,6 @@ test("the modeller page has Send to map app, which keeps the package for the sav
   assert.match(page, /label: t\("Send to map app"\)[^}]*onClick: updateMod/);
   assert.match(page, /makePropPackage\(/);
   assert.match(page, /api\.putModel\(id, version\.current, /);
-  assert.ok(!page.includes("a.download = ") || !/async function updateMod[^]*?a\.download/.test(page), "nothing is downloaded");
+  const body = /async function updateMod\(\)[^]*?\n  }\n/.exec(page);   // (the function itself: other functions of the page download files)
+  assert.ok(body && !/a\.download/.test(body[0]), "nothing is downloaded");
 });
