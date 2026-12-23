@@ -14,3 +14,5 @@ export function planeMesh(size: number[]): Mesh;
 export function edgeId(a: number, b: number): number;
 export function edgeEnds(id: number): [number, number];
 export function meshEdges(m: Mesh): { id: number; faces: number[] }[];
+export function latheMesh(profile: number[][], sides?: number): Mesh;
+export function hoodMesh(opts?: { radius?: number; height?: number; sides?: number }): Mesh;

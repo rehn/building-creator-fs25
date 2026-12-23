@@ -4,7 +4,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_VERTICES as MAX_MESH_VERTICES, MAX_FACES as MAX_MESH_FACES } from "./mesh.mjs";
 import { addPartOnFace, faceFrame } from "./attach.mjs";
-import { addPlane, setFacesMaterial, layoutFaceUvs, setFaceUv, toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
+import { addHood, addPlane, setFacesMaterial, layoutFaceUvs, setFaceUv, toMeshPart, shapeBack, scaleParts, editMesh, turnMatrix, addGroup, addMaterial, addPart, duplicateParts, duplicatePart, groundPart, groundParts, mirrorParts, moveParts, pivotOf, revolveParts, rotateParts, partFaces, removeGroup, removeMaterial, removeParts, removePart, renameGroup, setGroupOf, setHidden, setGroupHidden, isHidden, sanitize, setFaceMaterial, setFaceRotation, updateMaterial, updatePart, updateParts, withItemOf, MAX_MATERIALS, type BuilderProject, type Part } from "./model.mjs";
 import { createBuilderView, type BuilderView } from "./view.mjs";
 import { rangeIds, toggleId } from "./drag.mjs";
 import { edgeEnds, meshEdges } from "./mesh.mjs";
@@ -300,6 +300,12 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     change(next); setChosen(next.parts[next.parts.length - 1].id); setFace(null);
     setEdit({ kind: "face" }); setMeshSel([1]); setPartTab("shape");
   };
+  // a curved tower hood: a mesh part (8 sides, 3 m radius, 4 m high) to scale and edit like any mesh
+  const addHoodPart = () => {
+    const next = addHood(model);
+    if (next.parts.length === model.parts.length) return;
+    change(next); setChosen(next.parts[next.parts.length - 1].id); setFace(null);
+  };
   const add = (shape: Part["shape"]) => {
     if (part && face && faceFrame(part, face)) {   // (a flat face is chosen in the Faces card: the new part stands on it, as the next pipe on the end of a pipe)
       const r = addPartOnFace(model, part.id, face, shape);
@@ -565,6 +571,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
           <button type="button" onClick={() => add("pipe")}>+ Pipe</button>
           <button type="button" onClick={() => add("bend")}>+ Bent pipe</button>
           <button type="button" title={t("A flat square to pull an object out of: its face is chosen in mesh editing, so Extrude (or the cyan arrow) makes it a box, a roof, a bench")} onClick={addPlaneAndEdit}>+ Plane</button>
+          <button type="button" title={t("A curved (ogee) hood for a tower: an eight-sided mesh, 3 m wide at the eaves and 4 m high. Scale it to the tower, or edit it like any mesh")} onClick={addHoodPart}>+ {t("Tower hood")}</button>
           <button type="button" onClick={newGroup} title={t("A group is a folder with a name: chosen parts go into it, and drag parts onto it in the tree")}>{t("+ Group")}</button>
           <button type="button" onClick={() => objInput.current?.click()} title={t("Make a mesh part of an .obj file (vertices and faces, materials, uvs and normals are not read). Then edit it like any mesh")}>{t("Import OBJ")}</button>
           <select aria-label={t("Units of the .obj file")} value={objUnits} onChange={e => setObjUnits(Number(e.target.value))}>
