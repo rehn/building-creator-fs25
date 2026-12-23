@@ -27,6 +27,8 @@ export const DOOR_STYLES = [
   {id: "gate", name: "Fence gate (stängselgrind)"},
   {id: "lowgate", name: "Low steel gate (grind, as high as a fence)"},
   {id: "hole", name: "Open doorway, framed (no door)"},
+  {id: "archdoor", name: "Round-arched door, boards (rundbåge)"},
+  {id: "archportal", name: "Round-arched portal, stepped stone surround"},
   // (a small opening for hens, 40 x 50 cm at the floor: the size is the style's, not the door's; not a style for the whole building)
   {id: "henhatch", name: "Hen hatch (small, at the floor)"},
 ];
@@ -53,16 +55,18 @@ export const styleOf = (p, o) => o.style && o.style !== "default" ? o.style : o.
 /* ---------- Windows ---------- */
 /** The round-arched styles: the opening is a rectangle in the wall, its top corners filled with wall (drawSash), the pane and the frame follow the arch. */
 export const isArch = style => style === "arch" || style === "archsprojs";
+/** The round-arched door styles: boards under an arched top, the corners over it wall (archCorners), the surround follows the arch. */
+export const isArchDoor = style => style === "archdoor" || style === "archportal";
 const archShape = o => { const w = o.s1 - o.s0, h = o.t1 - o.t0, rise = Math.min(w / 2, h / 2); return {c: (o.s0 + o.s1) / 2, a: w / 2, rise, ts: o.t1 - rise}; };
 /** The points of the arch of opening o (n segments), from the left springing over the top to the right one: a half circle, or a half ellipse in a low opening (never more than half the opening high). grow: widens it all round. */
 export function archOutline(o, n = 12, grow = 0) {
   const {c, a, rise, ts} = archShape(o);
   return Array.from({length: n + 1}, (_, i) => { const th = Math.PI * i / n; return [c - (a + grow) * Math.cos(th), ts + (rise + grow) * Math.sin(th)]; });
 }
-/** The frame of an arched window: the two jambs up to the springing and a ring of trim round the arch, fr wide, out deep (d 0..out). b0: the bottom of the jambs. */
-export function drawArchFrame(kit, o, fr, out, b0) {
-  const {ts} = archShape(o), inner = archOutline(o, 12), outer = archOutline(o, 12, fr);
-  kit.box("trim", o.s0 - fr, o.s0, b0, ts, 0, out); kit.box("trim", o.s1, o.s1 + fr, b0, ts, 0, out);
+/** The frame of an arched opening: the two jambs up to the springing and a ring of trim round the arch, fr wide, out deep (d 0..out). b0: the bottom of the jambs. from: where it starts out from the opening (a second, outer step of a portal). */
+export function drawArchFrame(kit, o, fr, out, b0, from = 0) {
+  const {ts} = archShape(o), inner = archOutline(o, 12, from), outer = archOutline(o, 12, from + fr);
+  kit.box("trim", o.s0 - from - fr, o.s0 - from, b0, ts, 0, out); kit.box("trim", o.s1 + from, o.s1 + from + fr, b0, ts, 0, out);
   for (let i = 0; i < inner.length - 1; i++) kit.slab("trim", [inner[i], inner[i + 1], outer[i + 1], outer[i]], 0, out);
 }
 /**
@@ -71,6 +75,14 @@ export function drawArchFrame(kit, o, fr, out, b0) {
  * Vertical bars, cross bars and the sash's border each have their own depth, so where they cross
  * no two faces share a plane.
  */
+/** The corners of an arched opening o over its arch, as wall (a fan of triangles from each corner to the arc), from depth d0 to the wall's face. */
+export function archCorners(kit, o, d0) {
+  const pts = archOutline(o, 8), m = pts.length >> 1, top = o.t1;
+  for (let i = 0; i < m; i++) {
+    kit.slab("walls", [[o.s0, top], pts[i], pts[i + 1]], d0, 0);
+    kit.slab("walls", [[o.s1, top], pts[m + i + 1], pts[m + i]], d0, 0);
+  }
+}
 export function drawSash(kit, style, o, {k = 1, r = 0.15} = {}) {
   const w = o.s1 - o.s0, h = o.t1 - o.t0, D = -r;
   const vbar = (s, bw) => kit.box("trim", s - bw, s + bw, o.t0, o.t1, D, D + 0.04);
@@ -113,11 +125,7 @@ export function drawSash(kit, style, o, {k = 1, r = 0.15} = {}) {
   }
   if (isArch(style)) {
     // the corners over the arch, as wall (a fan of triangles from each corner to the arc), as deep as the reveal
-    const pts = archOutline(o, 8), m = pts.length >> 1, top = o.t1;
-    for (let i = 0; i < m; i++) {
-      kit.slab("walls", [[o.s0, top], pts[i], pts[i + 1]], D, 0);
-      kit.slab("walls", [[o.s1, top], pts[m + i + 1], pts[m + i]], D, 0);
-    }
+    archCorners(kit, o, D);
     if (style === "archsprojs") {
       // two sashes: a middle bar, cross bars up to the springing, ribs fanning over the arch, a border along it
       const {c, a, rise, ts} = archShape(o), rows = Math.max(2, Math.round((ts - o.t0) / 0.5)), bw = 0.016 * k;

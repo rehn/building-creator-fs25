@@ -15,7 +15,7 @@ import { agedColor } from "./age.mjs";
 import { cleanObjects, objectOf, boxOf, objectInfo } from "./objects.mjs";
 import { cleanDecor, decorRects } from "./decor.mjs";
 import { WALLPAPERS } from "./kinds/innerwall.mjs";
-import { WINDOW_STYLES, DOOR_STYLES, WINDOW_STYLE_IDS, DOOR_STYLE_IDS, DOUBLE_DOOR_FROM, HATCH_SIZE, isPair, styleOf, drawSash, drawLeaf, isArch, archOutline, drawArchFrame } from "./openings.mjs";
+import { WINDOW_STYLES, DOOR_STYLES, WINDOW_STYLE_IDS, DOOR_STYLE_IDS, DOUBLE_DOOR_FROM, HATCH_SIZE, isPair, styleOf, drawSash, drawLeaf, isArch, isArchDoor, archOutline, archCorners, drawArchFrame } from "./openings.mjs";
 export { WINDOW_STYLES, DOOR_STYLES, DOUBLE_DOOR_FROM, HATCH_SIZE } from "./openings.mjs";
 export { boxMesh } from "./i3d.mjs";
 export { KINDS, KIND, kindOf, groupByKind, CATEGORIES } from "./kinds/index.mjs";
@@ -1568,6 +1568,9 @@ function openingKit(w, splitOf = null) {
 function buildDoor(w, o, kit, inner, r, out, key) {
   const pass = o.style === "sheetpass", slide = o.style === "sliding" || o.style === "sheetslide" || pass, pair = isPair(o.s1 - o.s0) || o.style === "sheetslide" || pass, g = 0.01, mid = (o.s0 + o.s1) / 2;
   let spans, dIn, dOut, t0 = o.t0 + g, t1 = o.t1 - g, travel = 0, travels = null, dIn2 = 0, dOut2 = 0;
+  // (a round-arched door: the leaves reach up to the springing of the arch, a rail across and the arched top over it, see below)
+  const arch = isArchDoor(o.style), ts = arch ? archOutline(o, 2)[0][1] : 0, leafStyle = arch ? "plank" : o.style;
+  if (arch) t1 = ts - 0.03;
   if (o.style === "lowgate") t1 = Math.min(t1, t0 + 1.2);   // (a steel gate as high as a fence: the opening stays open above it)
   if (slide) {
     // over the opening and its frame, 10 cm past each side; the rail above, long enough to slide clear
@@ -1611,7 +1614,7 @@ function buildDoor(w, o, kit, inner, r, out, key) {
     const before = vcount(), right = pair ? k === 1 : !!o.hingeRight;
     // (two tracks: the right half is further out and 10 cm taller, up to its own rail)
     const outer = pass && k === 1, dIn = outer ? dIn2 : D0, dOut = outer ? dOut2 : D1, t1 = outer ? T1 + 0.1 : T1;
-    drawLeaf(kit, o.style, {s0, s1, t0, t1, dIn, dOut, right});
+    drawLeaf(kit, leafStyle, {s0, s1, t0, t1, dIn, dOut, right});
     if (slide) for (const u of [0.15, s1 - s0 - 0.2]) kit.box("iron", s0 + u, s0 + u + 0.05, t1, t1 + 0.06, dIn + 0.015, dOut - 0.015);   // hangers up to the rail
     // (a door that doesn't open is drawn the same, but stays put: no leaves for the game to move)
     if (!inner || !o.opens) return;
@@ -1624,6 +1627,15 @@ function buildDoor(w, o, kit, inner, r, out, key) {
     } else if (o.swingIn) leaves.push({hinge: WP(w, right ? s1 : s0, o.t0, dIn), motion: {rotation: right ? DOOR_OPEN : -DOOR_OPEN}, parts: rangesSince(before), box});
     else leaves.push({hinge: WP(w, right ? s1 : s0, o.t0, dOut), motion: {rotation: right ? -DOOR_OPEN : DOOR_OPEN}, parts: rangesSince(before), box});
   });
+  if (arch) {
+    // the corners over the arch as wall; a rail over the leaves (it overlaps their tops, so no faces share a plane) and the arched top of the door on it, with a raised border
+    archCorners(kit, o, D0);
+    kit.box("trim", o.s0 + 0.005, o.s1 - 0.005, ts - 0.035, ts + 0.01, D0 + 0.004, D1 + 0.01);
+    const cap = archOutline({s0: o.s0 + g, s1: o.s1 - g, t0: o.t0, t1: o.t1 - g}, 12);
+    kit.slab("door", cap, D0 + 0.003, D1);   // (its back a little in front of the corners': at the arc they meet in one plane)
+    const rim = archOutline({s0: o.s0 + g + 0.08, s1: o.s1 - g - 0.08, t0: o.t0, t1: o.t1 - g - 0.08}, 12);
+    for (let i = 0; i < cap.length - 1; i++) kit.slab("door", [rim[i], rim[i + 1], cap[i + 1], cap[i]], D1, D1 + 0.02, "d0");
+  }
   if (inner && o.opens) doors.push({wall: key, op: o, slide, leaves, perLeaf: pass});
 }
 /**
@@ -1830,6 +1842,11 @@ function buildWall(w, ops, H, gableRise, F, {topAt = () => H, dormer = null, inn
     // linings and flicker.
     const b0 = isDoor ? o.t0 : o.t0 - fr;
     if (isWin && isArch(o.style)) drawArchFrame(kit, o, fr, out, b0);
+    else if (isDoor && isArchDoor(o.style)) {
+      // a portal: a stepped surround, a wide jamb and arch ring, and a second narrower step round it
+      if (o.style === "archportal") { drawArchFrame(kit, o, 0.16, 0.09, b0); drawArchFrame(kit, o, 0.12, 0.05, b0, 0.16); }
+      else drawArchFrame(kit, o, fr, out, b0);
+    }
     else {
       wbox("trim", w, o.s0 - fr, o.s0, b0, o.t1 + fr, 0, out);
       wbox("trim", w, o.s1, o.s1 + fr, b0, o.t1 + fr, 0, out);

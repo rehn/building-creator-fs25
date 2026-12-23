@@ -106,3 +106,24 @@ test("a wall with brick above a split and plaster below: the corners over an arc
   const brick = projectGroups(p).find(g => g.name === "wallsP1"), ys = brick.positions.filter((_, i) => i % 3 === 1);
   assert.ok(Math.min(...ys) > 0.5 + 5.9 - 1e-6, `brick starts at ${Math.min(...ys).toFixed(2)}, the split is at 6.4`);
 });
+
+// ---------- round-arched doors and portals ----------
+import { DOOR_STYLES, DOOR_STYLE_IDS, isArchDoor } from "../src/editor/openings.mjs";
+
+test("the arched door styles are in the library, and only the building's doors may have them", () => {
+  for (const id of ["archdoor", "archportal"]) assert.ok(DOOR_STYLES.some(s => s.id === id) && DOOR_STYLE_IDS.includes(id) && isArchDoor(id), id);
+  assert.ok(!isArchDoor("plank") && !isArchDoor("arch"));
+  assert.equal(sanitize({ doorStyle: "archportal" }).doorStyle, "archportal");
+});
+
+for (const style of ["archdoor", "archportal"]) for (const doorW of [1.1, 2.2]) test(`${style}, ${doorW} m: the door has an arched top; the corners over it are wall and the surround follows the arch`, () => {
+  const p = sanitize({ doorStyle: style, doorW, doorH: 2.4, wallCladding: "plaster" });
+  const flat = sanitize({ doorStyle: "plank", doorW, doorH: 2.4, wallCladding: "plaster" });
+  const g = buildGeometry(p).G, f = buildGeometry(flat).G;
+  // the surround reaches more than a rectangular door's: more trim faces; the corners are extra wall faces
+  assert.ok(g.trim.i.length > f.trim.i.length, "an arched surround");
+  assert.ok(g.walls.i.length > f.walls.i.length, "wall in the corners over the arch");
+  // nothing of the door leaf stands above the springing of the arch (it is cut round)
+  const top = G => Math.max(...G.door.p.filter((_, i) => i % 3 === 1));
+  assert.ok(top(g) <= top(f) + 1e-6, "the door stays inside its opening");
+});
