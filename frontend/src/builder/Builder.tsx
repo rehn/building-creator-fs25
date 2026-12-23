@@ -25,7 +25,7 @@ import { usePanelSizes } from "@/components/usePanelSizes";
 import { t } from "@/i18n/index.mjs";
 
 export type BuilderModel = BuilderProject;
-export interface BuilderHandle { snapshot: () => string | null; picture: (size: number) => Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>; setItemId: (id: string) => void; undo: () => void; redo: () => void }
+export interface BuilderHandle { snapshot: () => string | null; picture: (size: number) => Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>; setItemId: (id: string) => void; undo: () => void; redo: () => void; replaceModel: (m: BuilderModel) => void }
 export interface BuilderHistory { canUndo: boolean; canRedo: boolean }
 
 type Num = "x" | "y" | "z" | "rotX" | "rotY" | "rotZ" | "w" | "d" | "h" | "r" | "seg" | "t" | "bendR" | "bendA";
@@ -109,7 +109,7 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
     const v = createBuilderView(canvas.current, { onPick: (id, f, how) => pick.current(id, f, how), onSelect: (ids, add) => taken.current(ids, add), onMoveEnd: (id, at) => moved.current(id, at), onSlide: (ids, by) => slid.current(ids, by), onTurn: (ids, axis, deg, pivot) => turned.current(ids, axis, deg, pivot), onEditPick: (ids, add) => editPick.current(ids, add), onEditSlide: by => editSlide.current(by), onEditSlideLoop: by => editSlideLoop.current(by), onEditExtrude: by => editExtrude.current(by), onScale: (ids, axis, k, pivot) => scaled.current(ids, axis, k, pivot), onEditTurn: (axis, deg) => editTurn.current(axis, deg), onEditScale: (axis, k) => editScale.current(axis, k) });
     view.current = v;
     v.show(model, selection, faceSel.length > 1 ? faceSel : face); v.frame(model);
-    onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo") });
+    onReady?.({ snapshot: v.snapshot, picture: v.picture, setItemId: id => { const next = sanitize({ ...modelRef.current, item: { id } }); setModel(next); onChange(next); }, undo: () => stepRef.current("undo"), redo: () => stepRef.current("redo"), replaceModel: m => replaceRef.current(m) });
     syncHistory();
     return () => { v.dispose(); view.current = null; };
     // (mounted once; later changes are drawn by the effect below)
@@ -176,6 +176,12 @@ export default function Builder({ initial, onChange, onReady, onHistory }: { ini
   }
   const stepRef = useRef(step);
   stepRef.current = step;
+  // a project file read in (projectFile.mjs): it takes the place of the parts, materials and groups as one step (undo brings the old ones back); the link to the saved item stays
+  const replaceRef = useRef((_m: BuilderModel) => {});
+  replaceRef.current = (m: BuilderModel) => {
+    const next = sanitize(withItemOf(m, modelRef.current));
+    commit(next); setSelection([]); setGroupNode(null); setFace(null); setNode("root"); view.current?.frame(next);
+  };
   const pickedRef = useRef(chosen);
   pickedRef.current = chosen;
   // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, except in a text field (it has the browser's own undo)
